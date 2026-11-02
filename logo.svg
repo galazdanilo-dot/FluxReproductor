@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <defs>
+    <radialGradient id="bg" cx="0.3" cy="0.25" r="0.95">
+      <stop offset="0" stop-color="#1B1145"/>
+      <stop offset="0.55" stop-color="#0A0B1A"/>
+      <stop offset="1" stop-color="#05060A"/>
+    </radialGradient>
+    <linearGradient id="neon" x1="36" y1="30" x2="78" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00E5FF"/>
+      <stop offset="0.55" stop-color="#5B7CFF"/>
+      <stop offset="1" stop-color="#B14DFF"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="20" y1="54" x2="88" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00E5FF" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#00E5FF" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#FF3B8A" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#bg)"/>
+  <g transform="translate(3 0)"><!-- anillo orbital -->
+  <g transform="rotate(-28 54 54)">
+    <path d="M24 54 A30 11 0 0 1 84 54" fill="none" stroke="url(#orbit)" stroke-width="1.6" stroke-linecap="round" opacity="0.55"/>
+  </g>
+  <!-- resplandor -->
+  <path d="M40 34 L74 54 L40 74 Z" fill="none" stroke="url(#neon)" stroke-width="10" stroke-linejoin="round" opacity="0.12"/>
+  <!-- triángulo play = columna de la F -->
+  <path d="M40 34 L74 54 L40 74 Z" fill="#00E5FF" fill-opacity="0.07" stroke="url(#neon)" stroke-width="5" stroke-linejoin="round"/>
+  <!-- barras de la F (flujo) -->
+  <path d="M40 46 L55 46" stroke="url(#neon)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M40 56 L50 56" stroke="url(#neon)" stroke-width="5" stroke-linecap="round"/>
+  <!-- orbita frontal -->
+  <g transform="rotate(-28 54 54)">
+    <path d="M84 54 A30 11 0 0 1 24 54" fill="none" stroke="url(#orbit)" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="84" cy="54" r="2.2" fill="#FF3B8A"/>
+  </g>
+</g></svg>

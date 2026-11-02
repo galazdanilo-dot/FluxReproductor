@@ -1,0 +1,98 @@
+package com.danilo.fluxiptv.data
+
+import okhttp3.ConnectionPool
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.BufferedInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
+
+object Net {
+    /** Usar DNS de Cloudflare (se fija al abrir la app; cambiarlo requiere reiniciarla) */
+    @Volatile var secureDns = false
+
+    /**
+     * DNS sobre HTTPS con Cloudflare y, si falla, el DNS normal del equipo.
+     * Sirve cuando el proveedor de internet bloquea o resuelve lento los dominios IPTV.
+     */
+    private val dns: okhttp3.Dns by lazy {
+        if (!secureDns) okhttp3.Dns.SYSTEM else {
+            val bootstrap = OkHttpClient.Builder().build()
+            val doh = okhttp3.dnsoverhttps.DnsOverHttps.Builder().client(bootstrap)
+                .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+                .bootstrapDnsHosts(java.net.InetAddress.getByName("1.1.1.1"), java.net.InetAddress.getByName("1.0.0.1"))
+                .build()
+            object : okhttp3.Dns {
+                override fun lookup(hostname: String): List<java.net.InetAddress> =
+                    try { doh.lookup(hostname) } catch (_: Exception) { okhttp3.Dns.SYSTEM.lookup(hostname) }
+            }
+        }
+    }
+
+    /** Para descargar listas y EPG (archivos grandes, timeouts largos). */
+    val api: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(dns)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            // algunos paneles tardan minutos en "armar" la lista de películas antes de enviar el primer byte
+            .readTimeout(180, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    /** Para video: conexiones reutilizables, redirecciones http<->https (falla típica de ExoPlayer). */
+    val player: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(dns)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .build()
+    }
+
+    /** Imágenes: pocas conexiones en paralelo para no robarle ancho de banda al video. */
+    val images: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .dispatcher(Dispatcher().apply { maxRequests = 6; maxRequestsPerHost = 3 })
+            .build()
+    }
+
+    fun get(url: String, userAgent: String): Response {
+        val req = Request.Builder().url(url).header("User-Agent", userAgent).build()
+        val resp = api.newCall(req).execute()
+        if (!resp.isSuccessful) {
+            val code = resp.code
+            resp.close()
+            throw IOException(
+                when (code) {
+                    401, 403 -> "Acceso denegado ($code). Revisa usuario/clave o si la cuenta expiró."
+                    404 -> "No encontrado (404). Revisa la URL."
+                    else -> "Error del servidor ($code)"
+                }
+            )
+        }
+        return resp
+    }
+
+    /** Detecta gzip por los bytes mágicos (sirve para .xml.gz sin cabecera correcta). */
+    fun maybeGunzip(input: InputStream): InputStream {
+        val bis = BufferedInputStream(input, 64 * 1024)
+        bis.mark(2)
+        val b1 = bis.read()
+        val b2 = bis.read()
+        bis.reset()
+        return if (b1 == 0x1f && b2 == 0x8b) BufferedInputStream(GZIPInputStream(bis, 64 * 1024), 64 * 1024) else bis
+    }
+}

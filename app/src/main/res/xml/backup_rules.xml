@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6–11: solo se respalda la configuración (no la caché de canales, que es grande) -->
+<full-backup-content>
+    <include domain="file" path="flux_backup.txt" />
+    <include domain="sharedpref" path="flux.xml" />
+    <include domain="sharedpref" path="user.xml" />
+    <include domain="sharedpref" path="reminders.xml" />
+</full-backup-content>

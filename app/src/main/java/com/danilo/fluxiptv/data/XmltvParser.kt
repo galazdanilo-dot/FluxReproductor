@@ -1,0 +1,101 @@
+package com.danilo.fluxiptv.data
+
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import java.io.InputStream
+
+/**
+ * Parser XMLTV en streaming. Solo guarda programas de los canales que existen en la lista
+ * y dentro de una ventana de tiempo, así una guía de 200 MB queda en unas pocas miles de filas.
+ */
+object XmltvParser {
+
+    suspend fun parse(
+        input: InputStream,
+        playlistId: Long,
+        gen: Long,
+        wantedIds: Set<String>,
+        fromMs: Long,
+        toMs: Long,
+        shiftMs: Long = 0L,          // corrección manual si la guía de la lista viene desfasada
+        batchSize: Int = 3000,
+        onBatch: suspend (List<Program>) -> Unit,
+    ): Int {
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        parser.setInput(input, null)
+
+        var batch = ArrayList<Program>(batchSize)
+        var count = 0
+        var inProgramme = false
+        var channel = ""; var start = 0L; var stop = 0L
+        var title: String? = null; var desc: String? = null
+        var keep = false
+
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "programme" -> {
+                        channel = parser.getAttributeValue(null, "channel")?.trim()?.lowercase() ?: ""
+                        start = parseTime(parser.getAttributeValue(null, "start")).let { if (it > 0) it + shiftMs else 0 }
+                        stop = parseTime(parser.getAttributeValue(null, "stop")).let { if (it > 0) it + shiftMs else 0 }
+                        keep = channel in wantedIds && stop > fromMs && start < toMs && start > 0
+                        inProgramme = true
+                        title = null; desc = null
+                    }
+                    "title" -> if (inProgramme && keep && title == null) title = safeText(parser)
+                    "desc" -> if (inProgramme && keep && desc == null) desc = safeText(parser)
+                }
+                XmlPullParser.END_TAG -> if (parser.name == "programme") {
+                    if (keep) {
+                        batch += Program(
+                            playlistId = playlistId, channelEpgId = channel,
+                            start = start, stop = if (stop > start) stop else start + 30 * 60_000,
+                            title = title ?: "Sin información", desc = desc?.take(600), gen = gen,
+                        )
+                        count++
+                        if (batch.size >= batchSize) { onBatch(batch); batch = ArrayList(batchSize) }
+                    }
+                    inProgramme = false
+                }
+            }
+            event = parser.next()
+        }
+        if (batch.isNotEmpty()) onBatch(batch)
+        return count
+    }
+
+    private fun safeText(p: XmlPullParser): String? = try { p.nextText()?.trim() } catch (e: Exception) { null }
+
+    /** "20261023203000 +0100" -> epoch ms (sin java.time para soportar API 23) */
+    fun parseTime(s: String?): Long {
+        if (s == null || s.length < 12) return 0
+        return try {
+            val y = s.substring(0, 4).toInt()
+            val mo = s.substring(4, 6).toInt()
+            val d = s.substring(6, 8).toInt()
+            val h = s.substring(8, 10).toInt()
+            val mi = s.substring(10, 12).toInt()
+            val se = if (s.length >= 14 && s[12].isDigit()) s.substring(12, 14).toInt() else 0
+            var offsetMin = 0
+            val tz = s.substring(minOf(14, s.length)).trim()
+            if (tz.length >= 5 && (tz[0] == '+' || tz[0] == '-')) {
+                val oh = tz.substring(1, 3).toInt()
+                val om = tz.substring(3, 5).toInt()
+                offsetMin = (oh * 60 + om) * if (tz[0] == '-') -1 else 1
+            }
+            val days = daysFromCivil(y, mo, d)
+            ((days * 86400L + h * 3600L + mi * 60L + se) - offsetMin * 60L) * 1000L
+        } catch (e: Exception) { 0 }
+    }
+
+    private fun daysFromCivil(y0: Int, m: Int, d: Int): Long {
+        val y = if (m <= 2) y0 - 1 else y0
+        val era = (if (y >= 0) y else y - 399) / 400
+        val yoe = y - era * 400
+        val doy = (153 * (m + (if (m > 2) -3 else 9)) + 2) / 5 + d - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146097L + doe - 719468L
+    }
+}

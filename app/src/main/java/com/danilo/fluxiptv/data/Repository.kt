@@ -1,0 +1,409 @@
+package com.danilo.fluxiptv.data
+
+import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+data class SyncState(
+    val running: Boolean = false,
+    val message: String = "",
+    val error: String? = null,
+    val epgRunning: Boolean = false,
+)
+
+class Repository(
+    private val db: AppDatabase,
+    private val prefs: Prefs,
+    private val store: UserStore,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.background)
+    private val _sync = MutableStateFlow(SyncState())
+    val sync: StateFlow<SyncState> = _sync.asStateFlow()
+    private var listJob: Job? = null
+    private var epgJob: Job? = null
+    private val seriesCache = ConcurrentHashMap<String, XtreamApi.SeriesInfo>()
+    private val vodCache = ConcurrentHashMap<String, XtreamApi.VodInfo>()
+
+    val playlists = db.playlists().observeAll()
+    val library get() = db.library()
+    val epg get() = db.epg()
+    val progress get() = db.progress()
+
+    private fun ua(p: Playlist) = p.userAgent.ifBlank { prefs.current.userAgent }
+
+    // ------------------------------------------------------------------ lista maestra
+
+    /** Todas las listas en memoria (para resolver al instante de dónde viene un canal de la maestra) */
+    @Volatile private var byId: Map<Long, Playlist> = emptyMap()
+
+    init {
+        scope.launch { playlists.collect { list -> byId = list.associateBy { it.id } } }
+    }
+
+    /** Lista real de la que viene un canal (en la maestra: la lista miembro; si no, la misma). */
+    fun resolvePlaylist(p: Playlist, streamId: String): Playlist {
+        if (p.type != PlaylistType.MASTER) return p
+        val pid = splitMasterId(streamId)?.first ?: return p
+        return byId[pid] ?: kotlinx.coroutines.runBlocking { db.playlists().get(pid) } ?: p
+    }
+
+    /** Lista y canal reales (con su id original) de un canal de la maestra. */
+    fun resolve(p: Playlist, s: Stream): Pair<Playlist, Stream> {
+        if (p.type != PlaylistType.MASTER) return p to s
+        val (pid, orig) = splitMasterId(s.streamId) ?: return p to s
+        val src = resolvePlaylist(p, s.streamId)
+        val cat = splitMasterId(s.categoryId)?.second ?: s.categoryId
+        return src to s.copy(playlistId = pid, streamId = orig, categoryId = cat)
+    }
+
+    /** Crea la lista maestra con las listas indicadas (si ya existe, la actualiza). */
+    suspend fun saveMaster(members: List<Long>, existing: Playlist? = null): Long = withContext(Dispatchers.IO) {
+        val url = "master:" + members.joinToString(",")
+        if (existing != null) {
+            db.playlists().upsert(existing.copy(url = url, lastUpdated = 0, lastEpgUpdated = 0))
+            existing.id
+        } else addPlaylist(Playlist(name = "⭐ Lista maestra", type = PlaylistType.MASTER, url = url))
+    }
+
+    private suspend fun refreshMaster(p: Playlist) {
+        val members = p.masterMembers().mapNotNull { db.playlists().get(it) }.filter { it.type != PlaylistType.MASTER }
+        if (members.isEmpty()) { _sync.value = SyncState(error = "La lista maestra no tiene listas. Elígelas en Mis listas."); return }
+        // 1) cada lista miembro se descarga si está vencida o vacía
+        for (m in members) {
+            val stale = System.currentTimeMillis() - m.lastUpdated > prefs.current.refreshHours * 3_600_000L
+            if (stale || db.library().countStreams(m.id) == 0) refreshLists(m)
+        }
+        // 2) se copian a la maestra (la primera lista conserva sus números; las demás desde 1000, 2000…)
+        _sync.value = SyncState(running = true, message = "Armando la lista maestra…")
+        val gen = System.currentTimeMillis()
+        try {
+            db.withTransaction {
+                members.forEachIndexed { i, m ->
+                    db.library().copyCategories(p.id, m.id, "${m.id}~", if (i == 0) "" else "${m.name} · ", i * 100_000, gen)
+                    db.library().copyStreams(p.id, m.id, "${m.id}~", if (i == 0) 0 else i * 1000, gen)
+                }
+                db.library().deleteStaleStreamsAll(p.id, gen)
+                db.library().deleteStaleCategoriesAll(p.id, gen)
+            }
+            db.playlists().setUpdated(p.id, System.currentTimeMillis())
+            _sync.value = SyncState(message = "Lista maestra lista: ${members.size} listas juntas")
+        } catch (e: Exception) {
+            _sync.value = SyncState(error = "Lista maestra: " + friendly(e))
+        }
+    }
+
+    private suspend fun refreshMasterEpg(p: Playlist) {
+        val members = p.masterMembers().mapNotNull { db.playlists().get(it) }.filter { it.type != PlaylistType.MASTER }
+        for (m in members) {
+            val stale = System.currentTimeMillis() - m.lastEpgUpdated > prefs.current.epgRefreshHours * 3_600_000L
+            if (stale || db.epg().count(m.id) == 0) refreshEpg(m)
+        }
+        _sync.value = _sync.value.copy(epgRunning = true)
+        try {
+            val gen = System.currentTimeMillis()
+            db.withTransaction {
+                members.forEach { m -> db.epg().copyPrograms(p.id, m.id, gen) }
+                db.epg().deleteStale(p.id, gen)
+            }
+            db.playlists().setEpgUpdated(p.id, System.currentTimeMillis())
+        } catch (e: Exception) {
+            _sync.value = _sync.value.copy(error = "Guía (lista maestra): ${friendly(e)}")
+        } finally {
+            _sync.value = _sync.value.copy(epgRunning = false)
+        }
+    }
+
+    // ------------------------------------------------------------------ listas
+
+    suspend fun addPlaylist(p: Playlist): Long = withContext(Dispatchers.IO) {
+        val id = db.playlists().insert(p)
+        prefs.update { it.copy(activePlaylistId = id) }
+        id
+    }
+
+    suspend fun updatePlaylist(p: Playlist) = withContext(Dispatchers.IO) { db.playlists().upsert(p) }
+
+    suspend fun deletePlaylist(id: Long) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            db.library().deleteAllStreams(id)
+            db.library().deleteAllCategories(id)
+            db.library().deleteAllFavorites(id)
+            db.epg().deleteAll(id)
+            db.progress().deleteAll(id)
+            db.playlists().delete(id)
+        }
+    }
+
+    /** Prueba la conexión antes de guardar la lista. Devuelve error o null. */
+    suspend fun test(p: Playlist): String? = withContext(Dispatchers.IO) {
+        try {
+            if (p.type == PlaylistType.XTREAM) {
+                Net.get(XtreamApi.authUrl(p), ua(p)).use { r ->
+                    XtreamApi.checkAuth(XtreamApi.reader(r.body!!.byteStream()))
+                }
+            } else {
+                Net.get(p.url, ua(p)).use { r ->
+                    val head = r.body!!.source().peek().readUtf8Line() ?: ""
+                    if (head.contains("#EXTM3U") || head.contains("#EXTINF")) null
+                    else "La URL no parece una lista M3U"
+                }
+            }
+        } catch (e: Exception) {
+            friendly(e)
+        }
+    }
+
+    /** Refresca si está vencida (o si [force]). La UI sigue mostrando la caché mientras tanto. */
+    fun refreshIfNeeded(playlistId: Long, force: Boolean = false) {
+        if (listJob?.isActive == true) return
+        listJob = scope.launch {
+            val p = db.playlists().get(playlistId) ?: return@launch
+            val stale = System.currentTimeMillis() - p.lastUpdated > prefs.current.refreshHours * 3_600_000L
+            val empty = db.library().countStreams(p.id) == 0
+            if (force || stale || empty) refreshLists(p)
+            val p2 = db.playlists().get(playlistId) ?: return@launch
+            val epgStale = System.currentTimeMillis() - p2.lastEpgUpdated > prefs.current.epgRefreshHours * 3_600_000L
+            if (force || epgStale || db.epg().count(p2.id) == 0) refreshEpg(p2)
+            db.epg().deleteOld(System.currentTimeMillis() - 26 * 3_600_000L)
+        }
+    }
+
+    fun refreshEpgNow(playlistId: Long) {
+        scope.launch { db.playlists().get(playlistId)?.let { refreshEpg(it) } }
+    }
+
+    private suspend fun refreshLists(p: Playlist) {
+        if (p.type == PlaylistType.MASTER) { refreshMaster(p); return }
+        _sync.value = SyncState(running = true, message = "Actualizando ${p.name}…")
+        val gen = System.currentTimeMillis()
+        try {
+            if (p.type == PlaylistType.XTREAM) {
+                val failed = refreshXtream(p, gen)
+                if (failed.size < 3) db.playlists().setUpdated(p.id, System.currentTimeMillis())
+                _sync.value = when {
+                    failed.isEmpty() -> SyncState(message = "Lista actualizada")
+                    failed.size == 3 -> SyncState(error = "No se pudo actualizar: el servidor no respondió. Se mantiene la lista guardada.")
+                    else -> SyncState(error = "Actualizado, excepto ${failed.joinToString(" y ")} (el servidor no respondió; se mantiene lo guardado).")
+                }
+            } else {
+                refreshM3u(p, gen)
+                db.playlists().setUpdated(p.id, System.currentTimeMillis())
+                _sync.value = SyncState(message = "Lista actualizada")
+            }
+        } catch (e: Exception) {
+            // La caché anterior se mantiene intacta: solo se borra lo viejo cuando todo salió bien.
+            _sync.value = SyncState(error = friendly(e))
+        }
+    }
+
+    /** Reintenta una descarga hasta 3 veces (los paneles IPTV a veces tardan o cortan la conexión). */
+    private suspend fun <T> withRetry(what: String, block: suspend () -> T): T {
+        var last: Exception? = null
+        repeat(3) { attempt ->
+            try {
+                return block()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // credenciales malas: no tiene sentido reintentar
+                if (e.message?.startsWith("Acceso denegado") == true) throw e
+                last = e
+                _sync.value = _sync.value.copy(message = "$what: reintentando (${attempt + 2}/3)…")
+                kotlinx.coroutines.delay(2_000L * (attempt + 1))
+            }
+        }
+        throw last ?: IllegalStateException("Error desconocido")
+    }
+
+    /**
+     * Descarga las secciones UNA POR UNA (muchos proveedores cortan si se piden varias a la vez) y
+     * cada sección es independiente: si Películas falla, TV en vivo igual se actualiza.
+     * Devuelve los nombres de las secciones que fallaron.
+     */
+    private suspend fun refreshXtream(p: Playlist, gen: Long): List<String> {
+        // zona horaria del servidor (para catch-up); si falla no es grave
+        try {
+            Net.get(XtreamApi.authUrl(p), ua(p)).use { r ->
+                store.setServerTz(p.id, XtreamApi.readAuth(XtreamApi.reader(r.body!!.byteStream())).timezone)
+            }
+        } catch (_: Exception) {}
+
+        val sections = listOf(
+            listOf(Kind.LIVE, "get_live_categories", "get_live_streams", "TV en vivo"),
+            listOf(Kind.MOVIE, "get_vod_categories", "get_vod_streams", "Películas"),
+            listOf(Kind.SERIES, "get_series_categories", "get_series", "Series"),
+        )
+        val failed = ArrayList<String>()
+        for ((kind, catAction, streamAction, label) in sections) {
+            try {
+                _sync.value = _sync.value.copy(message = "Cargando $label…")
+                val cats = withRetry(label) {
+                    Net.get(XtreamApi.apiUrl(p, catAction), ua(p)).use { r ->
+                        XtreamApi.readCategories(XtreamApi.reader(r.body!!.byteStream()))
+                    }
+                }
+                db.library().insertCategories(cats.mapIndexed { i, c -> Category(p.id, kind, c.id, c.name, i, gen) })
+                withRetry(label) {
+                    Net.get(XtreamApi.apiUrl(p, streamAction), ua(p)).use { r ->
+                        var n = 0
+                        XtreamApi.readStreams(XtreamApi.reader(r.body!!.byteStream()), p.id, kind, gen) { batch ->
+                            db.library().insertStreams(batch)
+                            n += batch.size
+                            _sync.value = _sync.value.copy(message = "Cargando $label… $n")
+                        }
+                    }
+                }
+                // solo se borra lo viejo de ESTA sección, y solo si llegó completa
+                db.withTransaction {
+                    db.library().deleteStaleStreams(p.id, kind, gen)
+                    db.library().deleteStaleCategories(p.id, kind, gen)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e.message?.startsWith("Acceso denegado") == true) throw e
+                failed += label
+            }
+        }
+        return failed
+    }
+
+    private suspend fun refreshM3u(p: Playlist, gen: Long) {
+        var n = 0
+        val result = Net.get(p.url, ua(p)).use { r ->
+            M3uParser.parse(Net.maybeGunzip(r.body!!.byteStream()), p.id, gen) { batch ->
+                db.library().insertStreams(batch)
+                n += batch.size
+                _sync.value = _sync.value.copy(message = "Cargando… $n canales")
+            }
+        }
+        if (result.total == 0) throw IllegalStateException("La lista está vacía o no es M3U válida")
+        db.withTransaction {
+            result.categories.forEach { (kind, list) ->
+                db.library().insertCategories(list.mapIndexed { i, (id, name) -> Category(p.id, kind, id, name, i, gen) })
+            }
+            listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES).forEach { kind ->
+                db.library().deleteStaleStreams(p.id, kind, gen)
+                db.library().deleteStaleCategories(p.id, kind, gen)
+            }
+        }
+        result.epgUrl?.let { db.playlists().setEpgUrlIfEmpty(p.id, it) }
+    }
+
+    private suspend fun refreshEpg(p: Playlist) {
+        if (epgJob?.isActive == true) return
+        if (p.type == PlaylistType.MASTER) { refreshMasterEpg(p); return }
+        val url = p.epgUrl.ifBlank { if (p.type == PlaylistType.XTREAM) XtreamApi.xmltvUrl(p) else "" }
+        if (url.isBlank()) return
+        _sync.value = _sync.value.copy(epgRunning = true)
+        val gen = System.currentTimeMillis()
+        try {
+            val ids = db.library().epgIds(p.id).toHashSet()
+            if (ids.isEmpty()) return
+            val now = System.currentTimeMillis()
+            Net.get(url, ua(p)).use { r ->
+                XmltvParser.parse(
+                    Net.maybeGunzip(r.body!!.byteStream()), p.id, gen, ids,
+                    fromMs = now - 24 * 3_600_000L, toMs = now + 48 * 3_600_000L,
+                    shiftMs = store.epgShiftMin(p.id) * 60_000L,
+                ) { batch -> db.epg().insertPrograms(batch) }
+            }
+            db.epg().deleteStale(p.id, gen)
+            db.playlists().setEpgUpdated(p.id, System.currentTimeMillis())
+        } catch (e: Exception) {
+            _sync.value = _sync.value.copy(error = "Guía (EPG): ${friendly(e)}")
+        } finally {
+            _sync.value = _sync.value.copy(epgRunning = false)
+        }
+    }
+
+    fun clearMessage() { _sync.value = _sync.value.copy(message = "", error = null) }
+
+    // ------------------------------------------------------------------ series
+
+    suspend fun seriesInfo(p0: Playlist, seriesId0: String): XtreamApi.SeriesInfo = withContext(Dispatchers.IO) {
+        val p = resolvePlaylist(p0, seriesId0)
+        val seriesId = if (p0.type == PlaylistType.MASTER) splitMasterId(seriesId0)?.second ?: seriesId0 else seriesId0
+        val key = "${p.id}:$seriesId"
+        seriesCache[key] ?: Net.get(XtreamApi.apiUrl(p, "get_series_info", "&series_id=$seriesId"), ua(p)).use { r ->
+            XtreamApi.readSeriesInfo(XtreamApi.reader(r.body!!.byteStream()))
+        }.also { seriesCache[key] = it }
+    }
+
+    /**
+     * Ficha completa de una película o serie según el panel Xtream (reparto, director, duración,
+     * género, fondo…). No necesita clave de TMDB. Devuelve null en listas M3U o si el panel falla.
+     */
+    suspend fun vodInfo(p0: Playlist, s: Stream): XtreamApi.VodInfo? = withContext(Dispatchers.IO) {
+        try {
+            val p = resolvePlaylist(p0, s.streamId)
+            if (p.type != PlaylistType.XTREAM) return@withContext null
+            val id = if (p0.type == PlaylistType.MASTER) splitMasterId(s.streamId)?.second ?: s.streamId else s.streamId
+            val key = "${p.id}:${s.kind}:$id"
+            vodCache[key] ?: (
+                if (s.kind == Kind.SERIES) seriesInfo(p0, s.streamId).details
+                else Net.get(XtreamApi.apiUrl(p, "get_vod_info", "&vod_id=$id"), ua(p)).use { r ->
+                    XtreamApi.readVodInfo(XtreamApi.reader(r.body!!.byteStream()))
+                }
+            )?.also { vodCache[key] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { null }
+    }
+
+    // ------------------------------------------------------------------ favoritos
+
+    suspend fun toggleFavorite(s: Stream): Boolean = withContext(Dispatchers.IO) {
+        val lib = db.library()
+        val prof = store.activeProfile
+        if (lib.isFavorite(s.playlistId, s.kind, s.streamId, prof) > 0) {
+            lib.removeFavorite(s.playlistId, s.kind, s.streamId, prof); false
+        } else {
+            lib.addFavorite(Favorite(s.playlistId, s.kind, s.streamId, System.currentTimeMillis(), prof)); true
+        }
+    }
+
+    // ------------------------------------------------------------------ URLs
+
+    fun playUrl(p0: Playlist, s0: Stream, liveFormat: String = prefs.current.liveFormat): String {
+        val (p, s) = resolve(p0, s0)
+        return s.url ?: when (s.kind) {
+            Kind.LIVE -> XtreamApi.liveUrl(p, s.streamId, liveFormat)
+            else -> XtreamApi.movieUrl(p, s.streamId, s.ext)
+        }
+    }
+
+    /** ¿Se puede ver este programa pasado en repetición? */
+    fun canCatchup(p0: Playlist?, s: Stream, prog: Program, now: Long = System.currentTimeMillis()): Boolean =
+        p0?.let { resolvePlaylist(it, s.streamId) }?.type == PlaylistType.XTREAM && s.archiveDays > 0 && prog.start < now &&
+            prog.start > now - s.archiveDays * 86_400_000L
+
+    fun catchupUrls(p0: Playlist, s0: Stream, prog: Program): Pair<String, String> {
+        val (p, s) = resolve(p0, s0)
+        val now = System.currentTimeMillis()
+        val dur = (((minOf(prog.stop, now) - prog.start) / 60_000L).toInt() + 2).coerceAtLeast(5)
+        return XtreamApi.timeshiftUrls(p, s.streamId, prog.start, dur, store.serverTz(p.id))
+    }
+
+    fun userAgentFor(p: Playlist, s: Stream?): String =
+        s?.userAgent?.ifBlank { null } ?: ua(if (s != null) resolvePlaylist(p, s.streamId) else p)
+
+    companion object {
+        fun friendly(e: Throwable): String = when (e) {
+            is java.net.UnknownHostException -> "No se encontró el servidor. Revisa la URL o tu internet."
+            is java.net.SocketTimeoutException -> "El servidor tardó demasiado en responder."
+            is java.net.ConnectException -> "No se pudo conectar al servidor."
+            is javax.net.ssl.SSLException -> "Error de seguridad (SSL). Prueba con http://"
+            is IllegalArgumentException -> "URL inválida"
+            else -> e.message ?: e.javaClass.simpleName
+        }
+    }
+}

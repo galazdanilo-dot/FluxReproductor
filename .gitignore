@@ -1,0 +1,9 @@
+.gradle/*
+!.gradle/config.properties
+build/
+local.properties
+.idea/*
+!.idea/gradle.xml
+*.iml
+.DS_Store
+captures/

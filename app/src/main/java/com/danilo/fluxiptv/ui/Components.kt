@@ -1,0 +1,356 @@
+package com.danilo.fluxiptv.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+
+/** ¿Estamos en Android TV? */
+@Composable
+fun isTv(): Boolean {
+    val ctx = LocalContext.current
+    return remember { ctx.packageManager.hasSystemFeature("android.software.leanback") }
+}
+
+/** Pantalla ancha (TV o tablet/celular horizontal) */
+@Composable
+fun isWide(): Boolean = LocalConfiguration.current.screenWidthDp >= 720
+
+/**
+ * Elemento enfocable para control remoto y táctil a la vez:
+ * resalta con borde blanco y escala al recibir foco.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FocusBox(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
+    shape: Shape = RoundedCornerShape(10.dp),
+    scaleOnFocus: Float = 1.0f,
+    onFocus: (() -> Unit)? = null,
+    /** Filas de listas: el foco es una barra del color del tema a la izquierda + fondo más claro (sin borde) */
+    bar: Boolean = false,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    if (focused && onFocus != null) androidx.compose.runtime.LaunchedEffect(Unit) { onFocus() }
+    // escala animada en la capa gráfica (no vuelve a medir la pantalla): fluido incluso en la Mi Box
+    val scaleMod = if (scaleOnFocus == 1f) Modifier else {
+        val sc by androidx.compose.animation.core.animateFloatAsState(
+            if (focused) scaleOnFocus else 1f,
+            androidx.compose.animation.core.tween(if (Perf.lite) 90 else 150), label = "focusScale",
+        )
+        Modifier.graphicsLayer { scaleX = sc; scaleY = sc }
+    }
+    Box(
+        modifier
+            .then(scaleMod)
+            .then(
+                if (bar) {
+                    // fila de lista: fondo más claro y barra del tema a la izquierda (se ve clara desde el sillón)
+                    val barColor = if (focused) FluxColors.Accent else if (selected) FluxColors.Accent.copy(alpha = 0.55f) else Color.Transparent
+                    Modifier
+                        .background(if (focused) FluxColors.SurfaceHi else if (selected) FluxColors.Surface else Color.Transparent)
+                        .drawBehind { if (barColor.alpha > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }
+                } else when {
+                    // foco del control remoto: superficie clara del tema + borde blanco
+                    focused -> Modifier.background(FluxColors.Accent.copy(alpha = 0.16f), shape).border(2.dp, FluxColors.Focus, shape)
+                    selected -> Modifier.background(FluxColors.AccentSoft, shape).border(1.dp, FluxColors.Accent.copy(alpha = 0.55f), shape)
+                    else -> Modifier
+                }
+            )
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+    ) { content(focused) }
+}
+
+@Composable
+fun Logo(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, fallback: String = "") {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(FluxColors.SurfaceHi), contentAlignment = Alignment.Center) {
+        if (url.isNullOrBlank()) {
+            Monogram(fallback, Modifier.fillMaxSize())
+        } else {
+            // el pedido se arma una sola vez por logo (antes se recreaba en cada redibujo de la lista)
+            val ctx = LocalContext.current
+            val lite = Perf.lite
+            val request = remember(url, lite) { ImageRequest.Builder(ctx).data(url).size(if (lite) 200 else 300).build() }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(FluxColors.GlassHi)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(3.dp).clip(RoundedCornerShape(2.dp)).background(FluxColors.Accent))
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier, hint: String? = null) {
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Text(text, color = FluxColors.Text, fontSize = 24.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (hint != null) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            Text(hint, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 2.dp))
+        }
+    }
+}
+
+/** Texto chico en mayúsculas espaciadas (encabezados tipo "EN VIVO · SEGUIR VIENDO") */
+@Composable
+fun Eyebrow(text: String, color: Color = FluxColors.Accent, modifier: Modifier = Modifier) {
+    // texto corto de contexto (sin mayúsculas forzadas ni letras espaciadas)
+    Text(text, modifier = modifier, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+}
+
+/** Pastilla informativa (perfil, conexión…) */
+@Composable
+fun InfoPill(text: String, dot: Color? = null) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.glass(RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(7.dp).background(dot, RoundedCornerShape(4.dp)))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        }
+        Text(text, color = FluxColors.Text.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+fun hhmm(ms: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+
+/**
+ * Botón de texto pensado para control remoto: cuando tiene el foco se rellena con el color
+ * del tema y lleva borde blanco (los botones normales casi no muestran el foco en TV).
+ */
+@Composable
+fun TvButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(8.dp)
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides
+            if (!enabled) FluxColors.TextDim else if (focused) FluxColors.Bg else Color.White
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier
+                .padding(3.dp)
+                // con foco: botón lleno del color del tema; sin foco: sólo un borde fino
+                .background(if (focused) FluxColors.Accent else Color.Transparent, shape)
+                .border(1.dp, if (focused) FluxColors.Accent else Color(0xFF2C3442), shape)
+                .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            content = content,
+        )
+    }
+}
+
+/** Botón de ícono con foco visible para control remoto */
+@Composable
+fun TvIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier
+            .size(44.dp)
+            .then(if (focused) Modifier.background(FluxColors.Accent.copy(alpha = 0.30f), shape).border(2.5.dp, FluxColors.Focus, shape) else Modifier)
+            .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/** Espacio inferior para que la barra flotante del celular no tape el último elemento */
+@Composable
+fun navInset() = if (isWide()) 8.dp else 100.dp
+
+/** Tarjeta tipo vidrio: relleno translúcido + borde fino */
+fun Modifier.glass(shape: Shape = RoundedCornerShape(16.dp)): Modifier =
+    this.background(FluxColors.Surface, shape)   // superficie sólida, sin transparencia ni borde
+
+/** Fondo con brillos de neón difusos (cian arriba, violeta abajo) */
+@Composable
+fun NeonBackdrop(content: @Composable BoxScope.() -> Unit) {
+    // fondo liso color noche (sin cuadrícula ni brillos): que lo protagonista sea el contenido
+    Box(Modifier.fillMaxSize().background(FluxColors.Bg), content = content)
+}
+
+/** Símbolo del logo (triángulo-F con órbita) */
+@Composable
+fun LogoMark(height: Int = 28, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Image(
+        androidx.compose.ui.res.painterResource(com.danilo.fluxiptv.R.drawable.ic_logo_mark),
+        contentDescription = null,
+        modifier = modifier.height(height.dp).width((height * 70f / 54f).dp),
+    )
+}
+
+/** Logo completo: símbolo + FLUX */
+@Composable
+fun BrandLogo(size: Int = 24, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        LogoMark((size * 1.35f).toInt())
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        Wordmark(size)
+    }
+}
+
+/** Texto "FLUX" con degradado */
+@Composable
+fun Wordmark(size: Int = 26, modifier: Modifier = Modifier) {
+    Text(
+        "FLUX", modifier = modifier,
+        style = androidx.compose.ui.text.TextStyle(
+            brush = FluxBrush.accentH, fontSize = size.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp,
+        ),
+    )
+}
+
+/** Punto + "EN VIVO" */
+@Composable
+fun LiveBadge(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Row(
+        modifier.clip(RoundedCornerShape(6.dp)).background(FluxColors.Live.copy(alpha = 0.18f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(FluxColors.Live))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+        Text("En vivo", color = FluxColors.Live, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** "Hoy", "Mañana" o la fecha */
+fun dayLabel(t: Long): String {
+    val cal = java.util.Calendar.getInstance()
+    val today = cal.get(java.util.Calendar.DAY_OF_YEAR) to cal.get(java.util.Calendar.YEAR)
+    cal.timeInMillis = t
+    val d = cal.get(java.util.Calendar.DAY_OF_YEAR) to cal.get(java.util.Calendar.YEAR)
+    cal.timeInMillis = System.currentTimeMillis(); cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    val tomorrow = cal.get(java.util.Calendar.DAY_OF_YEAR) to cal.get(java.util.Calendar.YEAR)
+    cal.timeInMillis = System.currentTimeMillis(); cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+    val yesterday = cal.get(java.util.Calendar.DAY_OF_YEAR) to cal.get(java.util.Calendar.YEAR)
+    return when (d) {
+        today -> "Hoy"
+        tomorrow -> "Mañana"
+        yesterday -> "Ayer"
+        else -> java.text.SimpleDateFormat("EEE dd/MM", java.util.Locale("es")).format(java.util.Date(t))
+    }
+}
+
+/** Pide permiso de notificaciones (Android 13+) la primera vez que se crea un recordatorio */
+@Composable
+fun rememberNotificationPermission(): () -> Unit {
+    val ctx = LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
+    return {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
+
+/** Redondea hacia abajo a la media hora */
+fun floor30(t: Long): Long = t - (t % 1_800_000L)
+
+fun minutesLeft(stop: Long): String {
+    val m = ((stop - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
+    return if (m >= 60) "quedan ${m / 60} h ${m % 60} min" else "quedan $m min"
+}
+
+
+/** Iniciales de un canal sin logo: "CL: CHV DEPORTES" -> "CHV", "Golden Edge FHD" -> "GE", "TVN" -> "TVN" */
+fun monogramText(name: String): String {
+    val clean = name.replace(Regex("^\\s*[A-Za-z]{2}\\s*[:·|\\-]\\s*"), "")   // prefijo de país (CL:, AR·…)
+        .replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
+    val words = clean.split(Regex("\\s+")).filter { it.isNotBlank() && it.uppercase() !in setOf("HD", "FHD", "SD", "UHD", "4K", "TV") }
+    if (words.isEmpty()) return name.take(2).uppercase()
+    val first = words[0]
+    return if (first.length <= 4) first.uppercase()
+    else (first.take(1) + (words.getOrNull(1)?.take(1) ?: first.drop(1).take(1))).uppercase()
+}
+
+private val monogramColors = listOf(
+    Color(0xFFC2342E), Color(0xFF3D5BD9), Color(0xFF2B8A57), Color(0xFFD9822B),
+    Color(0xFF7A4FD1), Color(0xFF1F8FA6), Color(0xFFB8417A), Color(0xFF6B7A2E),
+)
+
+/** Placa de color con las iniciales del canal (en vez de una caja gris) */
+@Composable
+fun Monogram(name: String, modifier: Modifier = Modifier) {
+    val text = remember(name) { monogramText(name) }
+    val color = remember(name) { monogramColors[(name.hashCode() and 0x7fffffff) % monogramColors.size] }
+    Box(modifier.background(color), contentAlignment = Alignment.Center) {
+        Text(text, color = Color.White, fontFamily = FluxFonts.Display, fontWeight = FontWeight.Bold,
+            fontSize = if (text.length > 3) 15.sp else 18.sp, maxLines = 1)
+    }
+}
+
+/** Nombre de categoría sin adornos del proveedor: "→ FUTBÓL CHILE ←" -> "FUTBÓL CHILE" */
+fun cleanCategoryName(name: String): String =
+    name.replace(Regex("^[\\s→←»«▶◀►◄•·|*~\\-=>]+|[\\s→←»«▶◀►◄•·|*~\\-=<]+$"), "").ifBlank { name }

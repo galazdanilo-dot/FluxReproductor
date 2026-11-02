@@ -1,0 +1,1659 @@
+package com.danilo.fluxiptv.player
+
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.danilo.fluxiptv.FluxApp
+import com.danilo.fluxiptv.data.Kind
+import com.danilo.fluxiptv.data.LiveDelay
+import com.danilo.fluxiptv.data.LiveFormat
+import com.danilo.fluxiptv.data.Playlist
+import com.danilo.fluxiptv.data.PlaylistType
+import com.danilo.fluxiptv.data.Program
+import com.danilo.fluxiptv.data.Stream
+import com.danilo.fluxiptv.data.VirtualCat
+import com.danilo.fluxiptv.data.WatchProgress
+import com.danilo.fluxiptv.ui.FluxTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Un elemento reproducible (canal, película o episodio). */
+data class PlayItem(
+    val title: String,
+    val logo: String?,
+    val epgId: String?,
+    val num: Int,
+    val isLive: Boolean,
+    val progressKey: String?,
+    val stream: Stream?,      // null para episodios
+    val directUrl: String?,   // episodios / repeticiones
+    val altUrl: String? = null, // URL alternativa (catch-up con otro formato)
+)
+
+@OptIn(UnstableApi::class)
+class PlayerActivity : ComponentActivity() {
+
+    internal val app get() = application as FluxApp
+    internal lateinit var playlist: Playlist
+    internal var player: ExoPlayer? = null
+    private var dataSource: androidx.media3.datasource.okhttp.OkHttpDataSource.Factory? = null
+    internal lateinit var playerView: PlayerView
+    private lateinit var overlayView: ComposeView
+
+    // ---- estado observado por la UI (Compose)
+    internal var items by mutableStateOf<List<PlayItem>>(emptyList())
+    internal var index by mutableIntStateOf(0)
+    internal var status by mutableStateOf<String?>(null)          // "Reconectando…"
+    internal var fatalError by mutableStateOf<String?>(null)
+    internal var showBanner by mutableStateOf(false)
+    internal var showList by mutableStateOf(false)
+    internal var controllerVisible by mutableStateOf(false)
+    internal var numberInput by mutableStateOf("")
+    internal var nowNext by mutableStateOf<List<Program>>(emptyList())
+    internal var nowPlayingMap by mutableStateOf<Map<String, Program>>(emptyMap())
+    internal var techInfo by mutableStateOf("")
+    // ---- enviar a la TV (DLNA)
+    internal var castOpen by mutableStateOf(false)
+    internal var castScanning by mutableStateOf(false)
+    internal var castDevices by mutableStateOf<List<DlnaDevice>>(emptyList())
+    internal var castTarget by mutableStateOf<DlnaDevice?>(null)
+    private var useAlt = false
+    internal var castPaused by mutableStateOf(false)
+    internal var castVolume = 30
+
+    // ---- menú de opciones y temporizador para dormir
+    internal var optionsOpen by mutableStateOf(false)
+    // ---- panel de audio y subtítulos
+    internal var tracksOpen by mutableStateOf(false)
+    internal var tracksTick by mutableIntStateOf(0)
+    internal var sleepEndAt by mutableStateOf(0L)
+    internal var sleepLeftMin by mutableIntStateOf(0)
+    private var centerLong = false
+    /** se vio el OK presionado DENTRO del reproductor (los OK "huérfanos" se ignoran) */
+    private var centerArmed = false
+    /** el usuario pidió pausa a propósito (barra de pausa / botón) */
+    internal var userPause = false
+    private var playStartedAt = 0L
+    /** Tras abrir el menú con OK largo, ignorar OK hasta que se suelte (si no, "presiona" la 1ª opción) */
+    private var swallowCenter = false
+
+    // ---- barra superior con el control remoto (↑ desde los controles del reproductor)
+    internal var topBarActive by mutableStateOf(false)
+    internal var topBarFocusRequest by mutableIntStateOf(0)
+
+    // ---- estadísticas en pantalla
+    internal var statsOn by mutableStateOf(false)
+    internal var statsText by mutableStateOf("")
+    private var reconnects = 0
+
+    // ---- anticortes avanzado
+    private var bufferOverride: String? = null          // buffer de este canal (aprendido o aumentado)
+    private var playerProfile: String? = null           // buffer con que se creó el reproductor actual
+    private val memory by lazy { ChannelMemory(this) }  // formato/buffer que le funcionaron a cada canal
+    private val stallTimes = ArrayDeque<Long>()         // cuándo se cortó el canal actual
+    internal var wasReady = false
+    private var allLive: List<Stream>? = null           // para buscar otras calidades del mismo canal
+    private val triedVariants = HashSet<String>()
+    private var variantSwitch = false
+    private val leveler = AudioLeveler()
+    private var watchSeconds = 0
+    private var droppedFrames = 0
+
+    // ---- pausar TV en vivo (timeshift)
+    internal var ts: Timeshift? = null
+    internal var tsBase = 0L                              // byte del timeshift desde el que lee el reproductor
+    internal var tsActive by mutableStateOf(false)
+    internal var tsBarOpen by mutableStateOf(false)
+    // ---- editar canal (nombre / logo / número en favoritos) y ocultar canales caídos
+    internal var editOpen by mutableStateOf(false)
+
+    internal fun openEdit() {
+        if (current?.stream == null) return
+        playerView.hideController()
+        editOpen = true
+        setOverlayFocusable(true)
+    }
+
+    internal fun closeEdit() {
+        editOpen = false
+        setOverlayFocusable(false)
+        playerView.requestFocus()
+    }
+
+    internal fun currentEdit(): Triple<String, String, String> {
+        val s = current?.stream ?: return Triple("", "", "")
+        val e = app.userStore.edits(playlist.id)[s.streamId]
+        val n = app.userStore.favNumbers(playlist.id)[s.streamId]
+        return Triple(e?.name ?: "", e?.logo ?: "", n?.toString() ?: "")
+    }
+
+    internal fun saveEdit(name: String, logo: String, number: String) {
+        val s = current?.stream ?: return
+        app.userStore.setEdit(playlist.id, s.streamId, name, logo)
+        app.userStore.setFavNumber(playlist.id, s.streamId, number.trim().toIntOrNull())
+        val it0 = items[index]
+        items = items.toMutableList().also {
+            it[index] = it0.copy(
+                title = name.trim().ifBlank { s.name },
+                logo = logo.trim().ifBlank { s.logo },
+            )
+        }
+        closeEdit()
+        status = "Canal actualizado"
+        lifecycleScope.launch { delay(1500); if (status == "Canal actualizado") status = null }
+    }
+
+    /** Oculta el canal actual de las listas y pasa al siguiente */
+    internal fun hideCurrentChannel() {
+        val s = current?.stream ?: return
+        app.userStore.setChannelHidden(playlist.id, s.streamId, true)
+        app.userStore.clearFailure(playlist.id, s.streamId)
+        status = "Canal oculto (se vuelve a mostrar en Ajustes)"
+        fatalError = null
+        zap(+1)
+        lifecycleScope.launch { delay(2500); if (status?.startsWith("Canal oculto") == true) status = null }
+    }
+
+    /** Ir a los Ajustes de la app (se cierra el canal; al volver se abre de nuevo desde la lista) */
+    internal fun openAppSettings() {
+        saveProgress()
+        mutedByOverlay = false
+        player?.stop()   // que no siga sonando mientras se abre Ajustes
+        startActivity(Intent(this, com.danilo.fluxiptv.MainActivity::class.java).apply {
+            putExtra(com.danilo.fluxiptv.MainActivity.EXTRA_SECTION, "settings")
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        })
+        finish()
+    }
+
+    // ---- menú rápido (OK corto)
+    internal var quickOpen by mutableStateOf(false)
+
+    internal fun openQuick() {
+        if (topBarActive) { topBarActive = false; playerView.controllerShowTimeoutMs = 4000 }
+        playerView.hideController()
+        refreshFav()
+        current?.let { if (it.isLive) loadNowNext(it) }
+        quickOpen = true
+        setOverlayFocusable(true)
+    }
+
+    internal fun closeQuick() {
+        quickOpen = false
+        setOverlayFocusable(false)
+        playerView.requestFocus()
+    }
+
+    /** Ejecuta una acción del menú rápido (lo cierra antes porque la acción abre otro panel) */
+    internal fun quick(action: () -> Unit) { closeQuick(); action() }
+
+    internal fun seekBy(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } }
+
+    internal fun togglePlayVod() { player?.let { if (it.playWhenReady) it.pause() else it.play() } }
+
+    /** "12:30 / 1:45:00" para películas y episodios */
+    internal val vodProgress: String get() {
+        val p = player ?: return ""
+        val d = p.duration
+        return fmt(p.currentPosition) + if (d != C.TIME_UNSET && d > 0) " / " + fmt(d) else ""
+    }
+    internal var tsPaused by mutableStateOf(false)
+    internal var tsInfo by mutableStateOf("")
+    internal var tsStarting = false
+
+    // ---- ajuste automático de cuadros
+    internal var afr: FrameRateMatcher? = null
+    private var afrLabel = ""
+
+    // ---- series: siguiente episodio y saltar intro
+    internal var nextEpSec by mutableIntStateOf(-1)      // segundos para el siguiente episodio (-1 = oculto)
+    internal var introVisible by mutableStateOf(false)
+    private var nextEpCancelled = false
+
+    // ---- imagen congelada (el audio sigue pero el video no avanza)
+    @Volatile private var lastFrameAt = 0L
+    private var lastFreezeFix = 0L
+
+    // ---- cambio de canal rápido
+    internal var zapPreview by mutableIntStateOf(-1)     // canal que se muestra en el banner mientras se recorre
+    private var zapJob: Job? = null
+    private var lastZapAt = 0L
+
+    /** segundos de atraso respecto al vivo (0 = en vivo) */
+    internal var liveLagSec by mutableIntStateOf(0)
+
+    // ---- reconexión
+    private var hint = StreamHint.AUTO
+    private var liveFormat = LiveFormat.TS
+    private var attempts = 0
+    private var reconnectJob: Job? = null
+    private var bannerJob: Job? = null
+    private var numberJob: Job? = null
+    private var stallSeconds = 0
+    /** La pantalla del reproductor está visible (entre onStart y onStop). */
+    private var inForeground = false
+    private var noDataSeconds = 0          // segundos cargando sin que llegue ni un byte nuevo
+    private var lastBuffered = -1L
+    private var lastChannelIndex = -1
+    private var inErrorState = false
+    private var connectedAt = 0L          // momento en que se pidió el stream (para medir atraso en TS)
+    private var lastAutoJump = 0L
+
+    internal val current get() = items.getOrNull(index)
+    /** canales con fallas anotadas (para no escribir en disco cada vez que uno anda bien) */
+    private val failedIds: MutableSet<String> by lazy { app.userStore.failures(playlist.id).keys.toMutableSet() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemUi()
+
+        playerView = PlayerView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            setKeepContentOnPlayerReset(true)   // no deja la pantalla negra al reconectar
+            controllerShowTimeoutMs = 4000
+            // no mostrar los controles solos al partir: si no, el OK con que se abrió el canal
+            // "presiona" el botón de pausa y el canal queda detenido
+            controllerAutoShow = false
+            setShowSubtitleButton(true)
+            post { applySubtitleStyle() }
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+                controllerVisible = v == View.VISIBLE
+                if (controllerVisible && current?.isLive == true) showBannerFor(4000)
+            })
+        }
+        overlayView = ComposeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setContent { FluxTheme { PlayerOverlay(this@PlayerActivity) } }
+        }
+        setOverlayFocusable(false)
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            addView(playerView); addView(overlayView)
+        })
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    topBarActive -> exitTopBar()
+                    askCodeFor != null -> submitCode("")
+                    tracksOpen -> closeTracks()
+                    tsBarOpen -> closeTsBar()
+                    quickOpen -> closeQuick()
+                    editOpen -> closeEdit()
+                    optionsOpen -> closeOptions()
+                    castOpen -> closeCast()
+                    showList -> { closeList(); armExit() }
+                    numberInput.isNotEmpty() -> numberInput = ""
+                    controllerVisible -> playerView.hideController()
+                    else -> backFromPlayer()
+                }
+            }
+        })
+
+        liveFormat = app.prefs.current.liveFormat
+        lifecycleScope.launch { loadItems(intent) }
+        registerNetworkCallback()
+        startWatchdog()
+        // restos de una pausa anterior (si la app se cerró de golpe)
+        val createdAt = System.currentTimeMillis() - 60_000
+        Thread {
+            java.io.File(cacheDir, "timeshift").listFiles()?.forEach { d ->
+                if ((d.name.toLongOrNull() ?: 0L) < createdAt) d.deleteRecursively()
+            }
+        }.start()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        lifecycleScope.launch { loadItems(intent) }
+    }
+
+    private suspend fun loadItems(intent: Intent) {
+        val pid = intent.getLongExtra(EXTRA_PLAYLIST, -1)
+        playlist = app.db.playlists().get(pid) ?: run { finish(); return }
+        val lib = app.repo.library
+        val list: List<PlayItem>
+        var start = 0
+        if (intent.getStringExtra(EXTRA_MODE) == MODE_QUEUE) {
+            val titles = intent.getStringArrayListExtra(EXTRA_TITLES).orEmpty()
+            val urls = intent.getStringArrayListExtra(EXTRA_URLS).orEmpty()
+            val keys = intent.getStringArrayListExtra(EXTRA_KEYS).orEmpty()
+            val alts = intent.getStringArrayListExtra(EXTRA_ALT_URLS).orEmpty()
+            val logo = intent.getStringExtra(EXTRA_LOGO)
+            list = titles.indices.map { i ->
+                PlayItem(titles[i], logo, null, i + 1, intent.getBooleanExtra(EXTRA_QUEUE_LIVE, false), keys.getOrNull(i)?.let { app.userStore.scoped(it) }, null, urls[i], alts.getOrNull(i))
+            }
+            start = intent.getIntExtra(EXTRA_INDEX, 0)
+        } else {
+            val kind = intent.getStringExtra(EXTRA_KIND) ?: Kind.LIVE
+            val cat = intent.getStringExtra(EXTRA_CATEGORY) ?: VirtualCat.ALL
+            val sid = intent.getStringExtra(EXTRA_STREAM_ID)
+            playingKind = kind
+            playingCat = cat
+            list = streamsFor(pid, kind, cat).map { toItem(it) }
+            start = list.indexOfFirst { it.stream?.streamId == sid }.coerceAtLeast(0)
+            if (kind == Kind.LIVE) loadListCategories(pid, kind)
+        }
+        if (list.isEmpty()) { finish(); return }
+        items = list
+        refreshNowPlaying()
+        play(start)
+        // enviado desde el celular: seguir en el mismo minuto
+        val seek = intent.getLongExtra(EXTRA_SEEK, 0L)
+        if (seek > 0) lifecycleScope.launch { delay(600); player?.seekTo(seek) }
+    }
+
+    // ------------------------------------------------------------------ lista lateral con categorías
+
+    /** Categorías que muestra la lista lateral (con Todos / Favoritos / Recientes) */
+    internal var listCats by mutableStateOf<List<com.danilo.fluxiptv.data.Category>>(emptyList())
+    /** Categoría que se está mirando en la lista lateral (puede ser distinta a la que se reproduce) */
+    internal var listCat by mutableStateOf(VirtualCat.ALL)
+    internal var listStreams by mutableStateOf<List<Stream>>(emptyList())
+    private var playingCat = VirtualCat.ALL
+    private var playingKind = Kind.LIVE
+    private var listJob: Job? = null
+
+    private fun toItem(s: Stream) = PlayItem(
+        s.name, s.logo, s.epgId, s.num, s.kind == Kind.LIVE,
+        if (s.kind == Kind.LIVE) null else app.userStore.scoped("${s.kind}:${s.streamId}"), s, null,
+    )
+
+    private suspend fun streamsFor(pid: Long, kind: String, cat: String): List<Stream> {
+        val lib = app.repo.library
+        val store = app.userStore
+        return when (cat) {
+            VirtualCat.ALL -> {
+                val hidden = store.hidden(pid, kind) + store.blocked(pid, kind)
+                store.decorate(pid, lib.listAllOfKind(pid, kind).let { l -> if (hidden.isEmpty()) l else l.filter { it.categoryId !in hidden } })
+            }
+            VirtualCat.FAV -> return store.arrangeFavorites(pid, lib.listFavorites(pid, kind, store.activeProfile))
+            VirtualCat.RECENT -> {
+                val ids = store.recents(pid)
+                val m = if (ids.isEmpty()) emptyMap() else lib.listByIds(pid, kind, ids).associateBy { it.streamId }
+                store.decorate(pid, ids.mapNotNull { m[it] })
+            }
+            else -> store.decorate(pid, lib.listByCategory(pid, kind, cat))
+        }
+    }
+
+    private suspend fun loadListCategories(pid: Long, kind: String) {
+        val store = app.userStore
+        val blocked = store.blocked(pid, kind)
+        val cats = store.arrange(pid, kind, app.repo.library.categoriesOf(pid, kind)).filter { it.categoryId !in blocked }
+        listCats = listOf(
+            com.danilo.fluxiptv.data.Category(pid, kind, VirtualCat.ALL, "Todos", -3, 0),
+            com.danilo.fluxiptv.data.Category(pid, kind, VirtualCat.FAV, "★ Favoritos", -2, 0),
+            com.danilo.fluxiptv.data.Category(pid, kind, VirtualCat.RECENT, "🕘 Recientes", -1, 0),
+        ) + cats
+    }
+
+    /** Muestra en la lista lateral los canales de otra categoría (al recorrerlas con el control) */
+    internal fun browseListCategory(cat: String, immediate: Boolean = false) {
+        if (cat == listCat && listStreams.isNotEmpty()) return
+        listJob?.cancel()
+        listJob = lifecycleScope.launch {
+            if (!immediate) delay(250)
+            listCat = cat
+            listStreams = if (cat == playingCat) items.mapNotNull { it.stream } else streamsFor(playlist.id, playingKind, cat)
+        }
+    }
+
+    /** Elegir un canal de la lista lateral: si es de otra categoría, esa pasa a ser la del cambio de canal */
+    internal fun playFromList(s: Stream) {
+        closeList()
+        if (listCat == playingCat) {
+            val i = items.indexOfFirst { it.stream?.streamId == s.streamId }
+            if (i >= 0) { play(i); return }
+        }
+        val newItems = listStreams.map { toItem(it) }
+        val i = newItems.indexOfFirst { it.stream?.streamId == s.streamId }.coerceAtLeast(0)
+        playingCat = listCat
+        items = newItems
+        play(i)
+        lastChannelIndex = -1   // el "último canal" era de otra lista
+    }
+
+    // ------------------------------------------------------------------ reproducción
+
+    private fun wantedProfile() = bufferOverride ?: app.prefs.current.bufferProfile
+
+    /** El buffer se fija al crear el reproductor: para cambiarlo hay que recrearlo. */
+    private fun recreatePlayer(ua: String) {
+        leveler.release()
+        player?.release()
+        player = null
+        ensurePlayer(ua)
+    }
+
+    private fun ensurePlayer(ua: String): ExoPlayer {
+        player?.let { return it }
+        val profile = wantedProfile()
+        playerProfile = profile
+        val (p, ds) = PlayerFactory.build(
+            this, profile, ua, fastStart = app.prefs.current.fastZap,
+        )
+        dataSource = ds
+        p.addListener(listener)
+        // volumen parejo: se engancha a la sesión de audio del reproductor
+        if (app.prefs.current.leveler) {
+            p.addListener(object : Player.Listener {
+                override fun onAudioSessionIdChanged(audioSessionId: Int) { leveler.attach(audioSessionId) }
+            })
+            leveler.attach(p.audioSessionId)
+        }
+        p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onDroppedVideoFrames(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long,
+            ) { this@PlayerActivity.droppedFrames += droppedFrames }
+        })
+        // cada cuadro que se dibuja: detector de imagen congelada + ajuste automático de cuadros (50/60 Hz)
+        if (app.prefs.current.afr && afr == null) afr = FrameRateMatcher(this) { label -> afrLabel = label }
+        p.setVideoFrameMetadataListener { pts, rel, fmt, mf ->
+            lastFrameAt = android.os.SystemClock.elapsedRealtime()
+            afr?.onVideoFrameAboutToBeRendered(pts, rel, fmt, mf)
+        }
+        // pausa hecha con el botón del reproductor (celular): en vivo se pasa a timeshift
+        p.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // canal en vivo que quedó en pausa sin querer (justo al abrirlo, o por otra app que tomó el audio)
+                if (!playWhenReady && current?.isLive == true && !userPause && ts == null && castTarget == null &&
+                    (android.os.SystemClock.elapsedRealtime() - playStartedAt < 2_500 ||
+                        reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)
+                ) { lifecycleScope.launch { delay(150); player?.play() }; return }
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
+                    current?.isLive == true && ts == null && !tsStarting && app.prefs.current.timeshift != "off"
+                ) lifecycleScope.launch { if (ts == null && player?.playWhenReady == false) startTimeshift(pauseNow = true) }
+                tsPaused = !playWhenReady
+            }
+        })
+        // idioma de audio / subtítulos recordado
+        TrackPrefs.apply(this, p)
+        p.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { tracksTick++ }
+        })
+        playerView.player = p
+        player = p
+        if (mutedByOverlay) p.volume = 0f
+        return p
+    }
+
+    internal fun play(newIndex: Int, resetFallback: Boolean = true) {
+        val item = items.getOrNull(newIndex) ?: return
+        if (newIndex != index) lastChannelIndex = index
+        saveProgress()
+        index = newIndex
+        stallTimes.clear(); wasReady = false
+        if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
+        if (resetFallback) {
+            useAlt = false
+            hint = StreamHint.AUTO
+            // lo que este canal ya mostró que necesita (formato y buffer); si no hay nada, lo de Ajustes
+            val learned = item.stream?.takeIf { item.isLive }?.let { memory.get(playlist.id, it.streamId) }
+            liveFormat = learned?.format ?: app.prefs.current.liveFormat
+            bufferOverride = learned?.buffer
+            attempts = 0
+        }
+        reconnectJob?.cancel()
+        zapJob?.cancel(); zapPreview = -1
+        nextEpCancelled = false; nextEpSec = -1; introVisible = false
+        externalSub = null; subsResults = null; subsMsg = null
+        if (!item.isLive && item.stream == null) clearNextIfStarted(item)
+        if (item.isLive && speed != 1f) { speed = 1f; player?.setPlaybackSpeed(1f) }
+        stopTimeshift()
+        afr?.reset()
+        status = null; fatalError = null; inErrorState = false; stallSeconds = 0; noDataSeconds = 0; lastBuffered = -1
+
+        // enviando a la TV: el cambio de canal va solo a la TV, el celular no reproduce
+        castTarget?.let { d ->
+            player?.stop()
+            if (item.isLive) {
+                showBannerFor(4500); loadNowNext(item)
+                item.stream?.let { app.userStore.addRecent(playlist.id, it.streamId) }
+            }
+            castTo(d)
+            return
+        }
+
+        val ua = app.repo.userAgentFor(playlist, item.stream)
+        // este canal necesita otro buffer que el del reproductor actual: se recrea ahora, que igual
+        // se está conectando un canal nuevo (no se corta nada que estuviera andando)
+        if (player != null && playerProfile != wantedProfile()) recreatePlayer(ua)
+        val p = ensurePlayer(ua)
+        dataSource?.setUserAgent(ua) // listas M3U pueden traer un User-Agent distinto por canal
+        liveLagSec = 0
+        lastFrameAt = android.os.SystemClock.elapsedRealtime() + 6_000   // margen mientras arranca
+        playStartedAt = android.os.SystemClock.elapsedRealtime(); userPause = false
+        // Cambio de canal SIN p.stop(): stop() apagaba el decodificador de video y volvía a crearlo
+        // en cada canal (en la Mi Box eso suma varios cientos de ms). setMediaItem() igual suelta
+        // la conexión del canal anterior antes de abrir la nueva (servidores de 1 conexión) y deja
+        // el decodificador listo para reutilizarse (el timeshift ya se cerró arriba con stopTimeshift()).
+        val viaTimeshift = item.isLive && app.prefs.current.timeshift == "always"
+        // el timeshift abre su PROPIA conexión: ahí sí hay que cortar antes el canal anterior
+        if (viaTimeshift) p.stop()
+        if (viaTimeshift && startTimeshift(pauseNow = false)) {
+            // en vivo a través del timeshift (permite retroceder)
+        } else {
+            p.setMediaItem(buildItem(item))
+            connectedAt = android.os.SystemClock.elapsedRealtime()
+            p.prepare()
+            p.playWhenReady = true
+        }
+        if (!item.isLive) maybeResume(item)
+        if (item.isLive) {
+            showBannerFor(4500); loadNowNext(item)
+            item.stream?.let { app.userStore.addRecent(playlist.id, it.streamId) }
+        }
+        playerView.requestFocus()
+    }
+
+    private fun buildItem(item: PlayItem): androidx.media3.common.MediaItem {
+        val mi = PlayerFactory.mediaItem(urlFor(item), hint, item.title, LiveDelay.targetOffsetMs(app.prefs.current.liveDelay))
+        val sub = externalSub ?: return mi
+        if (item.isLive) return mi
+        // subtítulo descargado de OpenSubtitles
+        return mi.buildUpon().setSubtitleConfigurations(listOf(
+            androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(sub))
+                .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP)
+                .setLanguage("es").setLabel("Español (descargado)")
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
+        )).build()
+    }
+
+    // ---- subtítulos descargables (OpenSubtitles)
+    private var externalSub: java.io.File? = null
+    internal var subsResults by mutableStateOf<List<com.danilo.fluxiptv.data.Subtitles.Result>?>(null)
+    internal var subsMsg by mutableStateOf<String?>(null)
+    internal val hasSubsKey: Boolean get() = app.prefs.current.subsKey.isNotBlank()
+
+    internal fun searchSubs() {
+        val item = current ?: return
+        val key = app.prefs.current.subsKey
+        if (key.isBlank()) { subsMsg = "Primero agrega tu clave de OpenSubtitles en Ajustes"; return }
+        subsMsg = "Buscando…"; subsResults = null
+        lifecycleScope.launch {
+            try {
+                val r = com.danilo.fluxiptv.data.Subtitles.search(key, item.title)
+                subsResults = r
+                subsMsg = if (r.isEmpty()) "No encontré subtítulos en español para \"${com.danilo.fluxiptv.data.Subtitles.cleanTitle(item.title)}\"" else null
+            } catch (e: Exception) { subsMsg = e.message ?: "No se pudo buscar" }
+        }
+    }
+
+    internal fun useSub(r: com.danilo.fluxiptv.data.Subtitles.Result) {
+        val key = app.prefs.current.subsKey
+        subsMsg = "Descargando…"
+        lifecycleScope.launch {
+            try {
+                externalSub = com.danilo.fluxiptv.data.Subtitles.download(this@PlayerActivity, key, r)
+                TrackPrefs.setSub(this@PlayerActivity, "es", true)
+                player?.let { p ->
+                    val pos = p.currentPosition
+                    current?.let { p.setMediaItem(buildItem(it), pos) }
+                    TrackPrefs.apply(this@PlayerActivity, p)
+                    p.prepare(); p.playWhenReady = true
+                }
+                subsMsg = null; subsResults = null
+                closeTracks()
+                status = "Subtítulos en español activados"
+                delay(2000); if (status == "Subtítulos en español activados") status = null
+            } catch (e: Exception) { subsMsg = e.message ?: "No se pudo descargar" }
+        }
+    }
+
+    internal fun urlFor(item: PlayItem): String =
+        (if (useAlt) item.altUrl else null) ?: item.directUrl ?: app.repo.playUrl(playlist, item.stream!!, liveFormat)
+
+    /**
+     * Cambio de canal. El primero es inmediato; si se aprieta varias veces seguidas solo se muestra
+     * el banner y se conecta al canal donde te detengas (no satura al servidor con conexiones).
+     */
+    internal fun zap(delta: Int) {
+        if (items.isEmpty()) return
+        val from = if (zapPreview >= 0) zapPreview else index
+        val n = (from + delta + items.size) % items.size
+        val now = android.os.SystemClock.elapsedRealtime()
+        val rapid = now - lastZapAt < 1_200
+        lastZapAt = now
+        if (!app.prefs.current.fastZap || !rapid || castTarget != null) { play(n); return }
+        zapPreview = n
+        items.getOrNull(n)?.let { loadNowNext(it) }
+        showBannerFor(4500)
+        zapJob?.cancel()
+        zapJob = lifecycleScope.launch { delay(550); play(n) }
+    }
+
+    /** Abre la multi-vista con el canal actual en el primer cuadro */
+    internal fun openMultiView() {
+        val s = current?.stream ?: return
+        startActivity(Intent(this, MultiViewActivity::class.java).apply {
+            putExtra(EXTRA_PLAYLIST, playlist.id)
+            putExtra(EXTRA_STREAM_ID, s.streamId)
+        })
+        finish()
+    }
+
+    /** Lista real del canal (en la lista maestra, la lista de donde viene). */
+    internal fun srcPlaylist(item: PlayItem): Playlist =
+        item.stream?.let { app.repo.resolvePlaylist(playlist, it.streamId) } ?: playlist
+
+    internal fun lastChannel() {
+        if (lastChannelIndex in items.indices) play(lastChannelIndex)
+        else { status = "Aún no hay canal anterior"; lifecycleScope.launch { delay(1500); if (status == "Aún no hay canal anterior") status = null } }
+    }
+
+    /** Nombre del canal anterior (para el banner y el menú). */
+    internal val lastChannelName: String? get() = items.getOrNull(lastChannelIndex)?.title?.takeIf { lastChannelIndex != index }
+
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            when (state) {
+                Player.STATE_BUFFERING -> {
+                    // se cortó después de estar reproduciendo: contarlo
+                    if (wasReady && current?.isLive == true && castTarget == null) { wasReady = false; onRebuffer() }
+                }
+                Player.STATE_READY -> {
+                    wasReady = true
+                    stallSeconds = 0
+                    status = null
+                    inErrorState = false
+                    // la conexión se recuperó: reinicia el contador después de un rato estable
+                    lifecycleScope.launch {
+                        delay(15_000)
+                        if (player?.playbackState == Player.STATE_READY) {
+                            attempts = 0
+                            // anduvo estable: recordar el formato que funcionó para este canal
+                            current?.takeIf { it.isLive && it.stream?.url == null }?.stream?.let { s ->
+                                memory.rememberFormat(playlist.id, s.streamId, liveFormat, app.prefs.current.liveFormat)
+                            }
+                            // funcionó bien: ya no cuenta como canal caído
+                            current?.stream?.let { s -> if (s.streamId in failedIds) { failedIds -= s.streamId; app.userStore.clearFailure(playlist.id, s.streamId) } }
+                        }
+                    }
+                    updateTechInfo()
+                }
+                Player.STATE_ENDED -> {
+                    val item = current ?: return
+                    if (item.isLive) scheduleReconnect("La transmisión se cortó")
+                    else {
+                        rememberNextEpisode()
+                        item.progressKey?.let { k -> lifecycleScope.launch { app.repo.progress.delete(playlist.id, k) } }
+                        if (index < items.size - 1 && item.stream == null && !nextEpCancelled) play(index + 1) // siguiente episodio
+                    }
+                }
+                else -> Unit
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val item = current ?: return
+            // repetición: si el primer formato de URL falla, probar el otro
+            if (item.altUrl != null && !useAlt) {
+                useAlt = true
+                scheduleReconnect("probando otro formato de repetición", fast = true)
+                return
+            }
+            when {
+                // Nos quedamos atrás de la ventana en vivo: volver al borde sin recrear nada
+                error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
+                    player?.seekToDefaultPosition(); player?.prepare()
+                }
+                // Contenedor no reconocido: probar como HLS y luego como TS
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED -> {
+                    hint = when (hint) {
+                        StreamHint.AUTO -> StreamHint.HLS
+                        StreamHint.HLS -> StreamHint.PROGRESSIVE
+                        StreamHint.PROGRESSIVE -> StreamHint.AUTO
+                    }
+                    scheduleReconnect("Probando otro formato…", fast = true)
+                }
+                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && is4xx(error) && !item.isLive -> {
+                    fail("El servidor rechazó el contenido (${httpCode(error)}).")
+                }
+                else -> scheduleReconnect(describe(error))
+            }
+        }
+    }
+
+    /**
+     * Reconexión con espera creciente (0.5s, 1s, 2s, 4s… máx 8s). En canales Xtream alterna
+     * TS <-> HLS cada 3 intentos fallidos, que es lo que más arregla cortes por servidor.
+     */
+    /**
+     * Colchón que crece solo en canales TS en vivo: el video llega a velocidad real, así que el
+     * margen con que partió el canal nunca aumenta. Mientras haya menos que el colchón buscado se
+     * reproduce un 4 % más lento (no se nota; el tono de voz se mantiene) y luego vuelve a 1x.
+     * Los canales HLS no lo necesitan: ya mantienen su propia distancia al vivo.
+     */
+    private fun keepLiveCushion(p: ExoPlayer) {
+        val hls = p.isCurrentMediaItemLive && p.currentLiveOffset != C.TIME_UNSET
+        val slow = p.playbackParameters.speed < 1f
+        if (hls || ts != null || castTarget != null || !p.isPlaying) {
+            if (slow) p.setPlaybackSpeed(1f)   // (p. ej. se pasó a un canal HLS): siempre a velocidad normal
+            return
+        }
+        // sin pasarse del atraso que dispara el "volver al vivo" automático
+        val jumpAt = LiveDelay.autoJumpMs(app.prefs.current.liveDelay) - 5_000
+        val target = minOf(PlayerFactory.liveCushionMs(playerProfile ?: wantedProfile()).toLong(), jumpAt)
+        val ahead = p.totalBufferedDuration
+        if (!slow && ahead < target - 1_500) p.setPlaybackSpeed(0.96f)
+        else if (slow && ahead >= target) p.setPlaybackSpeed(1f)
+    }
+
+    private fun scheduleReconnect(reason: String, fast: Boolean = false) {
+        if (castTarget != null || !inForeground) return
+        val item = current ?: return
+        inErrorState = true
+        attempts++
+        reconnects++
+        if (attempts > MAX_ATTEMPTS) { fail("No se pudo reproducir: $reason"); return }
+
+        val isXtreamLive = item.isLive && item.stream?.url == null && srcPlaylist(item).type == PlaylistType.XTREAM
+        if (isXtreamLive && app.prefs.current.autoFallbackFormat && attempts % 3 == 0) {
+            liveFormat = if (liveFormat == LiveFormat.TS) LiveFormat.HLS else LiveFormat.TS
+            hint = StreamHint.AUTO
+        }
+        val wait = if (fast) 200L else minOf(500L shl (attempts - 1).coerceAtMost(4), 8_000L)
+        status = "Reconectando ($attempts)… $reason"
+        reconnectJob?.cancel()
+        reconnectJob = lifecycleScope.launch {
+            // tras varios intentos (ya probados TS y HLS): pasar a otra calidad del mismo canal
+            if (item.isLive && attempts == 6 && switchVariant("no responde")) return@launch
+            delay(wait)
+            reload()
+        }
+    }
+
+    /**
+     * El canal se cortó estando en reproducción. 3 cortes en 4 minutos:
+     * primero se agranda el buffer; si ya está al máximo, se pasa a otra calidad del canal.
+     */
+    private fun onRebuffer() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        stallTimes.addLast(now)
+        while (stallTimes.isNotEmpty() && stallTimes.first() < now - 4 * 60_000L) stallTimes.removeFirst()
+        if (stallTimes.size < 3) return
+        stallTimes.clear()
+        if (!escalateBuffer()) lifecycleScope.launch { switchVariant("cortes repetidos") }
+    }
+
+    private fun escalateBuffer(): Boolean {
+        val cur = bufferOverride ?: app.prefs.current.bufferProfile
+        val next = when (cur) {
+            com.danilo.fluxiptv.data.BufferProfile.LOW -> com.danilo.fluxiptv.data.BufferProfile.NORMAL
+            com.danilo.fluxiptv.data.BufferProfile.NORMAL -> com.danilo.fluxiptv.data.BufferProfile.HIGH
+            com.danilo.fluxiptv.data.BufferProfile.HIGH -> com.danilo.fluxiptv.data.BufferProfile.MAX
+            else -> null
+        } ?: return false
+        bufferOverride = next
+        // se recuerda para este canal: la próxima vez parte directo con este buffer
+        current?.stream?.let { memory.rememberBuffer(playlist.id, it.streamId, next) }
+        // se aplica ahora, justo cuando el canal está cortado y sin colchón (se pierde casi nada)
+        recreatePlayer(app.repo.userAgentFor(playlist, current?.stream))
+        reload()
+        status = "Muchos cortes: aumentando el buffer (${next})"
+        lifecycleScope.launch { delay(3000); if (status?.startsWith("Muchos cortes") == true) status = null }
+        return true
+    }
+
+    /** Cambia a otra versión (otra calidad) del mismo canal. Devuelve false si no hay. */
+    /** Canal original cuando la app cambió sola a otra versión (otra calidad) por cortes. */
+    internal var variantFrom by mutableStateOf<Stream?>(null)
+        private set
+
+    /** Vuelve a la versión del canal que estabas viendo antes del cambio automático. */
+    internal fun backToOriginal() {
+        val o = variantFrom ?: return
+        val newItems = items.toMutableList()
+        newItems[index] = toItem(o)
+        items = newItems
+        play(index)   // play() limpia variantFrom
+        showBannerFor(4500)
+    }
+
+    private suspend fun switchVariant(reason: String): Boolean {
+        if (!app.prefs.current.autoBackup) return false
+        val item = current ?: return false
+        val s = item.stream ?: return false
+        if (!item.isLive) return false
+        val all = allLive ?: app.repo.library.listAllOfKind(playlist.id, Kind.LIVE).also { allLive = it }
+        val base = Variants.base(s.name)
+        if (base.length < 3) return false
+        val next = all.asSequence()
+            .filter { it.streamId != s.streamId && it.streamId !in triedVariants && Variants.base(it.name) == base }
+            .sortedBy { Variants.preference(s.name, it.name) }
+            .firstOrNull() ?: return false
+        triedVariants += next.streamId
+        val original = variantFrom ?: s   // si ya venía cambiado, el original sigue siendo el primero
+        val newItems = items.toMutableList()
+        newItems[index] = toItem(next)
+        items = newItems
+        variantSwitch = true
+        play(index)
+        variantSwitch = false
+        variantFrom = original
+        showBannerFor(8000)
+        status = "Canal con problemas ($reason): cambié a ${next.name}. Para volver: menú de opciones"
+        delay(8000)
+        if (status?.startsWith("Canal con problemas") == true) status = null
+        return true
+    }
+
+    /** Recarga el canal actual conservando la posición en VOD. */
+    internal fun reload() {
+        // fuera de pantalla (Home, TV apagada): no reconectar, o el canal sonaría de fondo
+        // ocupando la conexión y el decodificador; al volver, onStart() lo retoma
+        if (castTarget != null || !inForeground) return
+        val item = current ?: return
+        val p = player ?: return
+        if (item.isLive) {
+            val t = ts
+            if (t != null && t.running && !t.notTs) { playFromTs(t.offsetAt(tsPlayTime())); return }
+            if (t != null) stopTimeshift()
+            if (app.prefs.current.timeshift == "always" && startTimeshift(pauseNow = false)) return
+        }
+        val pos = if (!item.isLive) p.currentPosition else C.TIME_UNSET
+        lastFrameAt = android.os.SystemClock.elapsedRealtime() + 6_000
+        playStartedAt = android.os.SystemClock.elapsedRealtime()
+        wasReady = false   // una reconexión propia no cuenta como corte
+        p.setMediaItem(buildItem(item), pos)
+        if (item.isLive) connectedAt = android.os.SystemClock.elapsedRealtime()
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    private fun fail(msg: String) {
+        // se anota el canal que no funcionó (para ofrecer ocultarlo en Ajustes)
+        current?.takeIf { it.isLive }?.stream?.let { s -> failedIds += s.streamId; app.userStore.markFailure(playlist.id, s.streamId) }
+        reconnectJob?.cancel()
+        status = null
+        fatalError = msg
+        inErrorState = true
+    }
+
+    internal fun retryNow() {
+        attempts = 0; fatalError = null
+        hint = StreamHint.AUTO
+        reload()
+    }
+
+    /** Si queda pegado en "cargando" más de 15 s, recarga (pasa seguido con servidores IPTV). */
+    private fun startWatchdog() {
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(1000)
+                checkSleep()
+                if (statsOn) updateStats()
+                // contar minutos vistos por canal (para "Tus más vistos")
+                if (castTarget == null && current?.isLive == true && player?.isPlaying == true) {
+                    watchSeconds++
+                    if (watchSeconds >= 60) {
+                        watchSeconds = 0
+                        current?.stream?.let { app.userStore.addWatchMinute(playlist.id, it.streamId) }
+                    }
+                }
+                val p = player ?: continue
+                if (castTarget != null) continue
+                ts?.let { t ->
+                    if (t.notTs) {
+                        stopTimeshift(); reload()
+                        status = "Este canal no permite pausar (formato HLS)"
+                        lifecycleScope.launch { delay(2500); if (status?.startsWith("Este canal no permite") == true) status = null }
+                    } else if (t.status != null && status == null) status = t.status
+                    else if (t.status == null && status?.startsWith("Reconectando la grabación") == true) status = null
+                }
+                if (p.playbackState == Player.STATE_BUFFERING && p.playWhenReady && fatalError == null) {
+                    stallSeconds++
+                    // ¿siguen llegando datos? Si el colchón crece, el canal se está recuperando solo:
+                    // reconectar ahí botaba todo lo cargado y lo dejaba en un bucle de "cargando".
+                    val buffered = p.bufferedPosition
+                    if (lastBuffered >= 0 && buffered > lastBuffered + 150) noDataSeconds = 0 else noDataSeconds++
+                    lastBuffered = buffered
+                    val live = current?.isLive == true
+                    val noData = noDataSeconds >= (if (live) 8 else STALL_LIMIT_S)
+                    val tooLong = stallSeconds >= (if (live) 30 else 60)   // llega algo, pero demasiado lento
+                    if (noData || tooLong) {
+                        stallSeconds = 0; noDataSeconds = 0; lastBuffered = -1
+                        scheduleReconnect(if (noData) "Sin datos del servidor" else "El servidor envía muy lento", fast = true)
+                    }
+                } else { stallSeconds = 0; noDataSeconds = 0; lastBuffered = -1 }
+                // imagen congelada: "reproduciendo" pero sin cuadros nuevos hace más de 5 s -> reconectar
+                if (current?.isLive == true && p.playbackState == Player.STATE_READY && p.playWhenReady &&
+                    p.videoFormat != null && fatalError == null && castTarget == null
+                ) {
+                    val nowE = android.os.SystemClock.elapsedRealtime()
+                    if (nowE - lastFrameAt > 5_000 && nowE - lastFreezeFix > 10_000) {
+                        lastFreezeFix = nowE
+                        reconnects++
+                        status = "Imagen congelada: reconectando…"
+                        reload()
+                        lifecycleScope.launch { delay(3000); if (status == "Imagen congelada: reconectando…") status = null }
+                    }
+                }
+                if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p) } else updateEpisodeHelpers(p)
+            }
+        }
+    }
+
+    // envío a la TV (DLNA): ver PlayerCast.kt
+    internal var askCodeFor by mutableStateOf<DlnaDevice?>(null)
+
+    // ------------------------------------------------------------------ atraso respecto al vivo
+
+    /**
+     * Atraso EXTRA respecto al vivo (ms), sin contar el retraso elegido en ajustes.
+     * HLS: lo informa el reproductor. TS: tiempo desde que conectamos menos lo reproducido
+     * (cada pausa por carga suma atraso).
+     */
+    private fun extraLagMs(p: ExoPlayer): Long {
+        val target = LiveDelay.targetOffsetMs(app.prefs.current.liveDelay)
+        val offset = p.currentLiveOffset
+        if (p.isCurrentMediaItemLive && offset != C.TIME_UNSET) return (offset - target).coerceAtLeast(0)
+        if (connectedAt == 0L) return 0
+        val elapsed = android.os.SystemClock.elapsedRealtime() - connectedAt
+        // se descuenta el colchón inicial normal (lo que tarda en arrancar)
+        return (elapsed - p.currentPosition - 3_000).coerceAtLeast(0)
+    }
+
+    private fun checkLiveLag(p: ExoPlayer) {
+        ts?.let { t ->
+            // en timeshift el atraso es a propósito: no se salta solo al vivo
+            val lagMs = (android.os.SystemClock.elapsedRealtime() - tsPlayTime() - 2_500).coerceAtLeast(0)
+            liveLagSec = (lagMs / 1000).toInt()
+            updateTsInfo(t)
+            return
+        }
+        if (p.playbackState != Player.STATE_READY) return
+        val lag = extraLagMs(p)
+        liveLagSec = (lag / 1000).toInt()
+        val s = app.prefs.current
+        val now = android.os.SystemClock.elapsedRealtime()
+        // En TS "volver al vivo" = reconectar (se bota el colchón). Si el canal viene de cortarse,
+        // eso provoca otro corte enseguida: en ese caso se espera a que el canal se estabilice.
+        val isHls = p.isCurrentMediaItemLive && p.currentLiveOffset != C.TIME_UNSET
+        val recentStall = stallTimes.isNotEmpty() && now - stallTimes.last() < 90_000
+        if (s.autoLive && lag > LiveDelay.autoJumpMs(s.liveDelay) && now - lastAutoJump > 60_000 && (isHls || !recentStall)) {
+            lastAutoJump = now
+            goLive(auto = true)
+        }
+    }
+
+    /** Salta al momento actual de la transmisión. */
+    internal fun goLive(auto: Boolean = false) {
+        val p = player ?: return
+        if (current?.isLive != true) return
+        if (ts != null) { tsGoLive(); return }
+        if (p.isCurrentMediaItemLive && p.isCurrentMediaItemDynamic && p.currentLiveOffset != C.TIME_UNSET) {
+            p.seekToDefaultPosition()           // HLS: salto instantáneo dentro de la ventana
+        } else {
+            reload()                            // TS: reconectar = volver al borde del vivo
+        }
+        liveLagSec = 0
+        status = if (auto) "Volviendo al vivo…" else "En vivo"
+        lifecycleScope.launch { delay(1800); if (status == "Volviendo al vivo…" || status == "En vivo") status = null }
+    }
+
+    private fun registerNetworkCallback() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runOnUiThread { if (inErrorState) { attempts = 0; fatalError = null; reload() } }
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) cm.registerDefaultNetworkCallback(cb)
+            else cm.registerNetworkCallback(
+                android.net.NetworkRequest.Builder()
+                    .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cb
+            )
+            lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                    try { cm.unregisterNetworkCallback(cb) } catch (_: Exception) {}
+                }
+            })
+        } catch (_: Exception) {}
+    }
+
+    // ------------------------------------------------------------------ VOD: continuar viendo
+
+    private fun maybeResume(item: PlayItem) {
+        val key = item.progressKey ?: return
+        lifecycleScope.launch {
+            val wp = app.repo.progress.get(playlist.id, key) ?: return@launch
+            if (wp.positionMs > 30_000 && (wp.durationMs <= 0 || wp.positionMs < wp.durationMs * 0.95)) {
+                player?.seekTo(wp.positionMs)
+                status = "Continuando desde ${fmt(wp.positionMs)}"
+                delay(2500)
+                if (status?.startsWith("Continuando") == true) status = null
+            }
+        }
+    }
+
+    internal fun saveProgress() {
+        val item = current ?: return
+        val key = item.progressKey ?: return
+        val p = player ?: return
+        val pos = p.currentPosition
+        val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: 0
+        if (pos < 30_000) return
+        // casi terminado (créditos): el Inicio ofrece el siguiente episodio
+        if (dur > 0 && pos > dur * 0.9) rememberNextEpisode()
+        val wp = WatchProgress(playlist.id, key, item.title, pos, dur, System.currentTimeMillis())
+        lifecycleScope.launch { app.repo.progress.save(wp) }
+        // datos para retomar desde "Continuar viendo" en la pantalla de Inicio
+        try {
+            app.userStore.setResume(
+                playlist.id, key,
+                com.danilo.fluxiptv.data.UserStore.ResumeInfo(
+                    item.directUrl ?: urlFor(item), item.logo ?: item.stream?.logo, item.altUrl,
+                ),
+            )
+        } catch (_: Exception) {}
+    }
+
+    // ------------------------------------------------------------------ EPG / UI
+
+    private fun loadNowNext(item: PlayItem) {
+        val epg = item.epgId ?: run { nowNext = emptyList(); return }
+        lifecycleScope.launch { nowNext = app.repo.epg.upcoming(playlist.id, epg, System.currentTimeMillis(), 2) }
+    }
+
+    private fun refreshNowPlaying() {
+        lifecycleScope.launch {
+            val list = app.repo.epg.nowPlaying(playlist.id, System.currentTimeMillis())
+            nowPlayingMap = list.associateBy { it.channelEpgId }
+        }
+    }
+
+    internal fun showBannerFor(ms: Long) {
+        showBanner = true
+        bannerJob?.cancel()
+        bannerJob = lifecycleScope.launch { delay(ms); showBanner = false }
+    }
+
+    // ---- Atrás en canales en vivo: abre la lista en vez de salir
+    private var exitArmedUntil = 0L
+
+    /** Atrás sin nada abierto: en vivo abre la lista de canales; si se acaba de cerrar la lista, sale. */
+    private fun backFromPlayer() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (current?.isLive != true || now < exitArmedUntil || items.size <= 1 && listCats.isEmpty()) { finish(); return }
+        openList()
+    }
+
+    private fun armExit() {
+        if (current?.isLive != true) return
+        exitArmedUntil = android.os.SystemClock.elapsedRealtime() + 3_000
+        status = "Atrás otra vez para salir al menú"
+        lifecycleScope.launch { delay(3_000); if (status == "Atrás otra vez para salir al menú") status = null }
+    }
+
+    // ---- velocidad de reproducción (películas y series)
+    internal var speed by mutableStateOf(1f)
+
+    internal fun cycleSpeed() {
+        val steps = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+        speed = steps[(steps.indexOf(speed) + 1) % steps.size]
+        player?.setPlaybackSpeed(speed)
+        status = "Velocidad ${fmtSpeed(speed)}"
+        lifecycleScope.launch { delay(1500); if (status?.startsWith("Velocidad") == true) status = null }
+    }
+
+    internal fun fmtSpeed(v: Float) = (if (v % 1f == 0f) v.toInt().toString() else v.toString()) + "x"
+
+    internal fun openList() {
+        if (topBarActive) { topBarActive = false; playerView.controllerShowTimeoutMs = 4000 }
+        listJob?.cancel()
+        listCat = playingCat
+        listStreams = items.mapNotNull { it.stream }
+        refreshNowPlaying()
+        playerView.hideController()
+        showList = true
+        setOverlayFocusable(true)
+    }
+
+    internal fun closeList() {
+        showList = false
+        setOverlayFocusable(false)
+        playerView.requestFocus()
+    }
+
+    internal fun setOverlayFocusable(f: Boolean) {
+        overlayView.isFocusable = f
+        overlayView.descendantFocusability =
+            if (f) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
+
+    private fun updateTechInfo() {
+        val f = player?.videoFormat ?: return
+        techInfo = buildString {
+            if (f.height > 0) append("${f.height}p")
+            if (f.frameRate > 0) append(" · ${f.frameRate.toInt()}fps")
+            f.sampleMimeType?.let { append(" · ${it.substringAfter('/').uppercase()}") }
+        }
+    }
+
+    internal fun cycleResize() {
+        playerView.resizeMode = when (playerView.resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        status = when (playerView.resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom"
+            AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Estirar"
+            else -> "Ajustar"
+        }
+        lifecycleScope.launch { delay(1200); if (status in listOf("Zoom", "Estirar", "Ajustar")) status = null }
+    }
+
+    // ------------------------------------------------------------------ control remoto
+
+    @android.annotation.SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val down = event.action == KeyEvent.ACTION_DOWN
+        // enviando a la TV: los botones de volumen del celular controlan la TV
+        if (castTarget != null && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (down) castVolumeStep(if (code == KeyEvent.KEYCODE_VOLUME_UP) +4 else -4)
+            return true
+        }
+        val isCenter = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+        // OK que viene de la pantalla anterior (se soltó ya dentro del reproductor): se ignora
+        if (isCenter) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) centerArmed = true
+            else if (!centerArmed) return true
+        }
+        if (swallowCenter && isCenter) {
+            if (event.action == KeyEvent.ACTION_UP) swallowCenter = false
+            return true
+        }
+        // dentro de la barra superior: ↓ o Atrás vuelven a los controles del reproductor
+        if (topBarActive && !showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen) {
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_BACK) {
+                if (down) exitTopBar()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+        // ↑ desde el elemento más alto de los controles -> entrar a la barra superior
+        if (controllerVisible && code == KeyEvent.KEYCODE_DPAD_UP && down && !showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen) {
+            val f = currentFocus
+            val next = f?.focusSearch(android.view.View.FOCUS_UP)
+            if (f == null || next == null || !isInside(playerView, next) || next === f) {
+                enterTopBar()
+                return true
+            }
+        }
+        if (showList || castOpen || optionsOpen || tracksOpen || tsBarOpen || quickOpen || editOpen || askCodeFor != null) return super.dispatchKeyEvent(event)
+        val live = current?.isLive == true
+
+        // series: OK = ver siguiente episodio / saltar intro
+        if (!controllerVisible && isCenter && (nextEpSec >= 0 || introVisible)) {
+            if (event.action == KeyEvent.ACTION_UP) { if (nextEpSec >= 0) playNextEpisode() else skipIntro() }
+            return true
+        }
+        if (code == KeyEvent.KEYCODE_BACK && nextEpSec >= 0) {
+            if (event.action == KeyEvent.ACTION_UP) cancelNextEpisode()
+            return true
+        }
+
+        // OK: pulsación corta = acción normal, mantener = menú de opciones
+        if (!controllerVisible && code in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            if (down) {
+                if (event.repeatCount == 0) centerLong = false
+                else if (!centerLong) { centerLong = true; swallowCenter = true; openOptions() }
+            } else {
+                if (!centerLong) centerClick(live)
+                centerLong = false
+            }
+            return true
+        }
+
+        // Teclas numéricas: ir al canal por número
+        if (live && code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
+            if (down) typeDigit(code - KeyEvent.KEYCODE_0)
+            return true
+        }
+        val intercept: (() -> Unit)? = when (code) {
+            KeyEvent.KEYCODE_CHANNEL_UP -> { { zap(+1) } }
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> { { zap(-1) } }
+            KeyEvent.KEYCODE_LAST_CHANNEL -> { { lastChannel() } }
+            KeyEvent.KEYCODE_DPAD_UP -> if (live && !controllerVisible) { { zap(-1) } } else null
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (live && !controllerVisible) { { zap(+1) } } else null
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (live && !controllerVisible) { { openList() } } else null
+            // → muestra el banner; → otra vez (con el banner a la vista) vuelve al canal anterior
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (live && !controllerVisible) {
+                { if (showBanner && lastChannelName != null) lastChannel() else showBannerFor(5000) }
+            } else null
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE ->
+                if (live) { { openTsBar(togglePause = true) } } else null
+            KeyEvent.KEYCODE_MEDIA_REWIND -> if (live) { { openTsBar(); tsSeek(-30_000L) } } else null
+            KeyEvent.KEYCODE_MENU -> { { openOptions() } }
+            KeyEvent.KEYCODE_INFO -> { { playerView.showController() } }
+            KeyEvent.KEYCODE_PROG_RED -> { { cycleResize() } }
+            KeyEvent.KEYCODE_PROG_GREEN -> if (live) { { goLive() } } else null
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (live) { { if (ts != null) tsSeek(30_000L) else goLive() } } else null
+            else -> null
+        }
+        if (intercept != null) {
+            if (down && event.repeatCount == 0) intercept()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun isInside(parent: android.view.View, v: android.view.View): Boolean {
+        var p: android.view.ViewParent? = v.parent
+        if (v === parent) return true
+        while (p != null) { if (p === parent) return true; p = p.parent }
+        return false
+    }
+
+    internal fun enterTopBar() {
+        topBarActive = true
+        playerView.controllerShowTimeoutMs = -1   // que los controles no se escondan mientras se usa la barra
+        playerView.showController()
+        setOverlayFocusable(true)
+        overlayView.requestFocus()
+        topBarFocusRequest++
+    }
+
+    internal fun exitTopBar() {
+        if (!topBarActive) return
+        topBarActive = false
+        playerView.controllerShowTimeoutMs = 4000
+        if (!showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen) setOverlayFocusable(false)
+        playerView.requestFocus()
+        playerView.showController()
+    }
+
+    private fun centerClick(live: Boolean) {
+        when {
+            fatalError != null -> retryNow()
+            live && numberInput.isNotEmpty() -> commitNumber()
+            else -> openQuick()   // OK: menú rápido en pantalla con todas las opciones
+        }
+    }
+
+    // ------------------------------------------------------------------ series
+
+    private fun updateEpisodeHelpers(p: ExoPlayer) {
+        val item = current
+        val isEp = item != null && !item.isLive && item.stream == null && castTarget == null
+        if (!isEp) { nextEpSec = -1; introVisible = false; return }
+        val dur = p.duration
+        val pos = p.currentPosition
+        val knownDur = dur != C.TIME_UNSET && dur > 0
+        introVisible = p.isPlaying && pos in 8_000..200_000 && (!knownDur || dur > 12 * 60_000)
+        nextEpSec = if (index < items.size - 1 && !nextEpCancelled && knownDur && dur - pos <= 25_000)
+            ((dur - pos) / 1000).toInt().coerceAtLeast(0) else -1
+    }
+
+    internal fun playNextEpisode() { if (index < items.size - 1) play(index + 1) }
+
+    /** Guarda los episodios que siguen para la tarjeta "Próximo episodio" del Inicio */
+    private fun rememberNextEpisode() {
+        val item = current ?: return
+        if (item.isLive || item.stream != null) return
+        val rest = items.drop(index + 1).filter { it.directUrl != null }.take(40)
+        if (rest.isEmpty()) { app.userStore.setNextEp(playlist.id, null); return }
+        app.userStore.setNextEp(playlist.id, com.danilo.fluxiptv.data.UserStore.NextEp(
+            title = rest.first().title, logo = item.logo,
+            titles = rest.map { it.title }, urls = rest.map { it.directUrl!! }, keys = rest.map { it.progressKey ?: "" },
+        ))
+    }
+
+    /** Si se abre el episodio que estaba anotado como "próximo", se borra la tarjeta */
+    private fun clearNextIfStarted(item: PlayItem) {
+        val n = app.userStore.nextEp(playlist.id) ?: return
+        if (n.urls.firstOrNull() == item.directUrl) app.userStore.setNextEp(playlist.id, null)
+    }
+
+    internal fun cancelNextEpisode() { nextEpCancelled = true; nextEpSec = -1 }
+
+    internal fun skipIntro() {
+        val p = player ?: return
+        p.seekTo(p.currentPosition + 85_000)
+        introVisible = false
+        status = "⏭ Intro saltada"
+        lifecycleScope.launch { delay(1200); if (status == "⏭ Intro saltada") status = null }
+    }
+
+    internal val nextEpisodeTitle: String? get() = items.getOrNull(index + 1)?.title
+
+    // pausar TV en vivo (timeshift): ver PlayerTimeshift.kt
+
+    // ------------------------------------------------------------------ menú de opciones / temporizador
+
+    /** ¿El canal/película actual está en favoritos? (para el menú de opciones) */
+    internal var currentIsFav by mutableStateOf(false)
+
+    internal fun refreshFav() {
+        val s = current?.stream ?: run { currentIsFav = false; return }
+        lifecycleScope.launch {
+            currentIsFav = app.repo.library.isFavorite(s.playlistId, s.kind, s.streamId, app.userStore.activeProfile) > 0
+        }
+    }
+
+    internal fun toggleFavoriteCurrent() {
+        val s = current?.stream ?: return
+        lifecycleScope.launch {
+            val added = app.repo.toggleFavorite(s)
+            currentIsFav = added
+            status = if (added) "★ Agregado a favoritos" else "Quitado de favoritos"
+            delay(1800)
+            if (status == "★ Agregado a favoritos" || status == "Quitado de favoritos") status = null
+        }
+    }
+
+    /** Graba lo que se está emitiendo (hasta que termine el programa; 60 min si no hay guía) */
+    internal fun recordCurrent() {
+        val s = current?.stream ?: return
+        val now = System.currentTimeMillis()
+        val prog = nowNext.firstOrNull()?.takeIf { it.start <= now && it.stop > now }
+        val job = com.danilo.fluxiptv.data.RecJob(
+            id = now % Int.MAX_VALUE, pid = playlist.id, streamId = s.streamId, channel = s.name,
+            title = prog?.title ?: s.name, start = now, end = (prog?.stop ?: (now + 60 * 60_000L)) + 2 * 60_000L,
+        )
+        com.danilo.fluxiptv.data.Recorder.schedule(this, job)
+        status = "⏺ Grabando hasta las ${com.danilo.fluxiptv.ui.hhmm(job.end)}"
+        lifecycleScope.launch { delay(2500); if (status?.startsWith("⏺") == true) status = null }
+    }
+
+    /** Panel propio de audio y subtítulos (se maneja bien con el control remoto) */
+    internal fun openTracks() {
+        if (topBarActive) { topBarActive = false; playerView.controllerShowTimeoutMs = 4000 }
+        playerView.hideController()
+        tracksTick++
+        tracksOpen = true
+        setOverlayFocusable(true)
+    }
+
+    internal fun closeTracks() {
+        tracksOpen = false
+        setOverlayFocusable(false)
+        playerView.requestFocus()
+    }
+
+    internal fun trackList(type: Int): List<TrackOpt> = TrackPrefs.list(player, type)
+
+    internal fun selectTrack(opt: TrackOpt, type: Int) {
+        TrackPrefs.select(this, player, opt, type)
+        tracksTick++
+    }
+
+    internal fun setSubSize(size: Int) {
+        TrackPrefs.setSubSize(this, size)
+        applySubtitleStyle()
+        tracksTick++
+    }
+
+    /** Subtítulos legibles en TV: letra blanca con fondo oscuro y tamaño elegido */
+    private fun applySubtitleStyle() {
+        val sv = playerView.subtitleView ?: return
+        sv.setStyle(
+            androidx.media3.ui.CaptionStyleCompat(
+                android.graphics.Color.WHITE, 0x99000000.toInt(), android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null,
+            )
+        )
+        sv.setFractionalTextSize(
+            when (TrackPrefs.subSize(this)) {
+                1 -> 0.068f
+                2 -> 0.085f
+                else -> androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION
+            }
+        )
+    }
+
+    internal fun openOptions() {
+        if (topBarActive) { topBarActive = false; playerView.controllerShowTimeoutMs = 4000 }
+        refreshFav()
+        playerView.hideController()
+        optionsOpen = true
+        setOverlayFocusable(true)
+    }
+
+    internal fun closeOptions() {
+        optionsOpen = false
+        setOverlayFocusable(false)
+        playerView.requestFocus()
+    }
+
+    /** minutos = 0 desactiva */
+    internal fun setSleep(minutes: Int) {
+        sleepEndAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
+        sleepLeftMin = minutes
+        status = if (minutes > 0) "Se apagará en $minutes min" else "Temporizador desactivado"
+        lifecycleScope.launch { delay(2000); if (status?.startsWith("Se apagará") == true || status == "Temporizador desactivado") status = null }
+    }
+
+    private fun updateStats() {
+        val p = player ?: return
+        val f = p.videoFormat
+        val bw = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(this).bitrateEstimate
+        val item = current
+        statsText = buildString {
+            if (f != null) {
+                append("Video: ${f.width}x${f.height}")
+                if (f.frameRate > 0) append(" · ${f.frameRate.toInt()} fps")
+                f.sampleMimeType?.let { append(" · ${it.substringAfter('/').uppercase()}") }
+                if (f.bitrate > 0) append(" · %.1f Mbps".format(f.bitrate / 1_000_000.0))
+                append('\n')
+            }
+            p.audioFormat?.sampleMimeType?.let { append("Audio: ${it.substringAfter('/').uppercase()}\n") }
+            append("Buffer: %.1f s".format(p.totalBufferedDuration / 1000.0))
+            append(" · Velocidad estimada: %.1f Mbps\n".format(bw / 1_000_000.0))
+            append("Reconexiones: $reconnects · Cuadros perdidos: $droppedFrames")
+            if (afrLabel.isNotEmpty()) append("\n$afrLabel")
+            ts?.let { append("\nPausa en vivo: %d min guardados (%.0f MB)".format(it.availableSeconds() / 60, (it.written - it.firstAvail) / 1e6)) }
+            if (item?.isLive == true && item.stream?.url == null) append(" · Formato: ${liveFormat.uppercase()}")
+        }
+    }
+
+    private fun checkSleep() {
+        if (sleepEndAt == 0L) return
+        val left = sleepEndAt - System.currentTimeMillis()
+        sleepLeftMin = ((left + 59_999) / 60_000).toInt().coerceAtLeast(0)
+        if (left <= 0) {
+            sleepEndAt = 0
+            saveProgress()
+            castTarget?.let { d -> lifecycleScope.launch { DlnaCaster.stop(d) } }
+            finish()
+        }
+    }
+
+    private fun typeDigit(d: Int) {
+        if (numberInput.length >= 5) return
+        numberInput += d.toString()
+        numberJob?.cancel()
+        numberJob = lifecycleScope.launch { delay(1800); commitNumber() }
+    }
+
+    private fun commitNumber() {
+        numberJob?.cancel()
+        val n = numberInput.toIntOrNull()
+        numberInput = ""
+        if (n == null) return
+        val i = items.indexOfFirst { it.num == n }.takeIf { it >= 0 } ?: (n - 1).takeIf { it in items.indices }
+        if (i != null) play(i) else { status = "Canal $n no existe"; lifecycleScope.launch { delay(1500); status = null } }
+    }
+
+    // ------------------------------------------------------------------ ciclo de vida
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Imagen en imagen solo en celulares
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.hasSystemFeature("android.software.leanback") &&
+            packageManager.hasSystemFeature("android.software.picture_in_picture") &&
+            player?.isPlaying == true
+        ) {
+            try {
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+            } catch (_: Exception) {}
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPip: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPip, newConfig)
+        playerView.useController = !isInPip
+        if (isInPip) { showList = false; showBanner = false; restoreOverlayMute() }
+    }
+
+    // ---- algo tapa el reproductor (botón de ajustes del control remoto, avisos del sistema):
+    // el canal se silencia pero sigue conectado, así al cerrar el panel el sonido vuelve al instante
+    private var mutedByOverlay = false
+
+    override fun onPause() {
+        super.onPause()
+        val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!pip && castTarget == null && player != null) {
+            mutedByOverlay = true
+            player?.volume = 0f
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        restoreOverlayMute()
+    }
+
+    private fun restoreOverlayMute() {
+        if (mutedByOverlay) { mutedByOverlay = false; player?.volume = 1f }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        inForeground = true
+        if (castTarget == null) player?.let {
+            if (it.playbackState == Player.STATE_IDLE) { if (current?.isLive == true) reload() else it.prepare() }
+            it.playWhenReady = true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        inForeground = false
+        // una reconexión o cambio de canal pendiente no debe dispararse con la app de fondo
+        reconnectJob?.cancel()
+        zapJob?.cancel()
+        saveProgress()
+        if (current?.isLive == true) { stopTimeshift(); player?.stop() } else player?.pause()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        reconnectJob?.cancel()
+        stopTimeshift()
+        leveler.release()
+        player?.release()
+        player = null
+    }
+
+    private fun hideSystemUi() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    companion object {
+        private const val MAX_ATTEMPTS = 15
+        private const val STALL_LIMIT_S = 15
+
+        const val EXTRA_PLAYLIST = "playlist"
+        const val EXTRA_MODE = "mode"
+        const val MODE_LIST = "list"
+        const val MODE_QUEUE = "queue"
+        const val EXTRA_KIND = "kind"
+        const val EXTRA_CATEGORY = "category"
+        const val EXTRA_STREAM_ID = "streamId"
+        const val EXTRA_TITLES = "titles"
+        const val EXTRA_URLS = "urls"
+        const val EXTRA_KEYS = "keys"
+        const val EXTRA_INDEX = "index"
+        const val EXTRA_LOGO = "logo"
+        const val EXTRA_ALT_URLS = "altUrls"
+        const val EXTRA_SEEK = "seek"
+        const val EXTRA_QUEUE_LIVE = "queueLive"
+
+        fun fmt(ms: Long): String {
+            val s = ms / 1000
+            return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+        }
+
+        /** Abre un canal/película dentro de su categoría (para poder hacer zapping). */
+        fun startStream(ctx: Context, s: Stream, categoryId: String) {
+            ctx.startActivity(intentFor(ctx, s.playlistId, s.kind, categoryId, s.streamId))
+        }
+
+        fun intentFor(ctx: Context, playlistId: Long, kind: String, categoryId: String, streamId: String): Intent =
+            Intent(ctx, PlayerActivity::class.java).apply {
+                putExtra(EXTRA_PLAYLIST, playlistId)
+                putExtra(EXTRA_MODE, MODE_LIST)
+                putExtra(EXTRA_KIND, kind)
+                putExtra(EXTRA_CATEGORY, categoryId)
+                putExtra(EXTRA_STREAM_ID, streamId)
+            }
+
+        /** Abre una cola de episodios. */
+        fun startQueue(
+            ctx: Context, playlistId: Long, titles: List<String>, urls: List<String>, keys: List<String>,
+            index: Int, logo: String?, altUrls: List<String>? = null,
+        ) {
+            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply {
+                altUrls?.let { putStringArrayListExtra(EXTRA_ALT_URLS, ArrayList(it)) }
+                putExtra(EXTRA_PLAYLIST, playlistId)
+                putExtra(EXTRA_MODE, MODE_QUEUE)
+                putStringArrayListExtra(EXTRA_TITLES, ArrayList(titles))
+                putStringArrayListExtra(EXTRA_URLS, ArrayList(urls))
+                putStringArrayListExtra(EXTRA_KEYS, ArrayList(keys))
+                putExtra(EXTRA_INDEX, index)
+                putExtra(EXTRA_LOGO, logo)
+            })
+        }
+    }
+}

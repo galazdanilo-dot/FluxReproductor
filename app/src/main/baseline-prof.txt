@@ -1,0 +1,4 @@
+# Perfil de arranque de Flux: precompila todo el código de la app al instalar.
+# (Compose, Media3, Room, etc. ya traen sus propios perfiles y se combinan solos.)
+HSPLcom/danilo/fluxiptv/**->**(**)**
+Lcom/danilo/fluxiptv/**;

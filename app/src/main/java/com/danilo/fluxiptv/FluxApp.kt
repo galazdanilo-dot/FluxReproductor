@@ -1,0 +1,88 @@
+package com.danilo.fluxiptv
+
+import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
+import com.danilo.fluxiptv.data.AppDatabase
+import com.danilo.fluxiptv.data.Net
+import com.danilo.fluxiptv.data.Prefs
+import com.danilo.fluxiptv.data.Repository
+import com.danilo.fluxiptv.data.UserStore
+
+class FluxApp : Application(), ImageLoaderFactory {
+    lateinit var prefs: Prefs; private set
+    lateinit var db: AppDatabase; private set
+    lateinit var repo: Repository; private set
+    lateinit var userStore: UserStore; private set
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        com.danilo.fluxiptv.data.CrashLog.install(this)
+        prefs = Prefs(this)
+        // toda la app en hora de Chile (aunque la TV box tenga mal la zona horaria)
+        com.danilo.fluxiptv.data.AppTime.apply(prefs.current.timeZone)
+        com.danilo.fluxiptv.data.Net.secureDns = prefs.current.secureDns
+        com.danilo.fluxiptv.ui.Themes.apply(prefs.current.theme)
+        com.danilo.fluxiptv.ui.Perf.apply(this, prefs.current.performance)
+        // equipos modestos (Mi Box 3): una sola vez se apaga la vista previa de la lista, que usa un
+        // segundo decodificador y una segunda conexión (lo que más pega canales y pone lenta la lista)
+        val sp = getSharedPreferences("flux", MODE_PRIVATE)
+        // diseño nuevo: una sola vez se pasa al tema Dorado (se puede cambiar en Ajustes → Tema)
+        if (!sp.getBoolean("goldOnce", false)) {
+            prefs.update { it.copy(theme = "dorado") }
+            com.danilo.fluxiptv.ui.Themes.apply("dorado")
+            sp.edit().putBoolean("goldOnce", true).apply()
+        }
+        if (com.danilo.fluxiptv.ui.Perf.lite && !sp.getBoolean("tunedLite", false)) {
+            prefs.update { it.copy(preview = false, timeshift = if (it.timeshift == "always") "pause" else it.timeshift) }
+            sp.edit().putBoolean("tunedLite", true).apply()
+        }
+        // saber qué pantalla está al frente (para el control remoto desde el celular)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: android.app.Activity) { com.danilo.fluxiptv.data.RemoteServer.currentActivity = a }
+            override fun onActivityPaused(a: android.app.Activity) {
+                if (com.danilo.fluxiptv.data.RemoteServer.currentActivity === a) com.danilo.fluxiptv.data.RemoteServer.currentActivity = null
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+        if (remoteEnabled()) com.danilo.fluxiptv.data.RemoteServer.start(this)
+        db = AppDatabase.build(this)
+        userStore = UserStore(this)
+        repo = Repository(db, prefs, userStore)
+    }
+
+    /** Caché agresiva de logos/carátulas: se bajan una vez y no compiten con el video. */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .okHttpClient(Net.images)
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (com.danilo.fluxiptv.ui.Perf.lite) 0.12 else 0.20).build() }
+        // en equipos con poco almacenamiento (Mi Box 3: 8 GB) la caché de imágenes es más chica
+        .diskCache {
+            val free = cacheDir.usableSpace
+            val max = if (free < 2L * 1024 * 1024 * 1024) 80L else if (com.danilo.fluxiptv.ui.Perf.lite) 150L else 300L
+            DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(max * 1024 * 1024).build()
+        }
+        .allowRgb565(true) // logos y carátulas con la mitad de memoria
+        .respectCacheHeaders(false)
+        .crossfade(false)
+        .build()
+
+    /** Control desde el celular: activado por defecto en Android TV */
+    fun remoteEnabled(): Boolean = getSharedPreferences("flux", MODE_PRIVATE)
+        .getBoolean("remoteOn", packageManager.hasSystemFeature("android.software.leanback"))
+
+    fun setRemoteEnabled(on: Boolean) {
+        getSharedPreferences("flux", MODE_PRIVATE).edit().putBoolean("remoteOn", on).apply()
+        if (on) com.danilo.fluxiptv.data.RemoteServer.start(this)
+    }
+
+    companion object {
+        lateinit var instance: FluxApp; private set
+    }
+}

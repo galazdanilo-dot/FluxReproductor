@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: respaldo en la nube y traspaso a un equipo nuevo -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="flux_backup.txt" />
+        <include domain="sharedpref" path="flux.xml" />
+        <include domain="sharedpref" path="user.xml" />
+        <include domain="sharedpref" path="reminders.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="flux_backup.txt" />
+        <include domain="sharedpref" path="flux.xml" />
+        <include domain="sharedpref" path="user.xml" />
+        <include domain="sharedpref" path="reminders.xml" />
+    </device-transfer>
+</data-extraction-rules>
