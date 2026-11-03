@@ -442,9 +442,9 @@ fun SettingsScreen(
             SubTitle("Actualizaciones")
             var updUrl by remember(s.updateUrl) { mutableStateOf(s.updateUrl) }
             Label("Versión instalada: ${com.danilo.fluxiptv.data.Updater.currentVersionName(ctx)}. " +
-                "Escribe la dirección del archivo version.json (ver README) y la app avisará sola cuando haya versión nueva.")
+                "La app busca versiones nuevas en GitHub y avisa sola. Solo escribe una URL si publicas las versiones en otro lado.")
             OutlinedTextField(
-                value = updUrl, onValueChange = { updUrl = it }, singleLine = true, label = { Text("URL de version.json") },
+                value = updUrl, onValueChange = { updUrl = it }, singleLine = true, label = { Text("URL de version.json (vacío = GitHub)") },
                 modifier = Modifier.fillMaxWidth(),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FluxColors.Accent, cursorColor = FluxColors.Accent),
             )

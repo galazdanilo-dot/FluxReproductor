@@ -18,6 +18,9 @@ import java.io.File
  * Si hay una versión mayor, descarga el APK y abre el instalador de Android.
  */
 object Updater {
+    /** Archivo de versión publicado en GitHub; se usa si en Ajustes no se escribió otra URL */
+    const val DEFAULT_URL = "https://raw.githubusercontent.com/galazdanilo-dot/fluxiptv-releases/main/version.json"
+
     data class Info(val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String)
 
     fun currentVersionCode(ctx: Context): Long {

@@ -228,8 +228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** [manual] = el usuario tocó "Buscar actualización" (muestra "ya está al día") */
     fun checkUpdates(manual: Boolean) {
-        val url = settings.value.updateUrl
-        if (url.isBlank()) { if (manual) updateMsg.value = "Primero escribe la URL de actualizaciones"; return }
+        val url = settings.value.updateUrl.ifBlank { com.danilo.fluxiptv.data.Updater.DEFAULT_URL }
         val sp = getApplication<android.app.Application>().getSharedPreferences("flux", android.content.Context.MODE_PRIVATE)
         if (!manual && System.currentTimeMillis() - sp.getLong("lastUpdCheck", 0) < 12 * 3_600_000L) return
         viewModelScope.launch {
