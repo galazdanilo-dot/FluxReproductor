@@ -63,7 +63,7 @@ class Timeshift(
         while (running) {
             try {
                 val req = Request.Builder().url(url).header("User-Agent", userAgent).build()
-                val c = Net.player.newCall(req)
+                val c = Net.live.newCall(req)   // timeout corto: un servidor pegado se reconecta en segundos
                 call = c
                 if (!running) break
                 c.execute().use { resp ->
@@ -89,7 +89,8 @@ class Timeshift(
                 if (!running) break
                 fails++
                 status = "Reconectando la grabación ($fails)…"
-                try { Thread.sleep(minOf(500L * fails, 4000L)) } catch (_: InterruptedException) { break }
+                // el primer reintento es inmediato (casi siempre basta); después, espera creciente
+                try { if (fails > 1) Thread.sleep(minOf(500L * fails, 4000L)) } catch (_: InterruptedException) { break }
             }
         }
     }

@@ -89,6 +89,7 @@ class MultiViewActivity : ComponentActivity() {
     private val app get() = application as FluxApp
     private var playlist: Playlist? = null
     private val players = arrayOfNulls<ExoPlayer>(4)
+    private val sources = arrayOfNulls<PlayerSource>(4)
 
     internal val slots = mutableStateListOf<Stream?>(null, null, null, null)
     internal var layoutCount by mutableIntStateOf(2)
@@ -125,7 +126,8 @@ class MultiViewActivity : ComponentActivity() {
     private fun playerFor(i: Int): ExoPlayer {
         players[i]?.let { return it }
         val ua = playlist?.let { app.repo.userAgentFor(it, slots[i]) } ?: ""
-        val p = PlayerFactory.build(this, BufferProfile.NORMAL, ua, handleAudioFocus = false).first
+        val (p, ds) = PlayerFactory.build(this, BufferProfile.NORMAL, ua, handleAudioFocus = false)
+        sources[i] = ds
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 // reconexión simple por cuadro
@@ -145,7 +147,12 @@ class MultiViewActivity : ComponentActivity() {
         val pl = playlist ?: return
         slots[i] = s
         val p = playerFor(i)
-        p.setMediaItem(PlayerFactory.mediaItem(app.repo.playUrl(pl, s), StreamHint.AUTO, s.name))
+        val mi = PlayerFactory.mediaItem(app.repo.playUrl(pl, s), StreamHint.AUTO, s.name)
+        // canal TS: cada cuadro reconecta por debajo sin vaciar su buffer (igual que el reproductor normal)
+        val mime = mi.localConfiguration?.mimeType
+        sources[i]?.liveTsUrl = mi.localConfiguration?.uri?.toString()
+            ?.takeIf { mime != androidx.media3.common.MimeTypes.APPLICATION_M3U8 && mime != androidx.media3.common.MimeTypes.APPLICATION_MPD }
+        p.setMediaItem(mi)
         p.prepare()
         p.playWhenReady = true
         applyVolumes()
@@ -155,6 +162,7 @@ class MultiViewActivity : ComponentActivity() {
         slots[i] = null
         players[i]?.release()
         players[i] = null
+        sources[i] = null
         if (audioSlot == i) audioSlot = slots.indexOfFirst { it != null }.coerceAtLeast(0)
         applyVolumes()
     }
@@ -210,7 +218,7 @@ class MultiViewActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        players.forEachIndexed { i, p -> p?.release(); players[i] = null }
+        players.forEachIndexed { i, p -> p?.release(); players[i] = null; sources[i] = null }
     }
 }
 

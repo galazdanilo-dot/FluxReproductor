@@ -60,6 +60,15 @@ object Net {
             .build()
     }
 
+    /**
+     * TV en vivo (TS directo y timeshift): si el servidor deja de mandar datos 8 s se reconecta,
+     * mientras aún queda colchón. Con 20 s el buffer ya se había vaciado y se veía el corte.
+     * Conectar tampoco debería tardar más de unos segundos: si no, mejor reintentar.
+     */
+    val live: OkHttpClient by lazy {
+        player.newBuilder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+    }
+
     /** Imágenes: pocas conexiones en paralelo para no robarle ancho de banda al video. */
     val images: OkHttpClient by lazy {
         OkHttpClient.Builder()

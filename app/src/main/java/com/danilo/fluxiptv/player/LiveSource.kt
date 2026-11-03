@@ -1,0 +1,180 @@
+package com.danilo.fluxiptv.player
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.danilo.fluxiptv.data.Net
+import okhttp3.Call
+import java.io.IOException
+import java.io.InterruptedIOException
+
+/**
+ * Fuente de datos del reproductor. Para canales TS en vivo reconecta "por debajo":
+ *
+ * Cuando una transmisión TS en vivo se corta (microcorte de internet, el servidor cierra o deja de
+ * mandar datos), ExoPlayer NO reconecta al tiro: espera a que se acabe todo el buffer y recién ahí
+ * vuelve a pedir el canal desde cero. Resultado: cada microcorte termina en "cargando…" aunque
+ * hubiera 8–15 s de colchón. Aquí la conexión se reabre apenas falla, mientras el video sigue
+ * saliendo del buffer, y los bytes nuevos se pegan a continuación (igual que hace el timeshift).
+ * El reproductor nunca ve el error. Si no logra reconectar, el error sigue el camino de siempre.
+ *
+ * Además el reproductor puede pedir una reconexión con [kick] (servidor que manda más lento que el
+ * video, o que se quedó mudo): se corta la conexión actual y se reabre sin tocar el buffer.
+ */
+@OptIn(UnstableApi::class)
+class PlayerSource {
+    private val main = OkHttpDataSource.Factory(Net.player).setDefaultRequestProperties(HEADERS)
+    @Volatile private var userAgent: String? = null
+
+    /**
+     * URL del canal TS en vivo que se está reproduciendo (null = VOD, HLS o nada). Se vuelve a
+     * fijar en cada carga, aunque sea el mismo canal: eso jubila a la fuente anterior.
+     */
+    @Volatile var liveTsUrl: String? = null
+        set(v) { field = v; generation++ }
+
+    /** Sube con cada carga: una fuente de una carga anterior ya no debe reconectar. */
+    @Volatile private var generation = 0
+
+    /** Reconexiones hechas sin que se notara (para la info técnica). */
+    @Volatile var silentReconnects = 0
+
+    /** Momento (elapsedRealtime) en que llegaron los últimos bytes del canal en vivo. */
+    @Volatile var lastDataAt = 0L
+        private set
+
+    /** Fuente del canal en vivo conectada ahora (null = ninguna, o está reconectando). */
+    @Volatile private var active: Source? = null
+
+    /** Hay un canal TS en vivo recibiendo datos (es decir, [kick] tiene a quién reconectar). */
+    val liveConnected get() = current() != null
+
+    private fun current() = active?.takeIf { it.gen == generation }
+
+    fun setUserAgent(ua: String) { main.setUserAgent(ua); userAgent = ua }
+
+    /**
+     * Reconecta YA el canal en vivo, sin vaciar el buffer: corta la conexión (eso desbloquea la
+     * lectura aunque el servidor no mande nada) y [Source.read] la reabre. false si no hay canal.
+     */
+    fun kick(): Boolean {
+        val s = current() ?: return false
+        s.kicked = true
+        s.call?.cancel()   // cancel() de OkHttp se puede llamar desde cualquier hilo
+        return true
+    }
+
+    val factory = DataSource.Factory {
+        lateinit var src: Source
+        // timeout de lectura corto: un servidor "pegado" se detecta en segundos, con colchón aún lleno.
+        // Se guarda cada llamada para poder cortarla desde afuera (kick).
+        val liveDs = OkHttpDataSource.Factory(Call.Factory { req -> Net.live.newCall(req).also { src.call = it } })
+            .setDefaultRequestProperties(HEADERS).setUserAgent(userAgent).createDataSource()
+        src = Source(main.createDataSource(), liveDs)
+        src
+    }
+
+    private inner class Source(private val vod: DataSource, private val liveDs: DataSource) : DataSource {
+        @Volatile var call: Call? = null
+        @Volatile var kicked = false
+        private var cur: DataSource = vod
+        private var spec: DataSpec? = null
+        private var isLive = false
+        private var fails = 0
+        private var readSinceReconnect = 0L
+        private var reconnected = false
+        var gen = -1
+
+        override fun addTransferListener(transferListener: TransferListener) {
+            vod.addTransferListener(transferListener); liveDs.addTransferListener(transferListener)
+        }
+
+        override fun open(dataSpec: DataSpec): Long {
+            spec = dataSpec; fails = 0; readSinceReconnect = 0; reconnected = false
+            isLive = dataSpec.position == 0L && dataSpec.uri.toString() == liveTsUrl
+            gen = generation
+            cur = if (isLive) liveDs else vod
+            kicked = false
+            val len = cur.open(dataSpec)
+            if (isLive) { lastDataAt = android.os.SystemClock.elapsedRealtime(); active = this }
+            // en vivo el largo no es real (algunos servidores mandan uno inventado)
+            return if (isLive) C.LENGTH_UNSET.toLong() else len
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (!isLive) return cur.read(buffer, offset, length)
+            // reconexión pedida por el reproductor (el servidor manda, pero más lento que el video)
+            if (kicked) reopen()
+            while (true) {
+                val n = try {
+                    cur.read(buffer, offset, length)
+                } catch (e: IOException) {
+                    if (e is InterruptedIOException || Thread.currentThread().isInterrupted || fails >= MAX_FAILS) throw e
+                    null
+                }
+                if (n != null && n != C.RESULT_END_OF_INPUT) {
+                    if (n > 0) {
+                        lastDataAt = android.os.SystemClock.elapsedRealtime()
+                        readSinceReconnect += n
+                        // recién con datos de verdad se da por recuperado (evita bucles con respuestas cortas)
+                        if (readSinceReconnect >= RECOVERED_BYTES) fails = 0
+                    }
+                    return n
+                }
+                // la primera conexión terminó casi sin datos: no es un TS en vivo, que decida el reproductor
+                if (n == C.RESULT_END_OF_INPUT && !reconnected && readSinceReconnect < RECOVERED_BYTES) return n
+                reopen()
+            }
+        }
+
+        private fun reopen() {
+            active = null   // mientras reconecta no se le puede pedir otra reconexión
+            kicked = false
+            // conexiones ociosas que quedaron del corte pueden estar muertas: que no se reutilicen
+            Net.live.connectionPool.evictAll()
+            while (true) {
+                fails++
+                if (fails > MAX_FAILS) throw IOException("No se pudo reconectar el canal")
+                // se cambió de canal (o se cerró): no reconectar el anterior, muchas cuentas
+                // permiten una sola conexión y le quitaría el cupo al canal nuevo
+                // Lo mismo si se recargó el canal (aunque sea la misma URL): la carga nueva ya abrió su conexión.
+                if (Thread.currentThread().isInterrupted || gen != generation || spec?.uri?.toString() != liveTsUrl) throw InterruptedIOException()
+                try { cur.close() } catch (_: IOException) {}
+                try {
+                    if (fails > 1) Thread.sleep(minOf(300L * fails, 2_000L))
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt(); throw InterruptedIOException()
+                }
+                try {
+                    cur.open(spec!!.buildUpon().setPosition(0).setLength(C.LENGTH_UNSET.toLong()).build())
+                    readSinceReconnect = 0
+                    reconnected = true
+                    silentReconnects++
+                    lastDataAt = android.os.SystemClock.elapsedRealtime()
+                    active = this
+                    return
+                } catch (e: IOException) {
+                    if (e is InterruptedIOException || fails >= MAX_FAILS) throw e
+                }
+            }
+        }
+
+        override fun getUri(): Uri? = cur.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = cur.responseHeaders
+        override fun close() {
+            if (active === this) active = null
+            cur.close()
+        }
+    }
+
+    private companion object {
+        val HEADERS = mapOf("Accept" to "*/*", "Connection" to "keep-alive")
+        const val MAX_FAILS = 6                    // ~6 s intentando antes de rendirse
+        const val RECOVERED_BYTES = 256L * 1024    // ~1–2 s de video
+    }
+}

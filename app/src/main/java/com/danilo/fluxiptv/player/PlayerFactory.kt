@@ -9,7 +9,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -29,15 +28,14 @@ object PlayerFactory {
 
     fun build(
         ctx: Context, profile: String, userAgent: String, handleAudioFocus: Boolean = true, fastStart: Boolean = false,
-    ): Pair<ExoPlayer, OkHttpDataSource.Factory> {
-        val dataSource = OkHttpDataSource.Factory(Net.player)
-            .setUserAgent(userAgent)
-            .setDefaultRequestProperties(mapOf("Accept" to "*/*", "Connection" to "keep-alive"))
+    ): Pair<ExoPlayer, PlayerSource> {
+        // internet vía OkHttp; en canales TS en vivo reconecta sin vaciar el buffer (ver PlayerSource)
+        val dataSource = PlayerSource().apply { setUserAgent(userAgent) }
 
         val extractors = iptvExtractors()
 
-        // DefaultDataSource: internet (vía OkHttp) + archivos locales (grabaciones)
-        val anySource = androidx.media3.datasource.DefaultDataSource.Factory(ctx, dataSource)
+        // DefaultDataSource: internet + archivos locales (grabaciones)
+        val anySource = androidx.media3.datasource.DefaultDataSource.Factory(ctx, dataSource.factory)
         val mediaSourceFactory = DefaultMediaSourceFactory(anySource, extractors)
             .setLoadErrorHandlingPolicy(RetryPolicy())
 

@@ -68,7 +68,7 @@ class PlayerActivity : ComponentActivity() {
     internal val app get() = application as FluxApp
     internal lateinit var playlist: Playlist
     internal var player: ExoPlayer? = null
-    private var dataSource: androidx.media3.datasource.okhttp.OkHttpDataSource.Factory? = null
+    private var dataSource: PlayerSource? = null
     internal lateinit var playerView: PlayerView
     private lateinit var overlayView: ComposeView
 
@@ -270,6 +270,8 @@ class PlayerActivity : ComponentActivity() {
     private var inErrorState = false
     private var connectedAt = 0L          // momento en que se pidió el stream (para medir atraso en TS)
     private var lastAutoJump = 0L
+    private val aheadHistory = ArrayDeque<Long>()   // colchón (ms) de cada uno de los últimos segundos
+    private var lastKick = 0L                       // última reconexión preventiva
 
     internal val current get() = items.getOrNull(index)
     /** canales con fallas anotadas (para no escribir en disco cada vez que uno anda bien) */
@@ -519,7 +521,7 @@ class PlayerActivity : ComponentActivity() {
         if (newIndex != index) lastChannelIndex = index
         saveProgress()
         index = newIndex
-        stallTimes.clear(); wasReady = false
+        stallTimes.clear(); wasReady = false; aheadHistory.clear(); lastKick = 0L
         if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
         if (resetFallback) {
             useAlt = false
@@ -585,6 +587,10 @@ class PlayerActivity : ComponentActivity() {
 
     private fun buildItem(item: PlayItem): androidx.media3.common.MediaItem {
         val mi = PlayerFactory.mediaItem(urlFor(item), hint, item.title, LiveDelay.targetOffsetMs(app.prefs.current.liveDelay))
+        // canal TS en vivo: la fuente reconecta sola sin vaciar el buffer (HLS y DASH se manejan solos)
+        val mime = mi.localConfiguration?.mimeType
+        dataSource?.liveTsUrl = mi.localConfiguration?.uri?.toString()
+            ?.takeIf { item.isLive && mime != androidx.media3.common.MimeTypes.APPLICATION_M3U8 && mime != androidx.media3.common.MimeTypes.APPLICATION_MPD }
         val sub = externalSub ?: return mi
         if (item.isLive) return mi
         // subtítulo descargado de OpenSubtitles
@@ -764,8 +770,17 @@ class PlayerActivity : ComponentActivity() {
      * reproduce un 4 % más lento (no se nota; el tono de voz se mantiene) y luego vuelve a 1x.
      * Los canales HLS no lo necesitan: ya mantienen su propia distancia al vivo.
      */
+    /**
+     * Canal en vivo HLS (o DASH), no TS. Antes se reconocía por el atraso que informa el reproductor,
+     * pero muchas listas IPTV no traen la hora (EXT-X-PROGRAM-DATE-TIME) y ahí el atraso no se
+     * conoce: el canal HLS se trataba como TS (velocidad 0.96 que subía y bajaba cada pocos
+     * segundos, reiniciando el audio, y "volver al vivo" reconectando en vez de saltar).
+     */
+    private fun isLiveHls(p: ExoPlayer) =
+        ts == null && p.isCurrentMediaItemLive && p.isCurrentMediaItemDynamic && dataSource?.liveTsUrl == null
+
     private fun keepLiveCushion(p: ExoPlayer) {
-        val hls = p.isCurrentMediaItemLive && p.currentLiveOffset != C.TIME_UNSET
+        val hls = isLiveHls(p)
         val slow = p.playbackParameters.speed < 1f
         if (hls || ts != null || castTarget != null || !p.isPlaying) {
             if (slow) p.setPlaybackSpeed(1f)   // (p. ej. se pasó a un canal HLS): siempre a velocidad normal
@@ -777,6 +792,34 @@ class PlayerActivity : ComponentActivity() {
         val ahead = p.totalBufferedDuration
         if (!slow && ahead < target - 1_500) p.setPlaybackSpeed(0.96f)
         else if (slow && ahead >= target) p.setPlaybackSpeed(1f)
+    }
+
+    /**
+     * Reconexión preventiva en canales TS en vivo, ANTES de que se acabe el colchón:
+     * - el servidor dejó de mandar datos hace 3 s y queda poco colchón (la conexión sola espera 8 s, y el
+     *   vigilante de abajo recién recarga todo, botando el buffer, a los 8 s de "cargando");
+     * - llegan datos, pero más lento que el video: el colchón cae 3 s en 8 s (se vaciaría igual).
+     * Solo se corta la conexión y se reabre por debajo; lo ya cargado se sigue viendo.
+     * Espera entre intentos: si reconectar no sirve, no se insiste (ahí actúan buffer/calidad).
+     */
+    private fun guardLiveTs(p: ExoPlayer) {
+        val ds = dataSource
+        if (ds == null || ts != null || !p.playWhenReady || !ds.liveConnected) { aheadHistory.clear(); return }
+        val now = android.os.SystemClock.elapsedRealtime()
+        val ahead = p.totalBufferedDuration
+        aheadHistory.addLast(ahead)
+        while (aheadHistory.size > 8) aheadHistory.removeFirst()
+        val cushion = PlayerFactory.liveCushionMs(playerProfile ?: wantedProfile())
+        // muchos servidores mandan el TS a ráfagas (un trozo de varios segundos y luego silencio):
+        // con colchón de sobra eso es normal, y reconectar ahí solo provocaba saltos. Si el silencio
+        // se alarga igual, el timeout de lectura (8 s) reconecta solo.
+        val mute = p.isLoading && now - ds.lastDataAt >= 3_000 && ahead < 6_000
+        val draining = p.isPlaying && aheadHistory.size == 8 && aheadHistory.first() - ahead >= 3_000 && ahead < cushion
+        val wait = if (mute) 10_000L else 45_000L
+        if ((mute || draining) && now - lastKick > wait && ds.kick()) {
+            lastKick = now
+            aheadHistory.clear()
+        }
     }
 
     private fun scheduleReconnect(reason: String, fast: Boolean = false) {
@@ -806,9 +849,12 @@ class PlayerActivity : ComponentActivity() {
     /**
      * El canal se cortó estando en reproducción. 3 cortes en 4 minutos:
      * primero se agranda el buffer; si ya está al máximo, se pasa a otra calidad del canal.
+     * Los cortes de los primeros 15 s no cuentan: es el servidor "arrancando" el canal (pasa con
+     * cualquier buffer), y agrandarlo ahí recreaba el reproductor dejando la pantalla en negro.
      */
     private fun onRebuffer() {
         val now = android.os.SystemClock.elapsedRealtime()
+        if (now - playStartedAt < STARTUP_GRACE_MS) return
         stallTimes.addLast(now)
         while (stallTimes.isNotEmpty() && stallTimes.first() < now - 4 * 60_000L) stallTimes.removeFirst()
         if (stallTimes.size < 3) return
@@ -970,7 +1016,7 @@ class PlayerActivity : ComponentActivity() {
                     }
                 }
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p) } else updateEpisodeHelpers(p)
             }
         }
     }
@@ -989,6 +1035,12 @@ class PlayerActivity : ComponentActivity() {
         val target = LiveDelay.targetOffsetMs(app.prefs.current.liveDelay)
         val offset = p.currentLiveOffset
         if (p.isCurrentMediaItemLive && offset != C.TIME_UNSET) return (offset - target).coerceAtLeast(0)
+        // HLS sin hora en la lista (EXT-X-PROGRAM-DATE-TIME): el reproductor no sabe el atraso,
+        // pero sí dónde parte el vivo dentro de la ventana; lo que quedemos detrás de eso es atraso
+        if (isLiveHls(p)) {
+            val w = p.currentTimeline.takeIf { !it.isEmpty }?.getWindow(p.currentMediaItemIndex, androidx.media3.common.Timeline.Window()) ?: return 0
+            return (w.defaultPositionMs - p.currentPosition).coerceAtLeast(0)
+        }
         if (connectedAt == 0L) return 0
         val elapsed = android.os.SystemClock.elapsedRealtime() - connectedAt
         // se descuenta el colchón inicial normal (lo que tarda en arrancar)
@@ -1010,7 +1062,7 @@ class PlayerActivity : ComponentActivity() {
         val now = android.os.SystemClock.elapsedRealtime()
         // En TS "volver al vivo" = reconectar (se bota el colchón). Si el canal viene de cortarse,
         // eso provoca otro corte enseguida: en ese caso se espera a que el canal se estabilice.
-        val isHls = p.isCurrentMediaItemLive && p.currentLiveOffset != C.TIME_UNSET
+        val isHls = isLiveHls(p)
         val recentStall = stallTimes.isNotEmpty() && now - stallTimes.last() < 90_000
         if (s.autoLive && lag > LiveDelay.autoJumpMs(s.liveDelay) && now - lastAutoJump > 60_000 && (isHls || !recentStall)) {
             lastAutoJump = now
@@ -1023,7 +1075,7 @@ class PlayerActivity : ComponentActivity() {
         val p = player ?: return
         if (current?.isLive != true) return
         if (ts != null) { tsGoLive(); return }
-        if (p.isCurrentMediaItemLive && p.isCurrentMediaItemDynamic && p.currentLiveOffset != C.TIME_UNSET) {
+        if (isLiveHls(p)) {
             p.seekToDefaultPosition()           // HLS: salto instantáneo dentro de la ventana
         } else {
             reload()                            // TS: reconectar = volver al borde del vivo
@@ -1485,7 +1537,9 @@ class PlayerActivity : ComponentActivity() {
             p.audioFormat?.sampleMimeType?.let { append("Audio: ${it.substringAfter('/').uppercase()}\n") }
             append("Buffer: %.1f s".format(p.totalBufferedDuration / 1000.0))
             append(" · Velocidad estimada: %.1f Mbps\n".format(bw / 1_000_000.0))
-            append("Reconexiones: $reconnects · Cuadros perdidos: $droppedFrames")
+            append("Reconexiones: $reconnects")
+            dataSource?.silentReconnects?.takeIf { it > 0 }?.let { append(" (+$it sin corte)") }
+            append(" · Cuadros perdidos: $droppedFrames")
             if (afrLabel.isNotEmpty()) append("\n$afrLabel")
             ts?.let { append("\nPausa en vivo: %d min guardados (%.0f MB)".format(it.availableSeconds() / 60, (it.written - it.firstAvail) / 1e6)) }
             if (item?.isLive == true && item.stream?.url == null) append(" · Formato: ${liveFormat.uppercase()}")
@@ -1603,6 +1657,7 @@ class PlayerActivity : ComponentActivity() {
     companion object {
         private const val MAX_ATTEMPTS = 15
         private const val STALL_LIMIT_S = 15
+        private const val STARTUP_GRACE_MS = 15_000L   // cortes al abrir el canal que no suben el buffer
 
         const val EXTRA_PLAYLIST = "playlist"
         const val EXTRA_MODE = "mode"
