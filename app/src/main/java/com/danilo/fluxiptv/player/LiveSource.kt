@@ -46,6 +46,8 @@ class PlayerSource {
 
     /** Momento (elapsedRealtime) en que llegaron los últimos bytes del canal en vivo. */
     @Volatile var lastDataAt = 0L
+    /** Bytes recibidos del vivo (para el registro de diagnóstico: llegada en Mbps) */
+    @Volatile var liveBytes = 0L
         private set
 
     /** Fuente del canal en vivo conectada ahora (null = ninguna, o está reconectando). */
@@ -120,6 +122,7 @@ class PlayerSource {
                 if (n != null && n != C.RESULT_END_OF_INPUT) {
                     if (n > 0) {
                         lastDataAt = android.os.SystemClock.elapsedRealtime()
+                        liveBytes += n
                         readSinceReconnect += n
                         // recién con datos de verdad se da por recuperado (evita bucles con respuestas cortas)
                         if (readSinceReconnect >= RECOVERED_BYTES) fails = 0

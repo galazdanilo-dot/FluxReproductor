@@ -346,29 +346,33 @@ fun SettingsScreen(
             val tick by vm.store.changes.collectAsState()
             val hasPin = remember(tick) { vm.store.hasPin() }
             Label(
-                if (!hasPin) "Crea un PIN y luego bloquea categorías en \"Organizar categorías\" (🔒)."
-                else if (vm.store.unlocked) "PIN activo · desbloqueado en esta sesión" else "PIN activo · contenido bloqueado"
+                if (!hasPin) "Crea un PIN y luego bloquea categorías en \"Organizar categorías\" (🔒) o activa \"Ocultar contenido de adultos\"."
+                else if (vm.store.unlocked) "PIN activo · desbloqueado en esta sesión: lo bloqueado se ve con 🔓 hasta que cierres la app o toques \"Bloquear ahora\""
+                else "PIN activo · las categorías bloqueadas y sus canales están ocultos en toda la app"
             )
+            val adultOn = remember(tick) { vm.store.adultFilter() }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!hasPin) Chip("Crear PIN", false) { vm.pinPrompt.value = PinPrompt(PinMode.CREATE) {} }
                 else {
                     Chip("Cambiar PIN", false) { vm.requirePin { vm.pinPrompt.value = PinPrompt(PinMode.CREATE) {} } }
                     Chip("Quitar PIN", false) { vm.requirePin { vm.store.setPin(null) } }
                     if (vm.store.unlocked) Chip("🔒 Bloquear ahora", false) { vm.lockNow() }
+                    else Chip("🔓 Mostrar lo bloqueado", false) { vm.requirePin {} }
                 }
-                Chip("Bloquear categorías de adultos", false) {
+                // también esconde canales y películas con nombre de adultos dentro de otras categorías,
+                // y bloquea solas las categorías de adultos que agregue el proveedor después
+                Chip(if (adultOn) "🔞 Ocultar contenido de adultos: Sí" else "🔞 Ocultar contenido de adultos: No", adultOn) {
                     vm.requirePin {
+                        if (adultOn) { vm.store.setAdultFilter(false); return@requirePin }
                         val p = active ?: return@requirePin
                         scope.launch {
                             var n = 0
-                            listOf(
-                                com.danilo.fluxiptv.data.Kind.LIVE to vm.live, com.danilo.fluxiptv.data.Kind.MOVIE to vm.movies,
-                                com.danilo.fluxiptv.data.Kind.SERIES to vm.series,
-                            ).forEach { (k, _) ->
+                            listOf(com.danilo.fluxiptv.data.Kind.LIVE, com.danilo.fluxiptv.data.Kind.MOVIE, com.danilo.fluxiptv.data.Kind.SERIES).forEach { k ->
                                 n += vm.store.lockAdult(p.id, k, vm.repo.library.categoriesOf(p.id, k))
                             }
+                            vm.store.setAdultFilter(true)
                             vm.lockNow()
-                            android.widget.Toast.makeText(ctx, "Se bloquearon $n categorías", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(ctx, "Contenido de adultos oculto ($n categorías bloqueadas)", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

@@ -68,11 +68,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (p == null) flowOf(emptyList()) else repo.library.observeCategories(p.id, kind)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-        /** Categorías visibles, en el orden elegido por el usuario (las bloqueadas llevan 🔒) */
+        /**
+         * Categorías visibles, en el orden elegido por el usuario. Con el control parental activo las
+         * bloqueadas no aparecen; desbloqueado con el PIN se ven con 🔓.
+         */
         val categories: StateFlow<List<Category>> = combine(rawCategories, active, store.changes) { cats, p, _ ->
             if (p == null) cats else {
+                // categorías de adultos que el proveedor agregó después de activar el filtro
+                if (store.adultFilter()) store.lockAdult(p.id, kind, cats)
+                val locked = store.locked(p.id, kind)
                 val blocked = store.blocked(p.id, kind)
-                store.arrange(p.id, kind, cats).map { c -> if (c.categoryId in blocked) c.copy(name = "🔒 " + c.name) else c }
+                store.arrange(p.id, kind, cats).filter { it.categoryId !in blocked }
+                    .map { c -> if (store.hasPin() && c.categoryId in locked) c.copy(name = "🔓 " + c.name) else c }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -132,7 +139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (ids.isEmpty()) return flowOf(emptyList())
         return repo.library.observeByIds(pid, kind, ids).map { l ->
             val m = l.associateBy { it.streamId }
-            ids.mapNotNull { m[it] }
+            store.decorate(pid, ids.mapNotNull { m[it] })
         }
     }
 
@@ -144,11 +151,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Elemento de "Continuar viendo" */
     data class ContinueItem(val progress: com.danilo.fluxiptv.data.WatchProgress, val info: com.danilo.fluxiptv.data.UserStore.ResumeInfo)
 
-    val continueWatching: StateFlow<List<ContinueItem>> = combine(active, store.profileFlow) { p, _ -> p }.flatMapLatest { p ->
+    val continueWatching: StateFlow<List<ContinueItem>> = combine(active, store.profileFlow, store.changes) { p, _, _ -> p }.flatMapLatest { p ->
         if (p == null) flowOf(emptyList()) else repo.progress.observeRecent(p.id).map { list ->
             list.mapNotNull { wp ->
                 if (store.unscoped(wp.key) == null) return@mapNotNull null   // es de otro perfil
                 val info = store.resume(p.id, wp.key) ?: return@mapNotNull null
+                if (store.parentalOn() && store.adultFilter() && store.isAdultName(wp.title)) return@mapNotNull null
                 // ocultar lo que ya está casi terminado
                 if (wp.durationMs > 0 && wp.positionMs > wp.durationMs * 0.95) null else ContinueItem(wp, info)
             }
@@ -251,7 +259,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val hits = query(q.id, repo.library.listAllOfKind(q.id, Kind.LIVE))
             val mapped = hits.flatMap { h ->
                 val mine = chanKeys(h.sName).firstNotNullOfOrNull { byKey[it] }.orEmpty()
-                mine.map { s -> h.copy(sStreamId = s.streamId, sName = s.name, sLogo = s.logo ?: h.sLogo, sNum = s.num,
+                // el programa queda a nombre de esta lista: recordatorios, grabar y "ver" buscan el canal aquí
+                mine.map { s -> h.copy(program = h.program.copy(playlistId = p.id), sStreamId = s.streamId, sName = s.name, sLogo = s.logo ?: h.sLogo, sNum = s.num,
                     sCategoryId = s.categoryId, sArchiveDays = s.archiveDays) }
             }.distinctBy { it.program.title + it.program.start + it.sStreamId }
             if (mapped.isNotEmpty() && accept(mapped)) return mapped to q.name
@@ -332,7 +341,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (p == null) flowOf(emptyList()) else {
                 val ids = store.mostWatched(p.id)
                 if (ids.isEmpty()) flowOf(emptyList())
-                else repo.library.observeByIds(p.id, Kind.LIVE, ids).map { l -> val m = l.associateBy { it.streamId }; ids.mapNotNull { m[it] } }
+                else repo.library.observeByIds(p.id, Kind.LIVE, ids).map { l -> val m = l.associateBy { it.streamId }; store.decorate(p.id, ids.mapNotNull { m[it] }) }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -383,7 +392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (q.length < 2 || p == null) emptyList()
             else {
                 val hide = listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES).associateWith { k -> store.blocked(p.id, k) }
-                repo.library.search(p.id, q).filter { it.categoryId !in (hide[it.kind] ?: emptySet()) }
+                store.decorate(p.id, repo.library.search(p.id, q).filter { it.categoryId !in (hide[it.kind] ?: emptySet()) })
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -396,8 +405,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (q.length < 2 || p == null) emptyList()
                 else {
                     val blocked = store.blocked(p.id, Kind.LIVE)
+                    val adult = store.parentalOn() && store.adultFilter()
                     repo.epg.search(p.id, q, System.currentTimeMillis() - 6 * 3_600_000L)
-                        .filter { it.sCategoryId !in blocked }
+                        .filter { it.sCategoryId !in blocked && !(adult && store.isAdultName(it.sName)) }
                 }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

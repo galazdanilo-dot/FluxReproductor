@@ -110,6 +110,8 @@ class UserStore(ctx: Context) {
     fun clearRecents(pid: Long) { sp.edit().remove(recKey(pid)).apply(); bump() }
 
     // ---------------- control parental
+    // palabras completas: "hot" no debe tapar "Hotel" ni "Photo"; sin "sex" suelto ("Sex and the City") ni "Adult Swim" (dibujos)
+    private val adultRx = Regex("(?i)(\\b(adult[oa]?s?(?! swim)|xxx|porn\\w*|er[oó]tic[oa]?s?|erotik|sexy|playboy|hustler|brazzers|penthouse|dorcel|redlight|venus|hot ?tv|private (gold|tv)|for adults|solo adultos)\\b|\\+ ?18|18 ?\\+)")
     /** Desbloqueado durante esta sesión (se vuelve a bloquear al cerrar la app) */
     @Volatile var unlocked: Boolean = false
         private set
@@ -149,13 +151,24 @@ class UserStore(ctx: Context) {
         if (isKids()) locked(pid, kind)
         else if (unlocked || !hasPin()) emptySet() else locked(pid, kind)
 
-    /** Bloquea las categorías cuyo nombre parece de adultos. Devuelve cuántas bloqueó. */
+    /** Control parental en efecto ahora: perfil infantil, o PIN puesto y sin desbloquear en esta sesión */
+    fun isAdultName(name: String): Boolean = adultRx.containsMatchIn(name)
+
+    fun parentalOn(): Boolean = isKids() || (hasPin() && !unlocked)
+
+    /** "Ocultar contenido de adultos": bloquea solo las categorías nuevas de adultos y esconde canales con nombre de adultos */
+    fun adultFilter(): Boolean = sp.getBoolean("adultAuto", false)
+    fun setAdultFilter(on: Boolean) { sp.edit().putBoolean("adultAuto", on).apply(); bump() }
+
+    /**
+     * Bloquea las categorías cuyo nombre parece de adultos (solo escribe si hay nuevas: se llama cada vez
+     * que cambian las categorías, para cubrir las que agrega el proveedor). Devuelve cuántas bloqueó.
+     */
     fun lockAdult(pid: Long, kind: String, cats: List<Category>): Int {
-        val rx = Regex("(?i)(adult|xxx|\\+ ?18|18 ?\\+|porn|hot|erot|sexy|playboy|for adults)")
-        val ids = cats.filter { rx.containsMatchIn(it.name) }.map { it.categoryId }
+        val old = locked(pid, kind)
+        val ids = cats.filter { adultRx.containsMatchIn(it.name) && it.categoryId !in old }.map { it.categoryId }
         if (ids.isEmpty()) return 0
-        val s = locked(pid, kind).toMutableSet().apply { addAll(ids) }
-        sp.edit().putStringSet("lock_${pid}_$kind", s).apply()
+        sp.edit().putStringSet("lock_${pid}_$kind", old + ids).apply()
         bump()
         return ids.size
     }
@@ -309,15 +322,23 @@ class UserStore(ctx: Context) {
         writeMap("favNum_$pid", m)
     }
 
-    /** Aplica nombre/logo propios, pasa a tu hora las horas escritas en los nombres y quita los canales ocultos */
+    /**
+     * Aplica nombre/logo propios, pasa a tu hora las horas escritas en los nombres y quita los canales
+     * ocultos y los que esconde el control parental (de categorías bloqueadas o con nombre de adultos:
+     * así no aparecen tampoco en favoritos, recientes, búsqueda ni al cambiar de canal).
+     */
     fun decorate(pid: Long, list: List<Stream>): List<Stream> {
         val hid = hiddenChannels(pid)
         val ed = edits(pid)
         val tz = nameTz(pid)
-        if (hid.isEmpty() && ed.isEmpty() && tz.isEmpty()) return list
+        val parental = parentalOn()
+        if (hid.isEmpty() && ed.isEmpty() && tz.isEmpty() && !parental) return list
+        val adult = parental && adultFilter()
+        val locks = HashMap<String, Set<String>>()
         val conv = ChannelTime.converter(tz)
         return list.mapNotNull { s ->
             if (s.streamId in hid) null
+            else if (parental && (s.categoryId in locks.getOrPut(s.kind) { locked(pid, s.kind) } || (adult && adultRx.containsMatchIn(s.name)))) null
             else {
                 val d = ed[s.streamId]?.let { e -> s.copy(name = e.name ?: s.name, logo = e.logo ?: s.logo) } ?: s
                 if (conv != null && d.kind == Kind.LIVE) d.copy(name = conv(d.name)) else d

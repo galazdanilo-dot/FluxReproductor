@@ -84,6 +84,16 @@ class PlayerActivity : ComponentActivity() {
     internal var nowNext by mutableStateOf<List<Program>>(emptyList())
     internal var nowPlayingMap by mutableStateOf<Map<String, Program>>(emptyMap())
     internal var techInfo by mutableStateOf("")
+    /** Etiquetas del cartel del canal: "FHD", "50 fps", "HEVC", "5.1", "Español" */
+    internal var qualityTags by mutableStateOf<List<String>>(emptyList())
+    /** Atraso normal por la reserva que se junta en vivo: el aviso "−N s, ir al vivo" sale recién pasado esto */
+    internal val normalLagSec: Int
+        get() = minOf(PlayerFactory.liveTargetMs(playerProfile ?: wantedProfile()).toLong(),
+            LiveDelay.autoJumpMs(app.prefs.current.liveDelay) - 5_000).toInt() / 1000
+    /** Estado de la señal en vivo para el cartel: 0 buena, 1 regular, 2 débil (null = sin datos aún) */
+    internal var signalLevel by mutableStateOf<Int?>(null)
+    internal var signalText by mutableStateOf("")
+    private var lastStallAt = 0L
     // ---- enviar a la TV (DLNA)
     internal var castOpen by mutableStateOf(false)
     internal var castScanning by mutableStateOf(false)
@@ -537,7 +547,7 @@ class PlayerActivity : ComponentActivity() {
         // idioma de audio / subtítulos recordado
         TrackPrefs.apply(this, p)
         p.addListener(object : Player.Listener {
-            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { tracksTick++ }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { tracksTick++; updateTechInfo() }
         })
         playerView.player = p
         player = p
@@ -551,6 +561,7 @@ class PlayerActivity : ComponentActivity() {
         saveProgress()
         index = newIndex
         stallTimes.clear(); wasReady = false; aheadHistory.clear(); lastKick = 0L
+        qualityTags = emptyList(); signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
         if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
         if (resetFallback) {
             useAlt = false
@@ -839,7 +850,7 @@ class PlayerActivity : ComponentActivity() {
         }
         // sin pasarse del atraso que dispara el "volver al vivo" automático
         val jumpAt = LiveDelay.autoJumpMs(app.prefs.current.liveDelay) - 5_000
-        val target = minOf(PlayerFactory.liveCushionMs(playerProfile ?: wantedProfile()).toLong(), jumpAt)
+        val target = minOf(PlayerFactory.liveTargetMs(playerProfile ?: wantedProfile()).toLong(), jumpAt)
         val ahead = p.totalBufferedDuration
         if (!slow && ahead < target - 1_500) p.setPlaybackSpeed(0.96f)
         else if (slow && ahead >= target) p.setPlaybackSpeed(1f)
@@ -906,6 +917,7 @@ class PlayerActivity : ComponentActivity() {
     private fun onRebuffer() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - playStartedAt < STARTUP_GRACE_MS) return
+        lastStallAt = now
         stallTimes.addLast(now)
         while (stallTimes.isNotEmpty() && stallTimes.first() < now - 4 * 60_000L) stallTimes.removeFirst()
         if (stallTimes.size < 3) return
@@ -1020,6 +1032,7 @@ class PlayerActivity : ComponentActivity() {
                 delay(1000)
                 checkSleep()
                 if (statsOn) updateStats()
+                if (showBanner) updateSignal()
                 // contar minutos vistos por canal (para "Tus más vistos")
                 if (castTarget == null && current?.isLive == true && player?.isPlaying == true) {
                     watchSeconds++
@@ -1068,7 +1081,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 checkJerky(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); logBuffer(p) } else updateEpisodeHelpers(p)
             }
         }
     }
@@ -1297,8 +1310,78 @@ class PlayerActivity : ComponentActivity() {
             if (f) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
     }
 
+    private var diagTick = 0
+    private var diagBytes = 0L
+
+    /**
+     * Registro de diagnóstico del vivo, cada 5 s (adb logcat -s FluxBuf): reserva, memoria usada del
+     * tope, llegada real de datos, velocidad de reproducción, cortes y reconexiones.
+     */
+    private fun logBuffer(p: ExoPlayer) {
+        if (++diagTick % 5 != 0) return
+        val ds = dataSource
+        val bytes = ds?.liveBytes ?: 0L
+        val mbps = (bytes - diagBytes).coerceAtLeast(0) * 8 / 5.0 / 1_000_000
+        diagBytes = bytes
+        val mem = (PlayerFactory.lastAllocator?.totalBytesAllocated ?: 0) / (1024 * 1024)
+        val v = p.videoFormat
+        android.util.Log.i("FluxBuf", "%s | %s | reserva %.1f s | mem %d MB | llega %.1f Mbps | vel %.2f | estado %d cargando %b | cortes %d (+%d sin corte) | %s".format(
+            current?.title?.take(30), v?.let { "${it.width}x${it.height} ${it.sampleMimeType?.substringAfter('/')}" } ?: "-",
+            p.totalBufferedDuration / 1000.0, mem, mbps, p.playbackParameters.speed, p.playbackState, p.isLoading,
+            reconnects, ds?.silentReconnects ?: 0, playerProfile ?: wantedProfile()))
+    }
+
+    /** Señal según la reserva cargada y los cortes del último minuto (solo canales en vivo) */
+    private fun updateSignal() {
+        val p = player
+        if (p == null || current?.isLive != true || castTarget != null) { signalLevel = null; return }
+        val ahead = p.totalBufferedDuration / 1000
+        val nowE = android.os.SystemClock.elapsedRealtime()
+        val recentCut = lastStallAt > 0 && nowE - lastStallAt < 60_000
+        val level = when {
+            p.playbackState == Player.STATE_BUFFERING || ahead < 3 -> 2
+            ahead < 8 || recentCut -> 1
+            else -> 0
+        }
+        signalLevel = level
+        signalText = (if (level == 0) "Señal buena" else if (level == 1) "Señal regular" else "Señal débil") +
+            (if (p.playbackState == Player.STATE_BUFFERING) " · cargando…" else " · $ahead s de reserva")
+    }
+
     private fun updateTechInfo() {
-        val f = player?.videoFormat ?: return
+        val p = player ?: return
+        qualityTags = buildList {
+            p.videoFormat?.let { v ->
+                val h = minOf(v.height, v.width).takeIf { it > 0 }   // el lado corto: 1080 en 1920x1080
+                when {
+                    h == null -> {}
+                    h >= 2000 -> add("4K")
+                    h >= 1000 -> add("FHD")
+                    h >= 700 -> add("HD")
+                    else -> add("SD ${h}p")
+                }
+                if (v.frameRate > 0) add("${Math.round(v.frameRate)} fps")
+                when (v.sampleMimeType) {
+                    androidx.media3.common.MimeTypes.VIDEO_H265 -> add("HEVC")
+                    androidx.media3.common.MimeTypes.VIDEO_H264 -> add("H.264")
+                    androidx.media3.common.MimeTypes.VIDEO_MPEG2 -> add("MPEG-2")
+                    androidx.media3.common.MimeTypes.VIDEO_AV1 -> add("AV1")
+                }
+            }
+            p.audioFormat?.let { au ->
+                when {
+                    au.channelCount >= 8 -> add("7.1")
+                    au.channelCount >= 6 -> add("5.1")
+                    au.channelCount == 2 -> add("Estéreo")
+                    au.channelCount == 1 -> add("Mono")
+                }
+                au.language?.takeIf { it.isNotBlank() && it != "und" }?.let { l ->
+                    java.util.Locale.forLanguageTag(l).getDisplayLanguage(java.util.Locale("es"))
+                        .takeIf { it.isNotBlank() && it != l }?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
+                }
+            }
+        }
+        val f = p.videoFormat ?: return
         techInfo = buildString {
             if (f.height > 0) append("${f.height}p")
             if (f.frameRate > 0) append(" · ${f.frameRate.toInt()}fps")
@@ -1451,7 +1534,10 @@ class PlayerActivity : ComponentActivity() {
         when {
             fatalError != null -> retryNow()
             live && numberInput.isNotEmpty() -> commitNumber()
-            else -> openQuick()   // OK: menú rápido en pantalla con todas las opciones
+            // en vivo: OK muestra la info del canal (con el botón Opciones); OK otra vez abre el menú
+            live && showBanner && zapPreview < 0 -> { showBanner = false; openOptions() }
+            live -> showBannerFor(8000)
+            else -> openQuick()   // películas/series: menú rápido en pantalla con todas las opciones
         }
     }
 

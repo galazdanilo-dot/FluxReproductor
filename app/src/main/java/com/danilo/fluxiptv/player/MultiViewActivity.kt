@@ -113,7 +113,7 @@ class MultiViewActivity : ComponentActivity() {
             val p = app.db.playlists().get(pid) ?: run { finish(); return@launch }
             playlist = p
             val hidden = app.userStore.hidden(pid, Kind.LIVE) + app.userStore.blocked(pid, Kind.LIVE)
-            allChannels = app.repo.library.listAllOfKind(pid, Kind.LIVE).filter { it.categoryId !in hidden }
+            allChannels = app.userStore.decorate(pid, app.repo.library.listAllOfKind(pid, Kind.LIVE).filter { it.categoryId !in hidden })
             // mosaico deportivo: varios canales elegidos desde la agenda
             val many = intent.getStringArrayListExtra(EXTRA_STREAM_IDS).orEmpty()
             if (many.isNotEmpty()) {

@@ -111,7 +111,7 @@ fun PlayerOverlay(a: PlayerActivity) {
 
         // ---- banner de canal (estilo TiviMate)
         val bannerItem = a.items.getOrNull(if (a.zapPreview >= 0) a.zapPreview else a.index)
-        AnimatedVisibility(a.showBanner && bannerItem?.isLive == true && !a.showList && !a.tsBarOpen && !a.quickOpen, enter = fadeIn(), exit = fadeOut(),
+        AnimatedVisibility(a.showBanner && bannerItem?.isLive == true && !a.showList && !a.tsBarOpen && !a.quickOpen && !a.optionsOpen, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)) {
             if (bannerItem != null) ChannelBanner(a, bannerItem)
         }
@@ -261,9 +261,21 @@ fun PlayerOverlay(a: PlayerActivity) {
 }
 
 /** "● EN VIVO" en rojo si estamos al día; "−25 s · Ir al vivo" si vamos atrasados (tocar = saltar). */
+/** Etiqueta de calidad del cartel: 4K/FHD destacados, el resto discreto */
+@Composable
+private fun QualityTag(t: String) {
+    val strong = t == "4K" || t == "FHD"
+    Text(
+        t, color = if (strong) FluxColors.Bg else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier
+            .background(if (strong) Color.White else Color(0x33FFFFFF), RoundedCornerShape(5.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
 @Composable
 private fun LiveChip(a: PlayerActivity) {
-    val behind = a.liveLagSec >= 5
+    val behind = a.liveLagSec >= a.normalLagSec + 5
     Text(
         if (behind) "−${a.liveLagSec} s, ir al vivo" else "En vivo",
         color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -427,9 +439,9 @@ private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(14.dp))
                         LiveChip(a)
-                        if (a.techInfo.isNotEmpty()) {
-                            Spacer(Modifier.width(12.dp))
-                            Text(a.techInfo, color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1)
+                        a.qualityTags.forEach { t ->
+                            Spacer(Modifier.width(8.dp))
+                            QualityTag(t)
                         }
                     }
                     a.variantFrom?.let { o ->
@@ -443,7 +455,9 @@ private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
                             Text(now.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(14.dp))
-                            Text("${hhmm(now.start)} a ${hhmm(now.stop)}", color = FluxColors.TextDim, fontSize = 15.sp, maxLines = 1)
+                            val left = ((now.stop - t) / 60_000).coerceAtLeast(0)
+                            Text("${hhmm(now.start)} a ${hhmm(now.stop)} · " + (if (left >= 60) "quedan ${left / 60} h ${left % 60} min" else "quedan $left min"),
+                                color = FluxColors.TextDim, fontSize = 15.sp, maxLines = 1)
                         }
                         Spacer(Modifier.height(6.dp))
                         ProgressLine(((t - now.start).toFloat() / (now.stop - now.start).coerceAtLeast(1)), Modifier.widthIn(max = 520.dp))
@@ -455,6 +469,36 @@ private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
                     } else {
                         Text("Sin guía de programación", color = FluxColors.TextDim, fontSize = 15.sp)
                     }
+                    a.signalLevel?.let { lv ->
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).background(
+                                when (lv) { 0 -> Color(0xFF3DDC84); 1 -> Color(0xFFF5C044); else -> Color(0xFFFF5A5A) },
+                                RoundedCornerShape(50),
+                            ))
+                            Spacer(Modifier.width(8.dp))
+                            Text(a.signalText, color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1)
+                        }
+                    }
+                }
+                // reloj: la hora local, grande, siempre a la vista en el cartel
+                val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+                    while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
+                }
+                Spacer(Modifier.width(20.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(hhmm(clock), color = Color.White, fontSize = 34.sp, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(
+                        java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("es")).format(java.util.Date(clock))
+                            .replaceFirstChar { it.uppercase() },
+                        color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1,
+                    )
+                    // todo lo demás (favorito, multivista, grabar, audio, formato…) está en este menú
+                    Spacer(Modifier.height(10.dp))
+                    Text("☰  Opciones (OK)", color = FluxColors.Bg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
+                            .clickable { a.showBanner = false; a.openOptions() }
+                            .padding(horizontal = 12.dp, vertical = 6.dp))
                 }
                 a.lastChannelName?.let {
                     Spacer(Modifier.width(16.dp))

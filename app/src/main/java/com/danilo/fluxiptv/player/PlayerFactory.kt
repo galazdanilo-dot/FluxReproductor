@@ -25,6 +25,8 @@ enum class StreamHint { AUTO, HLS, PROGRESSIVE }
 
 @OptIn(UnstableApi::class)
 object PlayerFactory {
+    /** Memoria del buffer del último reproductor creado (el registro de diagnóstico lee cuánto usa) */
+    @Volatile var lastAllocator: androidx.media3.exoplayer.upstream.DefaultAllocator? = null
 
     fun build(
         ctx: Context, profile: String, userAgent: String, handleAudioFocus: Boolean = true, fastStart: Boolean = false,
@@ -79,7 +81,10 @@ object PlayerFactory {
         }
         // arranque rápido: el canal parte apenas hay 1 s de imagen (tras un corte se sigue exigiendo el colchón)
         val start = if (fastStart) minOf(play, 1_000) else play
+        val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, androidx.media3.common.C.DEFAULT_BUFFER_SEGMENT_SIZE)
+        lastAllocator = allocator
         return DefaultLoadControl.Builder()
+            .setAllocator(allocator)
             .setBufferDurationsMs(min, max, start, rebuffer)
             // tope de memoria: sin esto, en películas HD el buffer podía llegar a cientos de MB y la
             // Mi Box S (2 GB de RAM) se ponía lenta / se congelaba por falta de memoria
@@ -111,6 +116,19 @@ object PlayerFactory {
         BufferProfile.HIGH -> 12_000
         BufferProfile.MAX -> 15_000
         else -> 8_000
+    }
+
+    /**
+     * Reserva que se va juntando en vivo reproduciendo un 4 % más lento, ya andando (más que la que se
+     * exige tras un corte: esa se espera con la imagen detenida). Medido en la TV: los servidores mandan
+     * a velocidad real, así que la reserva se quedaba clavada en la meta de 8 s, y un silencio de 5 s del
+     * servidor (ESPN AR) bastaba para cortar. Con 18 s aguanta eso sin acercarse al salto al vivo (30 s).
+     */
+    fun liveTargetMs(profile: String): Int = when (profile) {
+        BufferProfile.LOW -> 8_000
+        BufferProfile.HIGH -> 25_000
+        BufferProfile.MAX -> 30_000
+        else -> 18_000
     }
 
     /** Reproduce desde el timeshift (archivo local), empezando en el byte [offset]. */
