@@ -5,7 +5,8 @@ package com.danilo.fluxiptv.player
  * "TNT SPORTS PREMIUM CHILE *4K", "TNT SPORTS PREMIUM CHILE *FHD", "TNT SPORTS PREMIUM CHILE HD"…
  */
 object Variants {
-    private val qualityRx = Regex("(?i)\\b(4k|uhd|fhd|hd|sd|hq|lq|lite|h265|hevc|1080p?|720p?|50fps|60fps|backup|alt|ⓢ|ʰᵈ)\\b")
+    // "op2", "op3": otra fuente del mismo canal
+    private val qualityRx = Regex("(?i)\\b(4k|uhd|fhd|hd|sd|hq|lq|lite|h265|hevc|1080p?|720p?|50fps|60fps|backup|alt|op\\d+|ⓢ|ʰᵈ)\\b")
 
     /** Nombre sin marcas de calidad, para comparar */
     fun base(name: String): String = name.uppercase()

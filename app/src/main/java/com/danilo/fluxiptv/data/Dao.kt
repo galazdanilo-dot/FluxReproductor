@@ -172,7 +172,7 @@ interface EpgDao {
     )
     suspend fun search(p: Long, q: String, from: Long): List<ProgramHit>
 
-    /** Candidatos para la agenda deportiva: "A vs B" o palabras típicas de deportes */
+    /** Candidatos para la agenda deportiva: "A vs B" / "A @ B" o palabras típicas de deportes */
     @Query(
         """SELECT p.*, s.streamId AS sStreamId, s.name AS sName, s.logo AS sLogo, s.num AS sNum,
                   s.categoryId AS sCategoryId, s.archiveDays AS sArchiveDays
@@ -180,6 +180,7 @@ interface EpgDao {
              ON s.playlistId = p.playlistId AND s.kind = 'live' AND s.epgId = p.channelEpgId
            WHERE p.playlistId = :p AND p.stop > :from AND p.start < :to AND (
                  p.title LIKE '% vs %' OR p.title LIKE '% vs. %' OR p.title LIKE '% v %' OR p.title LIKE '% x %'
+              OR p.title LIKE '% @ %'
               OR p.title LIKE '%liga%' OR p.title LIKE '%copa%' OR p.title LIKE '%champions%' OR p.title LIKE '%premier%'
               OR p.title LIKE '%libertadores%' OR p.title LIKE '%sudamericana%' OR p.title LIKE '%laliga%'
               OR p.title LIKE '%serie a%' OR p.title LIKE '%bundesliga%' OR p.title LIKE '%primera divisi%'
@@ -190,6 +191,22 @@ interface EpgDao {
            GROUP BY p.id ORDER BY p.start LIMIT 4000"""
     )
     suspend fun sportsCandidates(p: Long, from: Long, to: Long): List<ProgramHit>
+
+    /**
+     * "A - B" en los canales de deportes indicados (en el resto ese formato es de cualquier programa).
+     * Va aparte y por id de guía: mezclarlo con el nombre del canal en la consulta de arriba hacía
+     * que SQLite recorriera toda la guía por cada canal (minutos en la TV).
+     */
+    @Query(
+        """SELECT p.*, s.streamId AS sStreamId, s.name AS sName, s.logo AS sLogo, s.num AS sNum,
+                  s.categoryId AS sCategoryId, s.archiveDays AS sArchiveDays
+           FROM programs p INNER JOIN streams s
+             ON s.playlistId = p.playlistId AND s.kind = 'live' AND s.epgId = p.channelEpgId
+           WHERE p.playlistId = :p AND p.channelEpgId IN (:epgIds) AND p.stop > :from AND p.start < :to
+             AND p.title LIKE '% - %'
+           GROUP BY p.id ORDER BY p.start LIMIT 2000"""
+    )
+    suspend fun dashCandidates(p: Long, epgIds: List<String>, from: Long, to: Long): List<ProgramHit>
 
     @Insert
     suspend fun insertPrograms(list: List<Program>)

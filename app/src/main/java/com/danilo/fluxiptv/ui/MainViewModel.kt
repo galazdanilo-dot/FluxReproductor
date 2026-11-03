@@ -193,10 +193,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val dayEnd = dayStart + 86_400_000L
         // hoy: desde lo que está en curso; mañana: el día completo
         val from = if (dayOffset == 0) System.currentTimeMillis() else dayStart
-        val hits = repo.epg.sportsCandidates(p.id, from, dayEnd).filter { it.program.start >= dayStart || dayOffset == 0 }
         val names = repo.library.categoriesOf(p.id, Kind.LIVE).associate { it.categoryId to it.name }
+        val streams = repo.library.listAllOfKind(p.id, Kind.LIVE)
+        // "A - B" solo se busca en la guía de los canales de deportes
+        val sportsEpg = streams.filter { s ->
+            s.epgId != null && (com.danilo.fluxiptv.data.Agenda.isSportsChannel(s.name) ||
+                com.danilo.fluxiptv.data.Agenda.isSportsChannel(names[s.categoryId].orEmpty()))
+        }.mapNotNull { it.epgId }.distinct()
+        val hits = (repo.epg.sportsCandidates(p.id, from, dayEnd) +
+            sportsEpg.chunked(500).flatMap { repo.epg.dashCandidates(p.id, it, from, dayEnd) })
+            .distinctBy { it.program.id }
+            .filter { it.program.start >= dayStart || dayOffset == 0 }
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
-        return com.danilo.fluxiptv.data.Agenda.build(hits, names, blocked)
+        // armar la agenda son varias pasadas con expresiones regulares: fuera del hilo de la pantalla
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            // canales-evento: el partido y la hora vienen en el nombre del canal (no tienen guía)
+            val events = com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd)
+            com.danilo.fluxiptv.data.Agenda.build(hits + events, names, blocked)
+        }
     }
 
     // ------------------------------------------------------------------ fichas TMDB / detalle de película

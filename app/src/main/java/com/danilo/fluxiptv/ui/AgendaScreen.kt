@@ -44,6 +44,8 @@ import com.danilo.fluxiptv.data.Kind
 import com.danilo.fluxiptv.data.ProgramHit
 import com.danilo.fluxiptv.data.Reminder
 import com.danilo.fluxiptv.data.Reminders
+import com.danilo.fluxiptv.data.Sport
+import com.danilo.fluxiptv.player.Variants
 import com.danilo.fluxiptv.player.PlayerActivity
 import kotlinx.coroutines.launch
 
@@ -57,8 +59,13 @@ fun AgendaScreen(vm: MainViewModel) {
     var detail by remember { mutableStateOf<AgendaItem?>(null) }
     val sync by vm.sync.collectAsState()
     val active by vm.active.collectAsState()
+    var sport by remember { mutableStateOf<Sport?>(null) }
     LaunchedEffect(day, active?.id, sync.epgRunning) { items = null; items = vm.agenda(day) }
-    val shown = items?.filter { !onlyMatches || it.isMatch }
+    // los canales-evento cuentan como partido aunque no digan "vs" (UFC, F1, etc.)
+    val byType = items?.filter { !onlyMatches || it.isMatch || it.isEvent }
+    // deportes que hay este día, para los chips (el más frecuente primero)
+    val sports = remember(byType) { byType.orEmpty().groupingBy { it.sport }.eachCount().entries.sortedByDescending { it.value } }
+    val shown = byType?.filter { sport == null || it.sport == sport }
     // mosaico deportivo: elegir hasta 4 partidos en vivo y verlos juntos
     var mosaic by remember { mutableStateOf(false) }
     val settingsS by vm.settings.collectAsState()
@@ -76,6 +83,11 @@ fun AgendaScreen(vm: MainViewModel) {
             Chip("Todo el deporte", !onlyMatches) { onlyMatches = false }
             Spacer(Modifier.width(8.dp))
             Chip(if (mosaic) "✕ Cancelar mosaico" else "🔲 Mosaico deportivo", mosaic) { mosaic = !mosaic; picked.clear(); day = 0 }
+        }
+        if (sports.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(bottom = 6.dp)) {
+            Chip("Todos", sport == null) { sport = null }
+            sports.forEach { (sp, n) -> Chip("${sp.label} $n", sport == sp) { sport = if (sport == sp) null else sp } }
         }
         if (mosaic) Row(
             Modifier.fillMaxWidth().padding(vertical = 6.dp).glass(RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -105,30 +117,34 @@ fun AgendaScreen(vm: MainViewModel) {
                 color = FluxColors.TextDim, fontSize = 14.sp, modifier = Modifier.padding(16.dp),
             )
             else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = navInset()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val t = System.currentTimeMillis()
+                fun card(key: String, m: AgendaItem, mine: Boolean) = item(key = key) {
+                    val sid = m.channels.first().sStreamId
+                    val live = m.start <= t && m.stop > t
+                    MatchCard(m, pickMark = if (mosaic) (if (sid in picked) "✓" else if (live) "+" else "") else null, mine = mine) {
+                        if (!mosaic) detail = m
+                        else if (live) {
+                            if (sid in picked) picked.remove(sid)
+                            else if (picked.size < 4) picked.add(sid)
+                            else android.widget.Toast.makeText(ctx, "Máximo 4 partidos", android.widget.Toast.LENGTH_SHORT).show()
+                        } else android.widget.Toast.makeText(ctx, "Ese partido todavía no empieza", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                fun header(key: String, text: String) = item(key = key) {
+                    Text(text, color = FluxColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                }
+                // tus equipos arriba de todo; el resto por hora
+                val (mine, rest) = shown.partition { vm.isMyTeam(it.title, teams) }
+                if (mine.isNotEmpty()) {
+                    header("h_mine", "⭐ Tus equipos")
+                    mine.forEachIndexed { idx, m -> card("mine_$idx", m, true) }
+                }
                 var lastHour = ""
-                shown.forEachIndexed { idx, m ->
+                rest.forEachIndexed { idx, m ->
                     val hour = hhmm(m.start).take(2) + ":00"
-                    if (hour != lastHour) {
-                        lastHour = hour
-                        item(key = "h_${idx}_$hour") {
-                            Text(hour, color = FluxColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-                        }
-                    }
-                    item(key = "m_$idx") {
-                        val sid = m.channels.first().sStreamId
-                        val t = System.currentTimeMillis()
-                        val live = m.start <= t && m.stop > t
-                        MatchCard(m, pickMark = if (mosaic) (if (sid in picked) "✓" else if (live) "+" else "") else null,
-                            mine = vm.isMyTeam(m.title, teams)) {
-                            if (!mosaic) detail = m
-                            else if (live) {
-                                if (sid in picked) picked.remove(sid)
-                                else if (picked.size < 4) picked.add(sid)
-                                else android.widget.Toast.makeText(ctx, "Máximo 4 partidos", android.widget.Toast.LENGTH_SHORT).show()
-                            } else android.widget.Toast.makeText(ctx, "Ese partido todavía no empieza", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    if (hour != lastHour) { lastHour = hour; header("h_${idx}_$hour", hour) }
+                    card("m_$idx", m, false)
                 }
             }
         }
@@ -166,8 +182,9 @@ private fun MatchCard(m: AgendaItem, pickMark: String? = null, mine: Boolean = f
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(m.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val names = m.channels.map { channelName(it.sName) }.distinct()
                 Text(
-                    m.channels.take(3).joinToString(" · ") { it.sName } + if (m.channels.size > 3) "  +${m.channels.size - 3}" else "",
+                    names.take(3).joinToString(" · ") + if (names.size > 3) "  +${names.size - 3}" else "",
                     color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (live) {
@@ -210,8 +227,18 @@ private fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Text(if (live) "Ver ahora en:" else "Se transmite en:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    m.channels.take(12).forEach { h -> TvButton(onClick = { play(h) }) { Text("${h.sNum} · ${h.sName}", fontSize = 13.sp) } }
+                // un renglón por canal; sus versiones (4K/FHD/HD/op2) como botones, la mejor primero
+                m.channels.groupBy { Variants.base(it.sName) }.values.take(10).forEach { versions ->
+                    val sorted = versions.sortedByDescending { Variants.rank(it.sName) }
+                    val base = channelName(sorted.first().sName)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 6.dp)) {
+                        if (sorted.size == 1) TvButton(onClick = { play(sorted.first()) }) { Text("${sorted.first().sNum} · ${sorted.first().sName}", fontSize = 13.sp) }
+                        else {
+                            Text(base, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
+                            sorted.forEach { h -> TvButton(onClick = { play(h) }) { Text(versionLabel(h.sName), fontSize = 13.sp) } }
+                        }
+                    }
                 }
                 first.program.desc?.let { Spacer(Modifier.height(10.dp)); Text(it, color = FluxColors.TextDim, fontSize = 13.sp) }
             }
@@ -227,4 +254,17 @@ private fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) {
         },
         dismissButton = { TvButton(onClick = onClose) { Text("Cerrar") } },
     )
+}
+
+private val eventTimeRx = Regex("\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?\\s*[-|,·]?\\s*\\d{1,2}[:h]\\d{2}")
+
+/** Nombre del canal sin la fecha/hora de los canales-evento ni marcas de calidad, para mostrar */
+private fun channelName(name: String): String =
+    Variants.base(name.replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
+
+/** Lo que distingue a una versión del canal: "D.SPORTS 1 *HD | op2" -> "HD op2" */
+private fun versionLabel(name: String): String {
+    val base = Variants.base(name).split(' ').toSet()
+    return name.uppercase().split(Regex("[^A-Z0-9Ⓢʰᵈ]+")).filter { it.isNotEmpty() && it !in base }
+        .joinToString(" ") { if (it.startsWith("OP")) it.lowercase() else it }.ifEmpty { "Ver" }
 }

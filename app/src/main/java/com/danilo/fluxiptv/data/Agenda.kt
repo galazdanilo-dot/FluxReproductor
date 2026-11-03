@@ -1,23 +1,48 @@
 package com.danilo.fluxiptv.data
 
+import java.text.Normalizer
+import java.util.Calendar
+import java.util.TimeZone
+
+/** Deporte de un evento de la agenda (para los filtros) */
+enum class Sport(val label: String) {
+    FUTBOL("⚽ Fútbol"), BASKET("🏀 Básquet"), AMERICANO("🏈 NFL"), TENIS("🎾 Tenis"),
+    MOTOR("🏎 Motor"), COMBATE("🥊 Combate"), OTRO("🏟 Otros"),
+}
+
 /** Un partido/evento de la agenda, con todos los canales que lo transmiten */
 data class AgendaItem(
     val title: String,
     val start: Long,
     val stop: Long,
     val channels: List<ProgramHit>,
-    /** true si el título tiene forma de partido ("A vs B") */
+    /** true si el título tiene forma de partido ("A vs B", "A @ B", "A - B") */
     val isMatch: Boolean,
+    val sport: Sport = Sport.OTRO,
+    /** viene de un canal-evento (el partido está en el nombre del canal, no en la guía) */
+    val isEvent: Boolean = false,
 )
 
 object Agenda {
-    private val vsRx = Regex("(?i)\\s(vs\\.?|v|x)\\s")
+    /** marca de los programas armados desde el nombre de un canal-evento */
+    const val EVENT_EPG = "__evento__"
+    /** duración supuesta de un canal-evento (el nombre solo trae la hora de inicio) */
+    private const val EVENT_LEN = 3 * 3_600_000L
+
+    private val vsRx = Regex("(?i)\\s(vs\\.?|v|x|@)\\s")
+    private val dashRx = Regex("\\s[-–]\\s")
+    /** Canal (o categoría) de deportes, por el nombre */
+    fun isSportsChannel(name: String) = sportsChannelRx.containsMatchIn(name)
+
     private val sportsChannelRx = Regex("(?i)(deport|sport|f[uú]tbol|espn|tnt|fox ?sports|dsports|directv|gol|tyc|win|liga|bein|dazn|eurosport|nba|nfl|f1|ufc|tudn|claro sports|movistar)")
     private val replayRx = Regex("(?i)(\\(r\\)|repetici[oó]n|resumen|lo mejor de|highlights|magazine|previa)")
+    // "A - B" solo es partido si ningún lado es un nombre de programa/torneo
+    private val notTeamRx = Regex("(?i)(liga|copa|torneo|f[uú]tbol|resumen|programa|en vivo|jornada|fecha|temporada|cap[ií]tulo|episodio|\\d)")
 
     /**
-     * Arma la agenda desde la guía: deja los programas que parecen partidos o que van en canales de
-     * deportes, quita repeticiones/resúmenes y junta el mismo partido en varios canales.
+     * Arma la agenda desde la guía y los canales-evento: deja los programas que parecen partidos o
+     * que van en canales de deportes, quita repeticiones/resúmenes y junta el mismo partido aunque
+     * cada canal lo escriba distinto.
      */
     fun build(hits: List<ProgramHit>, categoryNames: Map<String, String>, blocked: Set<String>): List<AgendaItem> {
         val groups = LinkedHashMap<String, MutableList<ProgramHit>>()
@@ -25,22 +50,194 @@ object Agenda {
             if (h.sCategoryId in blocked) continue
             val t = h.program.title
             if (replayRx.containsMatchIn(t)) continue
-            val match = vsRx.containsMatchIn(t)
+            val event = h.program.channelEpgId == EVENT_EPG
             val sportsChannel = sportsChannelRx.containsMatchIn(h.sName) ||
                 sportsChannelRx.containsMatchIn(categoryNames[h.sCategoryId].orEmpty())
-            if (!match && !sportsChannel) continue
+            if (!event && !isMatch(t, sportsChannel) && !sportsChannel) continue
             // mismo partido = mismo título normalizado y hora de inicio parecida (±15 min)
             val key = normalize(t) + "|" + (h.program.start / (15 * 60_000L))
             groups.getOrPut(key) { ArrayList() } += h
         }
-        return groups.values.map { list ->
+        val items = groups.values.map { list ->
             val first = list.minBy { it.program.start }
+            val event = list.all { it.program.channelEpgId == EVENT_EPG }
+            val sportsChannel = list.any { sportsChannelRx.containsMatchIn(it.sName) }
+            val context = list.joinToString(" ") { it.sName + " " + categoryNames[it.sCategoryId].orEmpty() + " " + it.program.desc.orEmpty() }
             AgendaItem(
                 title = first.program.title, start = first.program.start, stop = list.maxOf { it.program.stop },
                 channels = list.distinctBy { it.sStreamId }.sortedBy { it.sNum },
-                isMatch = vsRx.containsMatchIn(first.program.title),
+                isMatch = isMatch(first.program.title, sportsChannel || event),
+                sport = sportOf(first.program.title, context),
+                isEvent = event,
             )
-        }.sortedWith(compareBy<AgendaItem> { it.start }.thenByDescending { it.channels.size })
+        }
+        return mergeSameMatch(items).sortedWith(compareBy<AgendaItem> { it.start }.thenByDescending { it.channels.size })
+    }
+
+    /**
+     * Canales cuyo nombre trae el partido y la hora ("02/11 20:15 | Bears @ Seahawks"): las listas
+     * los publican para eventos sueltos y casi nunca tienen guía. Se arman como programas de 3 h.
+     */
+    fun events(streams: List<Stream>, from: Long, dayStart: Long, dayEnd: Long): List<ProgramHit> {
+        val out = ArrayList<ProgramHit>()
+        for (s in streams) {
+            val m = dateTimeRx.find(s.name) ?: continue
+            val start = parseStart(m, s.name) ?: continue
+            val stop = start + EVENT_LEN
+            if (stop <= from || start >= dayEnd || (start < dayStart && from == dayStart)) continue
+            val title = s.name.removeRange(m.range).replace(tzRx, " ")
+                .trim(' ', '|', '-', '–', ':', '·', ',', '/').replace(Regex("\\s+"), " ")
+                .replace(Regex("^[|:·-]+\\s*"), "")
+            if (title.length < 3) continue
+            out += ProgramHit(
+                Program(playlistId = s.playlistId, channelEpgId = EVENT_EPG, start = start, stop = stop, title = title, desc = null, gen = 0),
+                sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+            )
+        }
+        return out
+    }
+
+    // ---------------------------------------------------------------- canales-evento: fecha y hora
+
+    // día/mes(/año) y hora, en cualquier orden: "02/11 20:15", "2.11.2025 - 20:15", "20:15 02/11"
+    private val dateTimeRx = Regex(
+        "(\\d{1,2})[/.](\\d{1,2})(?:[/.](\\d{2,4}))?\\s*[-|,·]?\\s*(\\d{1,2})[:h](\\d{2})" +
+            "|(\\d{1,2})[:h](\\d{2})\\s*[-|,·]?\\s*(\\d{1,2})[/.](\\d{1,2})(?:[/.](\\d{2,4}))?"
+    )
+    private val tzRx = Regex("\\b(ET|EST|EDT|PT|PST|PDT|CET|CEST|UK|GMT|BST|UTC)\\b")
+
+    private fun parseStart(m: MatchResult, name: String): Long? {
+        val g = m.groupValues
+        val (d, mo, y, h, mi) = if (g[1].isNotEmpty()) listOf(g[1], g[2], g[3], g[4], g[5]) else listOf(g[8], g[9], g[10], g[6], g[7])
+        val day = d.toInt(); val month = mo.toInt(); val hour = h.toInt(); val min = mi.toInt()
+        if (day !in 1..31 || month !in 1..12 || hour > 23 || min > 59) return null
+        // la hora del nombre está en la zona que indique ("20:00 ET") o, si no dice, en la del equipo
+        val zone = when (tzRx.find(name)?.value) {
+            "ET", "EST", "EDT" -> "America/New_York"
+            "PT", "PST", "PDT" -> "America/Los_Angeles"
+            "CET", "CEST" -> "Europe/Madrid"
+            "UK", "GMT", "BST" -> "Europe/London"
+            "UTC" -> "UTC"
+            else -> null
+        }
+        val cal = Calendar.getInstance(zone?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault())
+        val now = System.currentTimeMillis()
+        cal.timeInMillis = now
+        val year = y.toIntOrNull()?.let { if (it < 100) 2000 + it else it }
+        cal.set(year ?: cal.get(Calendar.YEAR), month - 1, day, hour, min, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        // sin año: el más cercano a hoy (un "02/01" visto en diciembre es de enero próximo)
+        if (year == null) {
+            if (cal.timeInMillis < now - 180L * 86_400_000L) cal.add(Calendar.YEAR, 1)
+            else if (cal.timeInMillis > now + 180L * 86_400_000L) cal.add(Calendar.YEAR, -1)
+        }
+        return cal.timeInMillis
+    }
+
+    // ---------------------------------------------------------------- partidos y equipos
+
+    private fun isMatch(title: String, sportsChannel: Boolean): Boolean {
+        if (vsRx.containsMatchIn(title)) return true
+        // "Colo-Colo - U. de Chile": común en la guía, pero ambiguo; solo en canales de deportes
+        if (!sportsChannel) return false
+        val parts = matchPart(title).split(dashRx)
+        return parts.size == 2 && parts.all { it.trim().length in 3..32 && !notTeamRx.containsMatchIn(it) }
+    }
+
+    /** La parte del título con el partido: "Fútbol: A vs B" -> "A vs B" */
+    private fun matchPart(title: String): String {
+        val t = title.replace(Regex("\\(.*?\\)|\\[.*?]"), " ")
+        return t.split(':', '|').map { it.trim() }.firstOrNull { vsRx.containsMatchIn(" $it ") || dashRx.containsMatchIn(it) } ?: t
+    }
+
+    // palabras que no identifican a un equipo (las comparten muchos)
+    private val stopWords = setOf(
+        "fc", "cf", "cd", "sc", "ac", "afc", "club", "de", "del", "la", "el", "los", "las", "the", "and", "y",
+        "real", "atletico", "athletic", "deportivo", "deportes", "union", "sporting", "city", "united", "universidad",
+        "san", "santa", "racing", "independiente", "nacional", "fem", "femenino", "women", "sub", "spanish", "broadcast",
+        "espanol", "english", "vivo", "live",
+    )
+
+    private fun teamWords(s: String): Set<String> = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .split(Regex("[^a-z0-9]+"))
+        .filter { it.length >= 3 && it !in stopWords }
+        .toSet()
+
+    private fun teams(title: String): Pair<Set<String>, Set<String>>? {
+        val part = matchPart(title)
+        val sides = part.split(vsRx, limit = 2).takeIf { it.size == 2 } ?: part.split(dashRx, limit = 2).takeIf { it.size == 2 } ?: return null
+        val a = teamWords(sides[0]); val b = teamWords(sides[1])
+        return if (a.isEmpty() || b.isEmpty()) null else a to b
+    }
+
+    private fun sameMatch(x: AgendaItem, y: AgendaItem, teamsOf: (String) -> Pair<Set<String>, Set<String>>?): Boolean {
+        if (!x.isMatch || !y.isMatch || kotlin.math.abs(x.start - y.start) > 30 * 60_000L) return false
+        val (a1, a2) = teamsOf(x.title) ?: return false
+        val (b1, b2) = teamsOf(y.title) ?: return false
+        fun hit(p: Set<String>, q: Set<String>) = p.any { it in q }
+        return (hit(a1, b1) && hit(a2, b2)) || (hit(a1, b2) && hit(a2, b1))
+    }
+
+    /** Une el mismo partido escrito distinto en cada canal ("Colo-Colo vs U. de Chile" / "Colo Colo - Universidad de Chile") */
+    private fun mergeSameMatch(items: List<AgendaItem>): List<AgendaItem> {
+        val out = ArrayList<AgendaItem>()
+        // cada título se analiza una sola vez (se compara contra todos los demás)
+        val cache = HashMap<String, Pair<Set<String>, Set<String>>?>()
+        val teamsOf = { t: String -> if (t in cache) cache[t] else teams(t).also { cache[t] = it } }
+        for (n in items) {
+            val i = out.indexOfFirst { o -> sameMatch(o, n, teamsOf) }
+            if (i < 0) { out += n; continue }
+            val o = out[i]
+            // el título de la guía suele ser más limpio que el del canal-evento
+            val keep = if (o.isEvent && !n.isEvent) n else if (!o.isEvent && n.isEvent) o else if (n.channels.size > o.channels.size) n else o
+            out[i] = keep.copy(
+                start = minOf(o.start, n.start), stop = maxOf(o.stop, n.stop),
+                channels = (o.channels + n.channels).distinctBy { it.sStreamId }.sortedBy { it.sNum },
+                sport = if (keep.sport == Sport.OTRO) (if (o.sport != Sport.OTRO) o.sport else n.sport) else keep.sport,
+                isEvent = o.isEvent && n.isEvent,
+            )
+        }
+        return out
+    }
+
+    // ---------------------------------------------------------------- deporte
+
+    private val sportRx = listOf(
+        Sport.BASKET to Regex("(?i)(\\bnba\\b|wnba|basket|b[aá]squet|baloncesto|euroliga|euroleague|\\bacb\\b|ncaab|liga nacional de b)"),
+        Sport.AMERICANO to Regex("(?i)(\\bnfl\\b|ncaaf|super ?bowl|f[uú]tbol americano|american football|redzone)"),
+        Sport.TENIS to Regex("(?i)(tenis|tennis|\\batp\\b|\\bwta\\b|roland|wimbledon|us open|copa davis|davis cup|abierto de)"),
+        Sport.MOTOR to Regex("(?i)(\\bf1\\b|f[oó]rmula|motogp|nascar|indycar|rally|dakar|gran premio|\\bgp\\b|superbike|turismo carretera)"),
+        Sport.COMBATE to Regex("(?i)(\\bufc\\b|boxeo|boxing|\\bwwe\\b|lucha libre|\\bmma\\b|bellator|\\bpfl\\b|velada)"),
+        Sport.FUTBOL to Regex("(?i)(f[uú]tbol|soccer|\\bliga\\b|laliga|copa|champions|premier|libertadores|sudamericana|serie a|bundesliga|primera divisi|ligue 1|eredivisie|\\bmls\\b|liga mx|uefa|fifa|europa league|conference league|campeonato|torneo)"),
+    )
+
+    // apodos de los equipos de NBA y NFL: "Thunder vs. Cavaliers" no dice de qué liga es
+    private val nba = setOf(
+        "hawks", "celtics", "nets", "hornets", "bulls", "cavaliers", "cavs", "pistons", "pacers", "heat", "bucks",
+        "knicks", "magic", "76ers", "sixers", "raptors", "wizards", "mavericks", "mavs", "nuggets", "warriors", "rockets",
+        "clippers", "lakers", "grizzlies", "timberwolves", "wolves", "pelicans", "thunder", "suns", "blazers", "kings",
+        "spurs", "jazz",
+    )
+    private val nfl = setOf(
+        "cardinals", "falcons", "ravens", "bills", "panthers", "bears", "bengals", "browns", "cowboys", "broncos", "lions",
+        "packers", "texans", "colts", "jaguars", "chiefs", "raiders", "chargers", "rams", "dolphins", "vikings", "patriots",
+        "saints", "giants", "jets", "eagles", "steelers", "49ers", "niners", "seahawks", "buccaneers", "bucs", "titans",
+        "commanders",
+    )
+
+    /** Por el título primero (es lo más fiable); si no dice, por canal, categoría y descripción */
+    private fun sportOf(title: String, context: String): Sport {
+        sportRx.firstOrNull { it.second.containsMatchIn(title) }?.let { return it.first }
+        // los dos equipos son de la NBA / NFL (los dos: un solo apodo como "Heat" o "Magic" no basta)
+        teams(title)?.let { (a, b) ->
+            if (a.any { it in nba } && b.any { it in nba }) return Sport.BASKET
+            if (a.any { it in nfl } && b.any { it in nfl }) return Sport.AMERICANO
+        }
+        // "A vs B" sin más datos en Latinoamérica es casi siempre fútbol; "A @ B" es de EE.UU.
+        val usStyle = Regex("\\s@\\s").containsMatchIn(title)
+        sportRx.firstOrNull { it.second.containsMatchIn(context) && !(usStyle && it.first == Sport.FUTBOL) }?.let { return it.first }
+        return if (!usStyle && (vsRx.containsMatchIn(title) || dashRx.containsMatchIn(title))) Sport.FUTBOL else Sport.OTRO
     }
 
     private fun normalize(t: String) = t.lowercase()
