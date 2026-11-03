@@ -106,6 +106,8 @@ fun AgendaScreen(vm: MainViewModel) {
                 mosaic = false; picked.clear()
             }) { Text("▶ Ver ${picked.size} juntos", fontWeight = FontWeight.Bold) }
         }
+        val note by vm.agendaNote.collectAsState()
+        note?.let { Text("ℹ $it", color = FluxColors.TextDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
         when {
             shown == null -> Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = FluxColors.Accent, strokeWidth = 2.dp)
@@ -196,9 +198,10 @@ private fun MatchCard(m: AgendaItem, pickMark: String? = null, mine: Boolean = f
     }
 }
 
+/** Detalle de un partido: canales para verlo, recordatorio y grabar (también se abre desde el Inicio) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) {
+internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val askNotif = rememberNotificationPermission()

@@ -145,6 +145,27 @@ fun PlayerOverlay(a: PlayerActivity) {
             }
         }
 
+        // ---- aviso de partido
+        a.kickoff?.let { r ->
+            if (!a.showList) Column(
+                Modifier.align(Alignment.TopEnd).padding(28.dp).widthIn(max = 380.dp)
+                    .background(Color(0xE6101420), RoundedCornerShape(16.dp)).padding(16.dp),
+            ) {
+                Text(if (r.lead > 0) "⚽ Empieza en ${r.lead} min" else "⚽ ¡Empieza ahora!", color = FluxColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(r.title, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(r.channel, color = Color(0xB3FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("▶ Ver ahora (OK)", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(Color.White, RoundedCornerShape(10.dp)).clickable { a.watchKickoff() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp))
+                    Text("Cerrar (Atrás)", color = Color.White, fontSize = 13.sp,
+                        modifier = Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(10.dp)).clickable { a.dismissKickoff() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
+        }
+
         // ---- pausar TV en vivo
         if (a.tsBarOpen) TimeshiftBar(a, Modifier.align(Alignment.BottomCenter))
         if (a.quickOpen) QuickMenu(a, Modifier.align(Alignment.BottomCenter))

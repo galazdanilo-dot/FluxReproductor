@@ -242,9 +242,37 @@ class PlayerActivity : ComponentActivity() {
     internal var introVisible by mutableStateOf(false)
     private var nextEpCancelled = false
 
+    // ---- aviso de partido (Mi equipo / recordatorios): sobre el video, porque la notificación no se ve
+    internal var kickoff by mutableStateOf<com.danilo.fluxiptv.data.Reminder?>(null)
+    private var kickoffJob: Job? = null
+    private var firedJob: Job? = null
+
+    private fun showKickoff(r: com.danilo.fluxiptv.data.Reminder) {
+        if (r.pid == playlist.id && r.streamId == current?.stream?.streamId) return // ya lo está viendo
+        kickoff = r
+        kickoffJob?.cancel()
+        kickoffJob = lifecycleScope.launch { delay(45_000); if (kickoff === r) kickoff = null }
+    }
+
+    internal fun dismissKickoff() { kickoffJob?.cancel(); kickoff = null }
+
+    internal fun watchKickoff() {
+        val r = kickoff ?: return
+        dismissKickoff()
+        val i = if (r.pid == playlist.id) items.indexOfFirst { it.stream?.streamId == r.streamId } else -1
+        if (i >= 0) play(i)
+        else startActivity(intentFor(this, r.pid, Kind.LIVE, r.categoryId, r.streamId)) // singleTop: llega a onNewIntent
+    }
+
     // ---- imagen congelada (el audio sigue pero el video no avanza)
     @Volatile private var lastFrameAt = 0L
     private var lastFreezeFix = 0L
+
+    // ---- imagen a saltos: llegan cuadros, pero muy pocos (ej. 1 cada 1-1,5 s en un 4K HEVC del
+    // proveedor). El detector de arriba no lo ve porque nunca pasan 5 s sin un cuadro.
+    private val framesDrawn = java.util.concurrent.atomic.AtomicInteger()
+    private val fpsWindow = ArrayDeque<Int>()            // cuadros dibujados en cada uno de los últimos 10 s
+    private var lastJerkyFix = 0L
 
     // ---- cambio de canal rápido
     internal var zapPreview by mutableIntStateOf(-1)     // canal que se muestra en el banner mientras se recorre
@@ -489,6 +517,7 @@ class PlayerActivity : ComponentActivity() {
         if (app.prefs.current.afr && afr == null) afr = FrameRateMatcher(this) { label -> afrLabel = label }
         p.setVideoFrameMetadataListener { pts, rel, fmt, mf ->
             lastFrameAt = android.os.SystemClock.elapsedRealtime()
+            framesDrawn.incrementAndGet()
             afr?.onVideoFrameAboutToBeRendered(pts, rel, fmt, mf)
         }
         // pausa hecha con el botón del reproductor (celular): en vivo se pasa a timeshift
@@ -1015,9 +1044,39 @@ class PlayerActivity : ComponentActivity() {
                         lifecycleScope.launch { delay(3000); if (status == "Imagen congelada: reconectando…") status = null }
                     }
                 }
+                checkJerky(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
                 if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p) } else updateEpisodeHelpers(p)
             }
+        }
+    }
+
+    /** Se llama cada segundo: si en vivo se dibujan menos de 3 cuadros/s durante 10 s, reconecta; si sigue igual, prueba otra versión del canal. */
+    private fun checkJerky(p: ExoPlayer) {
+        val n = framesDrawn.getAndSet(0)
+        val nowE = android.os.SystemClock.elapsedRealtime()
+        val watching = current?.isLive == true && p.isPlaying && p.videoFormat != null && fatalError == null && castTarget == null &&
+            nowE - playStartedAt > STARTUP_GRACE_MS && nowE - lastFrameAt < 5_000   // sin cuadros del todo: lo ve el detector de imagen congelada
+        if (!watching) { fpsWindow.clear(); return }
+        fpsWindow.addLast(n)
+        if (fpsWindow.size > 10) fpsWindow.removeFirst()
+        if (fpsWindow.size < 10 || fpsWindow.sum() >= 30 || nowE < lastJerkyFix + 20_000) return
+        fpsWindow.clear()
+        if (lastJerkyFix > 0 && nowE - lastJerkyFix < 180_000) {
+            // reconectar no sirvió: viene así del proveedor
+            lastJerkyFix = nowE + 10 * 60_000   // no insistir en los próximos minutos
+            lifecycleScope.launch {
+                if (!switchVariant("imagen a saltos")) {
+                    status = "Este canal llega a saltos desde el proveedor. Prueba su versión FHD/HD"
+                    delay(6000); if (status?.startsWith("Este canal llega a saltos") == true) status = null
+                }
+            }
+        } else {
+            lastJerkyFix = nowE
+            reconnects++
+            status = "Imagen a saltos: reconectando…"
+            reload()
+            lifecycleScope.launch { delay(3000); if (status == "Imagen a saltos: reconectando…") status = null }
         }
     }
 
@@ -1280,6 +1339,12 @@ class PlayerActivity : ComponentActivity() {
         if (showList || castOpen || optionsOpen || tracksOpen || tsBarOpen || quickOpen || editOpen || askCodeFor != null) return super.dispatchKeyEvent(event)
         val live = current?.isLive == true
 
+        // aviso de partido: OK = cambiar a ese canal, Atrás = cerrar
+        if (!controllerVisible && kickoff != null && (isCenter || code == KeyEvent.KEYCODE_BACK)) {
+            if (event.action == KeyEvent.ACTION_UP) { if (isCenter) watchKickoff() else dismissKickoff() }
+            return true
+        }
+
         // series: OK = ver siguiente episodio / saltar intro
         if (!controllerVisible && isCenter && (nextEpSec >= 0 || introVisible)) {
             if (event.action == KeyEvent.ACTION_UP) { if (nextEpSec >= 0) playNextEpisode() else skipIntro() }
@@ -1540,6 +1605,7 @@ class PlayerActivity : ComponentActivity() {
             append("Reconexiones: $reconnects")
             dataSource?.silentReconnects?.takeIf { it > 0 }?.let { append(" (+$it sin corte)") }
             append(" · Cuadros perdidos: $droppedFrames")
+            if (fpsWindow.isNotEmpty()) append(" · Cuadros/s: ${fpsWindow.last()}")
             if (afrLabel.isNotEmpty()) append("\n$afrLabel")
             ts?.let { append("\nPausa en vivo: %d min guardados (%.0f MB)".format(it.availableSeconds() / 60, (it.written - it.firstAvail) / 1e6)) }
             if (item?.isLive == true && item.stream?.url == null) append(" · Formato: ${liveFormat.uppercase()}")
@@ -1621,6 +1687,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         inForeground = true
+        firedJob = lifecycleScope.launch { com.danilo.fluxiptv.data.Reminders.fired.collect { showKickoff(it) } }
         if (castTarget == null) player?.let {
             if (it.playbackState == Player.STATE_IDLE) { if (current?.isLive == true) reload() else it.prepare() }
             it.playWhenReady = true
@@ -1630,6 +1697,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         inForeground = false
+        firedJob?.cancel()
         // una reconexión o cambio de canal pendiente no debe dispararse con la app de fondo
         reconnectJob?.cancel()
         zapJob?.cancel()

@@ -35,9 +35,13 @@ object Agenda {
     fun isSportsChannel(name: String) = sportsChannelRx.containsMatchIn(name)
 
     private val sportsChannelRx = Regex("(?i)(deport|sport|f[uú]tbol|espn|tnt|fox ?sports|dsports|directv|gol|tyc|win|liga|bein|dazn|eurosport|nba|nfl|f1|ufc|tudn|claro sports|movistar)")
+    // palabras completas: "liga" no debe calzar con "ligado" ni "sport" con "transporte"
+    private val sportCueRx = Regex("(?i)\\b(partidos?|f[uú]tbol|soccer|football|liga|league|copa|cup|champions|nba|nfl|mlb|nhl|ncaa|" +
+        "tenis|tennis|boxeo|boxing|ufc|mma|rugby|b[eé]isbol|baseball|basketball|b[aá]squetbol|hockey|deportes?|deportivo|sports?|torneo|tournament|jornada|matchday)\\b")
     private val replayRx = Regex("(?i)(\\(r\\)|repetici[oó]n|resumen|lo mejor de|highlights|magazine|previa)")
     // "A - B" solo es partido si ningún lado es un nombre de programa/torneo
-    private val notTeamRx = Regex("(?i)(liga|copa|torneo|f[uú]tbol|resumen|programa|en vivo|jornada|fecha|temporada|cap[ií]tulo|episodio|\\d)")
+    private val notTeamRx = Regex("(?i)(liga|copa|torneo|f[uú]tbol|resumen|programa|en vivo|jornada|fecha|temporada|cap[ií]tulo|episodio|\\d|" +
+        "\\bcountdown\\b|\\bplays\\b|\\bhighlights\\b|\\bpreview\\b|\\bshow\\b|\\bnews\\b|\\bnoticias\\b|\\bmagazine\\b|\\bespecial\\b|\\bspecial\\b|\\bof the month\\b|\\bof the week\\b)")
 
     /**
      * Arma la agenda desde la guía y los canales-evento: deja los programas que parecen partidos o
@@ -54,6 +58,11 @@ object Agenda {
             val sportsChannel = sportsChannelRx.containsMatchIn(h.sName) ||
                 sportsChannelRx.containsMatchIn(categoryNames[h.sCategoryId].orEmpty())
             if (!event && !isMatch(t, sportsChannel) && !sportsChannel) continue
+            // "A vs B" / "A x B" en un canal que no es de deportes: solo si la ficha habla de deporte
+            // (si no, entran películas y programas: "Godzilla vs. Kong" en HBO, "Disney x LEGO" en ABC)
+            if (!event && !sportsChannel &&
+                !sportCueRx.containsMatchIn(t + " " + h.program.desc.orEmpty() + " " + categoryNames[h.sCategoryId].orEmpty())
+            ) continue
             // mismo partido = mismo título normalizado y hora de inicio parecida (±15 min)
             val key = normalize(t) + "|" + (h.program.start / (15 * 60_000L))
             groups.getOrPut(key) { ArrayList() } += h
@@ -164,9 +173,14 @@ object Agenda {
         .filter { it.length >= 3 && it !in stopWords }
         .toSet()
 
-    private fun teams(title: String): Pair<Set<String>, Set<String>>? {
+    /** Los dos lados de un partido ("Fútbol: A vs B" -> [A, B]), o null si el título no tiene esa forma */
+    fun matchSides(title: String): List<String>? {
         val part = matchPart(title)
-        val sides = part.split(vsRx, limit = 2).takeIf { it.size == 2 } ?: part.split(dashRx, limit = 2).takeIf { it.size == 2 } ?: return null
+        return part.split(vsRx, limit = 2).takeIf { it.size == 2 } ?: part.split(dashRx, limit = 2).takeIf { it.size == 2 }
+    }
+
+    private fun teams(title: String): Pair<Set<String>, Set<String>>? {
+        val sides = matchSides(title) ?: return null
         val a = teamWords(sides[0]); val b = teamWords(sides[1])
         return if (a.isEmpty() || b.isEmpty()) null else a to b
     }
@@ -208,7 +222,10 @@ object Agenda {
         Sport.AMERICANO to Regex("(?i)(\\bnfl\\b|ncaaf|super ?bowl|f[uú]tbol americano|american football|redzone)"),
         Sport.TENIS to Regex("(?i)(tenis|tennis|\\batp\\b|\\bwta\\b|roland|wimbledon|us open|copa davis|davis cup|abierto de)"),
         Sport.MOTOR to Regex("(?i)(\\bf1\\b|f[oó]rmula|motogp|nascar|indycar|rally|dakar|gran premio|\\bgp\\b|superbike|turismo carretera)"),
-        Sport.COMBATE to Regex("(?i)(\\bufc\\b|boxeo|boxing|\\bwwe\\b|lucha libre|\\bmma\\b|bellator|\\bpfl\\b|velada)"),
+        Sport.COMBATE to Regex("(?i)(\\bufc\\b|boxeo|boxing|\\bwwe\\b|lucha libre|\\bmma\\b|bellator|\\bpfl\\b|velada|fighting|kickboxing|\\blfa\\b|one championship)"),
+        // deportes sin chip propio: antes del fútbol, si no "PGA Tour - The Cut" contaba como partido de fútbol
+        Sport.OTRO to Regex("(?i)(\\bgolf\\b|\\bpga\\b|\\blpga\\b|curling|ciclismo|cycling|tour de france|atletismo|athletics|nataci[oó]n|swimming|" +
+            "v[oó]ley|volleyball|handball|balonmano|hockey|\\bnhl\\b|b[eé]isbol|baseball|\\bmlb\\b|cricket|darts|dardos|snooker|e-?sports)"),
         Sport.FUTBOL to Regex("(?i)(f[uú]tbol|soccer|\\bliga\\b|laliga|copa|champions|premier|libertadores|sudamericana|serie a|bundesliga|primera divisi|ligue 1|eredivisie|\\bmls\\b|liga mx|uefa|fifa|europa league|conference league|campeonato|torneo)"),
     )
 

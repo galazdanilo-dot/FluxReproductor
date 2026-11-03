@@ -63,7 +63,12 @@ fun HomeScreen(vm: MainViewModel) {
     val recFiles = androidx.compose.runtime.remember(recTick) { com.danilo.fluxiptv.data.Recorder.recordings(ctx).take(10) }
     val recActive by com.danilo.fluxiptv.data.Recorder.active.collectAsState()
 
-    val team by vm.teamMatches.collectAsState()
+    val teamAll by vm.teamMatches.collectAsState()
+    // la lista se arma cada 30 min: los partidos que ya terminaron se quitan solos cada minuto
+    val minute by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() } }
+    val team = androidx.compose.runtime.remember(teamAll, minute) { teamAll.filter { it.stop > minute } }
+    var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.danilo.fluxiptv.data.AgendaItem?>(null) }
+    teamDetail?.let { m -> MatchDialog(vm, m) { teamDetail = null } }
     val storeTick by vm.store.changes.collectAsState()
     val nextEp = androidx.compose.runtime.remember(storeTick, active?.id) { active?.id?.let { vm.store.nextEp(it) } }
 
@@ -98,7 +103,7 @@ fun HomeScreen(vm: MainViewModel) {
         }
         // ⚽ partidos de mi equipo (hoy y mañana)
         if (team.isNotEmpty()) item(key = "team", contentType = "row") {
-            HomeRow("⚽ Tu equipo", "partidos de hoy y mañana · te avisamos 10 min antes") {
+            HomeRow("⚽ Tu equipo", "próximos 7 días · te avisamos 10 min antes y al empezar") {
                 items(team.size, key = { "tm_$it" }) { i ->
                     val m = team[i]
                     val t = System.currentTimeMillis()
@@ -108,8 +113,9 @@ fun HomeScreen(vm: MainViewModel) {
                     FocusBox(
                         onClick = {
                             val pid = active?.id
+                            // en vivo: directo al canal; si no, el detalle (otros canales, recordatorio, grabar)
                             if (live && pid != null) ctx.startActivity(PlayerActivity.intentFor(ctx, pid, com.danilo.fluxiptv.data.Kind.LIVE, h.sCategoryId, h.sStreamId))
-                            else vm.section.value = Section.AGENDA
+                            else teamDetail = m
                         },
                         shape = shape, scaleOnFocus = 1.05f,
                         modifier = Modifier.width(260.dp).height(118.dp)

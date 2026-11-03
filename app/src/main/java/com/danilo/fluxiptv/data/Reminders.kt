@@ -27,18 +27,22 @@ data class Reminder(
     val start: Long,
     val title: String,
     val channel: String,
+    /** minutos antes del inicio en que avisa (0 = al empezar) */
+    val lead: Int = Reminders.LEAD_MIN,
 ) {
-    val key: String get() = "$pid|$streamId|$start"
-    fun encode(): String = listOf(pid, streamId, categoryId, start, title, channel).joinToString(SEP)
+    // el inicio va siempre al final de la clave (se usa para limpiar las viejas); el aviso normal
+    // conserva la clave de antes, así no se duplican los ya guardados
+    val key: String get() = if (lead == Reminders.LEAD_MIN) "$pid|$streamId|$start" else "$pid|$streamId|L$lead|$start"
+    fun encode(): String = listOf(pid, streamId, categoryId, start, title, channel, lead).joinToString(SEP)
 
     companion object {
         private const val SEP = "\u001F"
         fun decode(s: String): Reminder? {
             val p = s.split(SEP)
-            if (p.size != 6) return null
+            if (p.size != 6 && p.size != 7) return null
             val pid = p[0].toLongOrNull() ?: return null
             val start = p[3].toLongOrNull() ?: return null
-            return Reminder(pid, p[1], p[2], start, p[4], p[5])
+            return Reminder(pid, p[1], p[2], start, p[4], p[5], p.getOrNull(6)?.toIntOrNull() ?: Reminders.LEAD_MIN)
         }
     }
 }
@@ -51,6 +55,13 @@ object Reminders {
     private val _changes = MutableStateFlow(0L)
     val changes: StateFlow<Long> = _changes.asStateFlow()
 
+    /**
+     * Avisos que acaban de sonar, para mostrarlos DENTRO de la app: en Android TV las notificaciones
+     * no aparecen en pantalla mientras se ve un canal (quedan solo en el panel).
+     */
+    private val _fired = kotlinx.coroutines.flow.MutableSharedFlow<Reminder>(extraBufferCapacity = 4)
+    val fired: kotlinx.coroutines.flow.SharedFlow<Reminder> = _fired
+
     private fun sp(ctx: Context) = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
     private fun raw(ctx: Context): Set<String> = sp(ctx).getStringSet("all", emptySet()).orEmpty().toSet()
@@ -60,8 +71,9 @@ object Reminders {
         return raw(ctx).mapNotNull { Reminder.decode(it) }.filter { it.start > limit }.sortedBy { it.start }
     }
 
+    /** ¿Hay un aviso normal (el del botón "Recordarme") para ese programa? */
     fun has(ctx: Context, pid: Long, streamId: String, start: Long): Boolean =
-        all(ctx).any { it.pid == pid && it.streamId == streamId && it.start == start }
+        all(ctx).any { it.pid == pid && it.streamId == streamId && it.start == start && it.lead == LEAD_MIN }
 
     fun add(ctx: Context, r: Reminder) {
         val set = raw(ctx).filter { Reminder.decode(it)?.key != r.key }.toMutableSet()
@@ -93,7 +105,7 @@ object Reminders {
 
     private fun schedule(ctx: Context, r: Reminder) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val at = maxOf(r.start - LEAD_MIN * 60_000L, System.currentTimeMillis() + 2_000L)
+        val at = maxOf(r.start - r.lead * 60_000L, System.currentTimeMillis() + 2_000L)
         val pi = pending(ctx, r)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
@@ -109,6 +121,8 @@ object Reminders {
     }
 
     fun rescheduleAll(ctx: Context) = all(ctx).forEach { schedule(ctx, it) }
+
+    internal fun fire(r: Reminder) { _fired.tryEmit(r) }
 
     internal fun notify(ctx: Context, r: Reminder) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -146,6 +160,7 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val r = Reminder.decode(intent.getStringExtra("r") ?: return) ?: return
         Reminders.notify(ctx, r)
+        Reminders.fire(r)
         Reminders.remove(ctx, r, cancelAlarm = false)
     }
 }

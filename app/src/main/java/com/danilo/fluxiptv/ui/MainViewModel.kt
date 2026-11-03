@@ -200,18 +200,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             s.epgId != null && (com.danilo.fluxiptv.data.Agenda.isSportsChannel(s.name) ||
                 com.danilo.fluxiptv.data.Agenda.isSportsChannel(names[s.categoryId].orEmpty()))
         }.mapNotNull { it.epgId }.distinct()
-        val hits = (repo.epg.sportsCandidates(p.id, from, dayEnd) +
-            sportsEpg.chunked(500).flatMap { repo.epg.dashCandidates(p.id, it, from, dayEnd) })
+        suspend fun candidates(pid: Long, epgIds: List<String>) = (repo.epg.sportsCandidates(pid, from, dayEnd) +
+            epgIds.chunked(500).flatMap { repo.epg.dashCandidates(pid, it, from, dayEnd) })
             .distinctBy { it.program.id }
             .filter { it.program.start >= dayStart || dayOffset == 0 }
+        val hits = candidates(p.id, sportsEpg)
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
+        val events = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd) }
         // armar la agenda son varias pasadas con expresiones regulares: fuera del hilo de la pantalla
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            // canales-evento: el partido y la hora vienen en el nombre del canal (no tienen guía)
-            val events = com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd)
-            com.danilo.fluxiptv.data.Agenda.build(hits + events, names, blocked)
+        suspend fun build(h: List<com.danilo.fluxiptv.data.ProgramHit>) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.danilo.fluxiptv.data.Agenda.build(h, names, blocked)
         }
+        val own = build(hits + events)
+        agendaNote.value = null
+        if (own.any { it.isMatch }) return own
+        // la guía de esta lista no trae partidos (puede traer noticieros o programas de deporte): probar la de otra lista
+        val (borrowed, from2) = borrowHits(p, streams, accept = { h -> build(h).any { it.isMatch } }) { q, qStreams ->
+            val qNames = repo.library.categoriesOf(q, Kind.LIVE).associate { it.categoryId to it.name }
+            candidates(q, qStreams.filter { s ->
+                s.epgId != null && (com.danilo.fluxiptv.data.Agenda.isSportsChannel(s.name) ||
+                    com.danilo.fluxiptv.data.Agenda.isSportsChannel(qNames[s.categoryId].orEmpty()))
+            }.mapNotNull { it.epgId }.distinct())
+        }
+        agendaNote.value = when {
+            from2 != null -> "\"${p.name.trim()}\" no trae partidos en su guía: uso la guía de \"$from2\" con los canales de esta lista que se llaman igual."
+            repo.epg.count(p.id) == 0 -> "\"${p.name.trim()}\" no trae guía de programas (EPG), y en tus otras listas no encontré partidos en canales que se llamen igual."
+            else -> "La guía de \"${p.name.trim()}\" no trae partidos, y en tus otras listas no encontré partidos en canales que se llamen igual."
+        }
+        return if (from2 != null) build(hits + borrowed + events) else own
     }
+
+    /** Aviso bajo la agenda cuando la lista no tiene guía propia (o se usa la de otra lista) */
+    val agendaNote = MutableStateFlow<String?>(null)
+
+    /**
+     * Guía prestada: hay listas sin guía (o con guía vacía de deportes). Se buscan los partidos en la
+     * guía de las otras listas y se pasan a los canales de esta que se llaman igual ("CL: ESPN 2 FHD" =
+     * "ESPN 2 HD"). Devuelve los programas y el nombre de la lista de donde salieron.
+     */
+    private suspend fun borrowHits(
+        p: Playlist, streams: List<Stream>,
+        accept: suspend (List<com.danilo.fluxiptv.data.ProgramHit>) -> Boolean = { it.isNotEmpty() },
+        query: suspend (Long, List<Stream>) -> List<com.danilo.fluxiptv.data.ProgramHit>,
+    ): Pair<List<com.danilo.fluxiptv.data.ProgramHit>, String?> {
+        val byKey = HashMap<String, MutableList<Stream>>()
+        streams.forEach { s -> chanKeys(s.name).forEach { k -> byKey.getOrPut(k) { mutableListOf() } += s } }
+        if (byKey.isEmpty()) return emptyList<com.danilo.fluxiptv.data.ProgramHit>() to null
+        for (q in playlists.value.orEmpty()) {
+            if (q.id == p.id || q.type == com.danilo.fluxiptv.data.PlaylistType.MASTER || repo.epg.count(q.id) == 0) continue
+            val hits = query(q.id, repo.library.listAllOfKind(q.id, Kind.LIVE))
+            val mapped = hits.flatMap { h ->
+                val mine = chanKeys(h.sName).firstNotNullOfOrNull { byKey[it] }.orEmpty()
+                mine.map { s -> h.copy(sStreamId = s.streamId, sName = s.name, sLogo = s.logo ?: h.sLogo, sNum = s.num,
+                    sCategoryId = s.categoryId, sArchiveDays = s.archiveDays) }
+            }.distinctBy { it.program.title + it.program.start + it.sStreamId }
+            if (mapped.isNotEmpty() && accept(mapped)) return mapped to q.name
+        }
+        return emptyList<com.danilo.fluxiptv.data.ProgramHit>() to null
+    }
+
+    /** Formas de comparar el nombre de un canal entre listas: sin calidad y sin prefijo de país */
+    private fun chanKeys(name: String): List<String> {
+        val b = com.danilo.fluxiptv.player.Variants.base(name)
+        if (b.length < 3) return emptyList()
+        val noCountry = b.replace(countryRx, "").trim()
+        return listOf(b, noCountry).filter { it.length >= 3 }.distinct()
+    }
+    private val countryRx = Regex("^(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|LA|CHI|ARG|MEX|COL|PER|URU|ESP)\\s+")
 
     // ------------------------------------------------------------------ fichas TMDB / detalle de película
     val movieOpen = MutableStateFlow<Stream?>(null)
@@ -391,15 +446,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ------------------------------------------------------------------ mi equipo
 
 
-    private fun norm(t: String): String = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("[^a-z0-9]"), "")
+    fun myTeamList(): List<com.danilo.fluxiptv.data.MyTeam.Fav> = com.danilo.fluxiptv.data.MyTeam.parse(settings.value.myTeams)
 
-    fun myTeamList(): List<String> = settings.value.myTeams.split(',').map { norm(it) }.filter { it.length >= 3 }
+    fun isMyTeam(title: String, teams: List<com.danilo.fluxiptv.data.MyTeam.Fav> = myTeamList()): Boolean =
+        com.danilo.fluxiptv.data.MyTeam.matches(title, teams)
 
-    fun isMyTeam(title: String, teams: List<String> = myTeamList()): Boolean {
-        if (teams.isEmpty()) return false
-        val n = norm(title)
-        return teams.any { n.contains(it) }
+    /** Días hacia adelante en que se buscan los partidos de "Mi equipo" (lo que alcance la guía) */
+    private val teamDays = 7
+
+    /** Minutos de anticipación del primer aviso de un partido de mi equipo (el segundo es al empezar) */
+    private val TEAM_LEAD_MIN = 10
+
+    /**
+     * Partidos de mis equipos en los próximos [teamDays] días. En vez de recorrer toda la agenda de
+     * la semana, se busca en la guía por el nombre de cada equipo (las vocales como comodín: la
+     * guía puede traer "Católica" o "Catolica") y se suman los canales-evento.
+     */
+    private suspend fun teamAgenda(teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>): List<com.danilo.fluxiptv.data.AgendaItem> {
+        val p = active.value ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val todayStart = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val end = todayStart + teamDays * 86_400_000L
+        val patterns = teams.flatMap { it.names }.filter { it.length >= 4 }
+            .map { "%" + it.replace(Regex("[aeiou]"), "_").replace(' ', '%') + "%" }.distinct()
+        val names = repo.library.categoriesOf(p.id, Kind.LIVE).associate { it.categoryId to it.name }
+        val streams = repo.library.listAllOfKind(p.id, Kind.LIVE)
+        suspend fun find(pid: Long) = patterns.flatMap { repo.epg.titleLike(pid, now, end, it) }.distinctBy { it.program.id }
+        val hits = find(p.id).ifEmpty { borrowHits(p, streams) { q, _ -> find(q) }.first }
+        val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end), names, blocked)
+        }
     }
 
     private fun refreshTeam() {
@@ -408,20 +488,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val p = active.value
             if (teams.isEmpty() || p == null) { teamMatches.value = emptyList(); return@launch }
             val now = System.currentTimeMillis()
-            val list = try { agenda(0) + agenda(1) } catch (_: Exception) { emptyList() }
-            val mine = list.filter { it.isMatch && it.stop > now && isMyTeam(it.title, teams) }.distinctBy { it.title + it.start }
+            val list = try { teamAgenda(teams) } catch (_: Exception) { emptyList() }
+            val mine = list.filter { (it.isMatch || it.isEvent) && it.stop > now && isMyTeam(it.title, teams) }.distinctBy { it.title + it.start }
             teamMatches.value = mine
-            // avisos automáticos 10 min antes (una sola vez por partido: si lo borras no vuelve a aparecer)
+            // avisos automáticos 10 min antes y al empezar (una sola vez por partido: si lo borras no vuelve a aparecer)
             val ctx = getApplication<android.app.Application>()
             val sp = ctx.getSharedPreferences("team", android.content.Context.MODE_PRIVATE)
             val done = sp.getStringSet("done", emptySet()).orEmpty().toMutableSet()
             var changed = false
             mine.filter { it.start > now + 60_000 }.forEach { m ->
                 val h = m.channels.first()
-                val r = com.danilo.fluxiptv.data.Reminder(p.id, h.sStreamId, h.sCategoryId, m.start, m.title, h.sName)
-                if (r.key !in done) {
-                    if (!com.danilo.fluxiptv.data.Reminders.has(ctx, p.id, h.sStreamId, m.start)) com.danilo.fluxiptv.data.Reminders.add(ctx, r)
-                    done += r.key; changed = true
+                for (lead in listOf(TEAM_LEAD_MIN, 0)) {
+                    val r = com.danilo.fluxiptv.data.Reminder(p.id, h.sStreamId, h.sCategoryId, m.start, m.title, h.sName, lead)
+                    if (r.key !in done) {
+                        com.danilo.fluxiptv.data.Reminders.add(ctx, r)
+                        done += r.key; changed = true
+                    }
                 }
             }
             if (changed) sp.edit().putStringSet("done", done.filter { k -> (k.substringAfterLast('|').toLongOrNull() ?: 0) > now - 86_400_000L }.toSet()).apply()
@@ -433,7 +515,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // en segundo plano: armar "ahora en emisión" y "deportes en vivo" recorre miles de canales
         // y en el hilo principal trababa la pantalla una vez por minuto
         tickJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            while (true) { loadNowPlaying(); delay(60_000) }
+            var minutes = 0
+            while (true) {
+                loadNowPlaying()
+                // cada 30 min: los partidos de mi equipo (aparecen canales-evento nuevos, salen los terminados)
+                if (minutes++ % 30 == 29) refreshTeam()
+                delay(60_000)
+            }
         }
     }
 

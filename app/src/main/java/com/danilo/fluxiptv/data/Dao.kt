@@ -208,6 +208,17 @@ interface EpgDao {
     )
     suspend fun dashCandidates(p: Long, epgIds: List<String>, from: Long, to: Long): List<ProgramHit>
 
+    /** Programas cuyo título calza con [pattern] (LIKE), para buscar los partidos de "Mi equipo" en toda la semana */
+    @Query(
+        """SELECT p.*, s.streamId AS sStreamId, s.name AS sName, s.logo AS sLogo, s.num AS sNum,
+                  s.categoryId AS sCategoryId, s.archiveDays AS sArchiveDays
+           FROM programs p INNER JOIN streams s
+             ON s.playlistId = p.playlistId AND s.kind = 'live' AND s.epgId = p.channelEpgId
+           WHERE p.playlistId = :p AND p.stop > :from AND p.start < :to AND p.title LIKE :pattern
+           GROUP BY p.id ORDER BY p.start LIMIT 500"""
+    )
+    suspend fun titleLike(p: Long, from: Long, to: Long, pattern: String): List<ProgramHit>
+
     @Insert
     suspend fun insertPrograms(list: List<Program>)
 

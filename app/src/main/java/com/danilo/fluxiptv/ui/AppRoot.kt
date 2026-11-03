@@ -47,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -105,6 +106,29 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.checkUpdates(manual = false) }
     val upd by vm.update.collectAsState()
     upd?.let { UpdateDialog(it) { vm.update.value = null } }
+    // aviso de partido con la app abierta (en la TV la notificación no siempre se ve)
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var kickoff by remember { mutableStateOf<com.danilo.fluxiptv.data.Reminder?>(null) }
+    androidx.compose.runtime.LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            com.danilo.fluxiptv.data.Reminders.fired.collect { kickoff = it }
+        }
+    }
+    kickoff?.let { r ->
+        androidx.compose.runtime.LaunchedEffect(r) { kotlinx.coroutines.delay(45_000); if (kickoff === r) kickoff = null }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { kickoff = null },
+            title = { Text(if (r.lead > 0) "⚽ Empieza en ${r.lead} min" else "⚽ ¡Empieza ahora!") },
+            text = { Text("${r.title}\n${r.channel}") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    kickoff = null
+                    crashCtx.startActivity(com.danilo.fluxiptv.player.PlayerActivity.intentFor(crashCtx, r.pid, com.danilo.fluxiptv.data.Kind.LIVE, r.categoryId, r.streamId))
+                }) { Text("▶ Ver ahora") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { kickoff = null }) { Text("Cerrar") } },
+        )
+    }
     val updMsg by vm.updateMsg.collectAsState()
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(updMsg) {

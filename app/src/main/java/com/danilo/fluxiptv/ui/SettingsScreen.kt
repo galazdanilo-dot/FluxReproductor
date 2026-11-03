@@ -283,8 +283,9 @@ fun SettingsScreen(
         SettingsSec("equipo", "Mi equipo") {
             var teamsTxt by remember(s.myTeams) { mutableStateOf(s.myTeams) }
             val askNotif = rememberNotificationPermission()
-            Label("Escribe tu equipo (o varios separados por coma, ej: Colo-Colo, Chile). Sus partidos salen destacados en la " +
-                "Agenda y en el Inicio, y la app te avisa 10 minutos antes.")
+            Label("Escribe tu equipo (o varios separados por coma, ej: Colo-Colo, Chile). Sus partidos de los próximos 7 días " +
+                "salen en el Inicio y destacados en la Agenda, y la app te avisa 10 minutos antes y al empezar. " +
+                "Reconoce nombres alternativos: \"La U\" = \"U. de Chile\", \"UC\" = \"Católica\".")
             OutlinedTextField(
                 value = teamsTxt, onValueChange = { teamsTxt = it }, singleLine = true, label = { Text("Equipos favoritos") },
                 modifier = Modifier.fillMaxWidth(),
