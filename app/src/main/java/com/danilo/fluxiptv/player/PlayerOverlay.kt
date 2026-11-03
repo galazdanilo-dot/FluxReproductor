@@ -304,6 +304,10 @@ private fun OptionsPanel(a: PlayerActivity) {
             if (live) a.lastChannelName?.let { n -> OptionRow("↩  Canal anterior: $n") { a.closeOptions(); a.lastChannel() } }
             if (live) OptionRow("⏩  Ir al vivo") { a.closeOptions(); a.goLive() }
             if (live) OptionRow("⏺  Grabar este programa") { a.closeOptions(); a.recordCurrent() }
+            a.channelFormat?.let { f ->
+                val other = if (f == "HLS") "MPEG-TS" else "HLS"
+                OptionRow("🔁  Formato de este canal: $f → cambiar a $other") { a.closeOptions(); a.toggleChannelFormat() }
+            }
             OptionRow("🖼  Formato de imagen") { a.cycleResize() }
             OptionRow("🔊  Audio y subtítulos") { a.closeOptions(); a.openTracks() }
             if (a.items.getOrNull(a.index)?.stream != null) OptionRow("✏️  Editar canal (nombre, logo, número)") { a.closeOptions(); a.openEdit() }

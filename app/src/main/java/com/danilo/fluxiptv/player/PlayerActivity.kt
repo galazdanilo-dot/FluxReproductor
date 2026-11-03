@@ -706,6 +706,28 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Lista real del canal (en la lista maestra, la lista de donde viene). */
+    /** Formato del canal en vivo actual ("MPEG-TS"/"HLS"); null si no se puede elegir (M3U, VOD) */
+    internal val channelFormat: String?
+        get() {
+            val item = current ?: return null
+            if (!item.isLive || item.stream?.url != null || srcPlaylist(item).type != PlaylistType.XTREAM) return null
+            return formatName(liveFormat)
+        }
+
+    private fun formatName(f: String) = if (f == LiveFormat.TS) "MPEG-TS" else "HLS"
+
+    /** Opciones: cambia TS/HLS solo para este canal. Queda en la memoria del canal, sin tocar Ajustes. */
+    internal fun toggleChannelFormat() {
+        val s = current?.stream ?: return
+        liveFormat = if (liveFormat == LiveFormat.TS) LiveFormat.HLS else LiveFormat.TS
+        memory.rememberFormat(playlist.id, s.streamId, liveFormat, app.prefs.current.liveFormat)
+        hint = StreamHint.AUTO
+        attempts = 0
+        reload()
+        status = "Este canal ahora usa ${formatName(liveFormat)}"
+        lifecycleScope.launch { delay(2500); if (status?.startsWith("Este canal ahora usa") == true) status = null }
+    }
+
     internal fun srcPlaylist(item: PlayItem): Playlist =
         item.stream?.let { app.repo.resolvePlaylist(playlist, it.streamId) } ?: playlist
 
@@ -1608,7 +1630,7 @@ class PlayerActivity : ComponentActivity() {
             if (fpsWindow.isNotEmpty()) append(" · Cuadros/s: ${fpsWindow.last()}")
             if (afrLabel.isNotEmpty()) append("\n$afrLabel")
             ts?.let { append("\nPausa en vivo: %d min guardados (%.0f MB)".format(it.availableSeconds() / 60, (it.written - it.firstAvail) / 1e6)) }
-            if (item?.isLive == true && item.stream?.url == null) append(" · Formato: ${liveFormat.uppercase()}")
+            if (item?.isLive == true && item.stream?.url == null) append(" · Formato: ${formatName(liveFormat)}")
         }
     }
 
