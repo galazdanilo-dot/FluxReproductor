@@ -72,15 +72,24 @@ object PlayerFactory {
         // En vivo los datos llegan a velocidad real: el colchón con que se retoma tras un corte es el
         // margen que queda contra el siguiente tirón del servidor. Con poco colchón (5 s) la imagen
         // se pegaba "cada rato". El vigilante ya no corta mientras se recupera, así que es seguro.
-        val rebuffer = liveCushionMs(profile)
+        // canales inestables: tras un corte no se espera todo el colchón objetivo (12-15 s congelado era lo peor
+        // que se veía en ESPN AR, que llega justo a velocidad real); el resto se junta andando más lento
+        val rebuffer = when (profile) {
+            BufferProfile.HIGH -> 8_000
+            BufferProfile.MAX -> 10_000
+            else -> liveCushionMs(profile)
+        }
         val (min, max, play) = when (profile) {
             BufferProfile.LOW -> listOf(15_000, 40_000, 1_500)
-            BufferProfile.HIGH -> listOf(40_000, 120_000, 3_000)
-            BufferProfile.MAX -> listOf(50_000, 150_000, 4_000)
+            BufferProfile.HIGH -> listOf(40_000, 120_000, 6_000)
+            BufferProfile.MAX -> listOf(50_000, 150_000, 7_000)
             else -> listOf(25_000, 70_000, 2_500)
         }
-        // arranque rápido: el canal parte apenas hay 1 s de imagen (tras un corte se sigue exigiendo el colchón)
-        val start = if (fastStart) minOf(play, 1_000) else play
+        // arranque rápido: el canal parte apenas hay 1 s de imagen (tras un corte se sigue exigiendo el colchón).
+        // No en canales ya marcados como inestables (buffer alto/máximo): con 1 s se cortaban al toque y
+        // quedaban pegados juntando los 12 s que se exigen tras un corte (medido en ESPN AR).
+        val unstable = profile == BufferProfile.HIGH || profile == BufferProfile.MAX
+        val start = if (fastStart && !unstable) minOf(play, 1_000) else play
         val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, androidx.media3.common.C.DEFAULT_BUFFER_SEGMENT_SIZE)
         lastAllocator = allocator
         return DefaultLoadControl.Builder()

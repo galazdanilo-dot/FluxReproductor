@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -377,6 +378,19 @@ private fun TopNavBar(vm: MainViewModel, section: Section, active: Playlist?, on
                     Text(p.name, color = FluxColors.Text.copy(alpha = 0.9f), fontSize = 12.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
                 }
+            }
+            // actualizar la lista (canales, películas, series y guía) sin pasar por Ajustes
+            val sync by vm.sync.collectAsState()
+            val busy = sync.running || sync.epgRunning
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            TvIconButton(onClick = {
+                if (!busy) {
+                    vm.repo.refreshIfNeeded(p.id, force = true)
+                    android.widget.Toast.makeText(ctx, "Actualizando \"${p.name.trim()}\"…", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = FluxColors.Accent, strokeWidth = 2.dp)
+                else Icon(androidx.compose.material.icons.Icons.Default.Refresh, "Actualizar lista", tint = Color.White)
             }
         }
         Spacer(Modifier.width(12.dp))

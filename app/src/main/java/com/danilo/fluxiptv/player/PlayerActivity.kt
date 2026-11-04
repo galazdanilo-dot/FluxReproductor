@@ -852,8 +852,15 @@ class PlayerActivity : ComponentActivity() {
         val jumpAt = LiveDelay.autoJumpMs(app.prefs.current.liveDelay) - 5_000
         val target = minOf(PlayerFactory.liveTargetMs(playerProfile ?: wantedProfile()).toLong(), jumpAt)
         val ahead = p.totalBufferedDuration
-        if (!slow && ahead < target - 1_500) p.setPlaybackSpeed(0.96f)
-        else if (slow && ahead >= target) p.setPlaybackSpeed(1f)
+        // con muy poca reserva (recién abierto o tras un corte) se junta el doble de rápido: un canal que llega
+        // a velocidad real (ESPN AR) se quedaba con 1-3 s durante minutos y se cortaba al primer tirón
+        val speed = when {
+            ahead < 6_000 -> 0.92f
+            ahead < target - 1_500 -> 0.96f
+            slow && ahead < target -> p.playbackParameters.speed.coerceAtLeast(0.96f)
+            else -> 1f
+        }
+        if (speed != p.playbackParameters.speed) p.setPlaybackSpeed(speed)
     }
 
     /**
@@ -875,7 +882,10 @@ class PlayerActivity : ComponentActivity() {
         // muchos servidores mandan el TS a ráfagas (un trozo de varios segundos y luego silencio):
         // con colchón de sobra eso es normal, y reconectar ahí solo provocaba saltos. Si el silencio
         // se alarga igual, el timeout de lectura (8 s) reconecta solo.
-        val mute = p.isLoading && now - ds.lastDataAt >= 3_000 && ahead < 6_000
+        // con poca reserva se reconecta antes: ESPN AR calla 4-5 s al rato de abrir, con 3 s guardados se
+        // cortaba antes de los 3 s de silencio; y al reconectar el servidor manda una ráfaga (medido: 7-11 Mbps)
+        val silence = now - ds.lastDataAt
+        val mute = p.isLoading && ((silence >= 3_000 && ahead < 6_000) || (silence >= 2_000 && ahead < 3_500))
         val draining = p.isPlaying && aheadHistory.size == 8 && aheadHistory.first() - ahead >= 3_000 && ahead < cushion
         val wait = if (mute) 10_000L else 45_000L
         if ((mute || draining) && now - lastKick > wait && ds.kick()) {
@@ -1318,10 +1328,13 @@ class PlayerActivity : ComponentActivity() {
      * tope, llegada real de datos, velocidad de reproducción, cortes y reconexiones.
      */
     private fun logBuffer(p: ExoPlayer) {
-        if (++diagTick % 5 != 0) return
+        // cada 5 s; en los primeros 20 s de cada canal, cada segundo (para ver el arranque)
+        val starting = android.os.SystemClock.elapsedRealtime() - playStartedAt < 20_000
+        if (++diagTick % 5 != 0 && !starting) return
+        val secs = if (starting) 1.0 else 5.0
         val ds = dataSource
         val bytes = ds?.liveBytes ?: 0L
-        val mbps = (bytes - diagBytes).coerceAtLeast(0) * 8 / 5.0 / 1_000_000
+        val mbps = (bytes - diagBytes).coerceAtLeast(0) * 8 / secs / 1_000_000
         diagBytes = bytes
         val mem = (PlayerFactory.lastAllocator?.totalBytesAllocated ?: 0) / (1024 * 1024)
         val v = p.videoFormat
