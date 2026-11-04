@@ -186,6 +186,33 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Oculta el canal actual de las listas y pasa al siguiente */
+    /** Revisar los canales caídos de la categoría que se está viendo (sin dejar de verla) */
+    internal fun scanCategory() {
+        val list = items.mapNotNull { it.stream }
+        val err = com.danilo.fluxiptv.data.ChannelScanner.start(app, playlist, playingCat, list)
+        val msg = err ?: if (com.danilo.fluxiptv.data.ChannelScanner.waitsWhilePlaying(app, playlist.id))
+            "Revisión lista: los ${list.size} canales se revisan al salir del video (revisar mientras ves corta el canal)"
+        else "Revisando ${list.size} canales: el avance se ve en la lista (←)"
+        status = msg
+        lifecycleScope.launch { delay(4000); if (status == msg) status = null }
+    }
+
+    internal fun hideDeadChannels() {
+        val n = com.danilo.fluxiptv.data.ChannelScanner.hideDead(app)
+        val msg = "$n canales caídos ocultos (se recuperan en Ajustes)"
+        status = msg
+        // la categoría actual se arma de nuevo sin los ocultos
+        val cur = current?.stream?.streamId
+        lifecycleScope.launch {
+            val fresh = streamsFor(playlist.id, playingKind, playingCat)
+            if (fresh.isNotEmpty()) {
+                items = fresh.map { toItem(it) }
+                index = items.indexOfFirst { it.stream?.streamId == cur }.coerceAtLeast(0)
+            }
+            delay(3000); if (status == msg) status = null
+        }
+    }
+
     internal fun hideCurrentChannel() {
         val s = current?.stream ?: return
         app.userStore.setChannelHidden(playlist.id, s.streamId, true)
@@ -1808,6 +1835,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         inForeground = true
+        playing = true
         firedJob = lifecycleScope.launch { com.danilo.fluxiptv.data.Reminders.fired.collect { showKickoff(it) } }
         if (castTarget == null) player?.let {
             if (it.playbackState == Player.STATE_IDLE) { if (current?.isLive == true) reload() else it.prepare() }
@@ -1818,6 +1846,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         inForeground = false
+        playing = false
         firedJob?.cancel()
         // una reconexión o cambio de canal pendiente no debe dispararse con la app de fondo
         reconnectJob?.cancel()
@@ -1844,6 +1873,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Hay un canal en pantalla: la revisión de canales caídos espera (cuentas de 1 conexión) */
+        @Volatile var playing = false
         private const val MAX_ATTEMPTS = 15
         private const val STALL_LIMIT_S = 15
         private const val STARTUP_GRACE_MS = 15_000L   // cortes al abrir el canal que no suben el buffer

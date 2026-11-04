@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -311,6 +312,15 @@ private fun OptionsPanel(a: PlayerActivity) {
             OptionRow("📺  Enviar a la TV", if (a.items.getOrNull(a.index)?.stream == null) Modifier.focusRequester(focus) else Modifier) {
                 a.closeOptions(); a.openCast()
             }
+            val sc by com.danilo.fluxiptv.data.ChannelScanner.state.collectAsState()
+            if (live && a.items.count { it.stream != null } > 1) {
+                val s = sc
+                when {
+                    s?.running == true -> OptionRow("⏹  Detener revisión de canales (${s.done} de ${s.total})") { com.danilo.fluxiptv.data.ChannelScanner.cancel() }
+                    s != null && s.dead.isNotEmpty() -> OptionRow("🚫  Ocultar los ${s.dead.size} canales caídos") { a.closeOptions(); a.hideDeadChannels() }
+                    else -> OptionRow("🔎  Revisar canales caídos de esta categoría") { a.closeOptions(); a.scanCategory() }
+                }
+            }
             if (live) OptionRow("🔲  Multi-vista") { a.closeOptions(); a.openMultiView() }
             if (live) OptionRow("⏸  Pausar / retroceder el vivo") { a.closeOptions(); a.openTsBar(togglePause = !a.isPausedNow) }
             if (live) a.lastChannelName?.let { n -> OptionRow("↩  Canal anterior: $n") { a.closeOptions(); a.lastChannel() } }
@@ -548,6 +558,10 @@ private fun ChannelListPanel(a: PlayerActivity) {
     // lista "clásica" (episodios / cola sin categorías)
     if (a.listCats.isEmpty()) { SimpleChannelList(a); return }
     val playingId = a.items.getOrNull(a.index)?.stream?.streamId
+    val scanAll by com.danilo.fluxiptv.data.ChannelScanner.state.collectAsState()
+    val scan = scanAll?.takeIf { it.pid == a.playlist.id && it.catId == a.listCat }
+    val failTick by a.app.userStore.changes.collectAsState()
+    val fails = remember(failTick) { a.app.userStore.failureTimes(a.playlist.id) }
     val catState = rememberLazyListState(initialFirstVisibleItemIndex = (a.listCats.indexOfFirst { it.categoryId == a.listCat } - 3).coerceAtLeast(0))
     val chState = rememberLazyListState(initialFirstVisibleItemIndex = (a.listStreams.indexOfFirst { it.streamId == playingId } - 4).coerceAtLeast(0))
     val focus = remember { FocusRequester() }
@@ -589,7 +603,14 @@ private fun ChannelListPanel(a: PlayerActivity) {
                 color = Color.White, fontSize = 22.sp, fontFamily = com.danilo.fluxiptv.ui.FluxFonts.Display,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
-            Text("${a.listStreams.size} canales. Flecha izquierda: categorías. Atrás: cerrar", color = FluxColors.TextDim, fontSize = 13.sp,
+            Text(
+                if (scan != null) "${a.listStreams.size} canales · " + when {
+                    scan.paused -> "revisión en pausa (${scan.done} de ${scan.total})"
+                    scan.running -> "revisando ${scan.done} de ${scan.total}" + if (scan.dead.isNotEmpty()) ", ${scan.dead.size} caídos" else ""
+                    scan.dead.isEmpty() -> "revisados: todos funcionan 👍"
+                    else -> "${scan.dead.size} caídos (Opciones → ocultarlos)"
+                } else "${a.listStreams.size} canales. Flecha izquierda: categorías. Atrás: cerrar",
+                color = if (scan?.running == true) FluxColors.Accent else FluxColors.TextDim, fontSize = 13.sp,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp))
             if (a.listStreams.isEmpty()) Text("No hay canales aquí", color = FluxColors.TextDim, fontSize = 13.sp,
                 modifier = Modifier.padding(14.dp))
@@ -615,6 +636,12 @@ private fun ChannelListPanel(a: PlayerActivity) {
                                     if (isPlaying) {
                                         Spacer(Modifier.width(8.dp))
                                         Text("● VIENDO", color = FluxColors.Live, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                                    }
+                                    fails[s.streamId]?.let { t ->
+                                        Spacer(Modifier.width(8.dp))
+                                        val recent = t > 0 && System.currentTimeMillis() - t < 20 * 3_600_000L
+                                        Text(if (recent) "⚠ caído ${com.danilo.fluxiptv.ui.hhmm(t)}" else "⚠ falló", color = Color(0xFFFF8A65),
+                                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     }
                                 }
                                 if (prog != null) {

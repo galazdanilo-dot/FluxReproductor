@@ -234,7 +234,9 @@ class Repository(
         // zona horaria del servidor (para catch-up); si falla no es grave
         try {
             Net.get(XtreamApi.authUrl(p), ua(p)).use { r ->
-                store.setServerTz(p.id, XtreamApi.readAuth(XtreamApi.reader(r.body!!.byteStream())).timezone)
+                val info = XtreamApi.readAuth(XtreamApi.reader(r.body!!.byteStream()))
+                store.setServerTz(p.id, info.timezone)
+                store.setMaxConnections(p.id, info.maxConnections)
             }
         } catch (_: Exception) {}
 

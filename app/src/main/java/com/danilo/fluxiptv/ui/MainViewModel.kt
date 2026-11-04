@@ -346,6 +346,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val live = Browse(Kind.LIVE)
+
+    // ------------------------------------------------------------------ revisión de canales caídos
+
+    /** Revisión de canales caídos (compartida con el reproductor) */
+    val scan = com.danilo.fluxiptv.data.ChannelScanner.state
+
+    fun scanChannels(catId: String, list: List<Stream>): String? {
+        val p = active.value ?: return null
+        return com.danilo.fluxiptv.data.ChannelScanner.start(fa, p, catId, list)
+    }
+
+    fun cancelScan() = com.danilo.fluxiptv.data.ChannelScanner.cancel()
+    fun closeScan() = com.danilo.fluxiptv.data.ChannelScanner.close()
+    fun hideDead(): Int = com.danilo.fluxiptv.data.ChannelScanner.hideDead(fa)
     val movies = Browse(Kind.MOVIE)
     val series = Browse(Kind.SERIES)
 

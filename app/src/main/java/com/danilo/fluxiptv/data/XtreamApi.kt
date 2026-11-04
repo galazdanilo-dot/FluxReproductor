@@ -260,12 +260,12 @@ object XtreamApi {
         reader.endArray()
     }
 
-    data class AuthInfo(val error: String?, val timezone: String?)
+    data class AuthInfo(val error: String?, val timezone: String?, val maxConnections: Int = 0)
 
     /** Lee user_info (credenciales) y server_info (zona horaria, necesaria para el catch-up). */
     fun readAuth(reader: JsonReader): AuthInfo {
         if (reader.peek() != JsonToken.BEGIN_OBJECT) return AuthInfo("Respuesta inesperada del servidor", null)
-        var auth: String? = null; var status: String? = null; var tz: String? = null
+        var auth: String? = null; var status: String? = null; var tz: String? = null; var maxCon = 0
         reader.beginObject()
         while (reader.hasNext()) {
             val name = reader.nextName()
@@ -274,6 +274,7 @@ object XtreamApi {
                 while (reader.hasNext()) when (reader.nextName()) {
                     "auth" -> auth = reader.str()
                     "status" -> status = reader.str()
+                    "max_connections" -> maxCon = reader.str()?.toIntOrNull() ?: 0
                     else -> reader.skipValue()
                 }
                 reader.endObject()
@@ -292,7 +293,7 @@ object XtreamApi {
             status != null && !status.equals("Active", true) -> "Cuenta no activa ($status)"
             else -> null
         }
-        return AuthInfo(err, tz?.ifBlank { null })
+        return AuthInfo(err, tz?.ifBlank { null }, maxCon)
     }
 
     /** Verifica credenciales; devuelve mensaje de error o null si todo bien. */

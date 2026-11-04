@@ -64,6 +64,11 @@ fun LiveScreen(vm: MainViewModel) {
     val settings by vm.settings.collectAsState()
     val ctx = LocalContext.current
 
+    val scan by vm.scan.collectAsState()
+    val storeTick by vm.store.changes.collectAsState()
+    val pl by vm.active.collectAsState()
+    // canales que fallaron (al verlos o en una revisión): se marcan en la lista
+    val fails = remember(storeTick, pl?.id) { pl?.id?.let { vm.store.failureTimes(it) } ?: emptyMap() }
     val recents by vm.recentLive.collectAsState()
     val hasRecents = recents.isNotEmpty()
     val allCats = remember(cats, hasRecents) {
@@ -83,11 +88,14 @@ fun LiveScreen(vm: MainViewModel) {
     if (wide) {
         Row(Modifier.fillMaxSize()) {
             CategoryColumn(allCats, selected, Modifier.width(if (veryWide) 210.dp else 250.dp), onFocusSelect = { b.selectIfOpen(it) }) { b.select(it) }
-            ChannelList(streams, favIds, now, onPlay, onFav, Modifier.weight(1f), onFocus = { vm.focusedChannel.value = it })
+            ChannelList(streams, favIds, now, onPlay, onFav, Modifier.weight(1f), onFocus = { vm.focusedChannel.value = it },
+                fails = fails, scan = scan?.takeIf { it.catId == selected })
             if (veryWide) LiveDetailHost(
                 vm, now,
                 catName = allCats.firstOrNull { it.categoryId == selected }?.name ?: "",
-                preview = settings.preview, favIds = favIds, first = streams?.firstOrNull(),
+                // la vista previa usa otra conexión: se apaga mientras se revisan canales
+                preview = settings.preview && scan?.running != true, favIds = favIds, first = streams?.firstOrNull(),
+                catId = selected, catStreams = streams,
                 onPlay = onPlay, onFav = onFav,
                 modifier = Modifier.width(340.dp).fillMaxHeight().padding(end = 16.dp, bottom = 14.dp),
             )
@@ -99,7 +107,7 @@ fun LiveScreen(vm: MainViewModel) {
                 if (selected == VirtualCat.ALL && recents.isNotEmpty()) ({
                     RecentStrip(recents) { s -> PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
                 }) else null
-            ChannelList(streams, favIds, now, onPlay, onFav, Modifier.weight(1f), onFocus = null, header = header)
+            ChannelList(streams, favIds, now, onPlay, onFav, Modifier.weight(1f), onFocus = null, header = header, fails = fails)
         }
     }
 }
@@ -155,6 +163,8 @@ private fun ChannelList(
     modifier: Modifier,
     onFocus: ((Stream) -> Unit)?,
     header: (@Composable () -> Unit)? = null,
+    fails: Map<String, Long> = emptyMap(),
+    scan: com.danilo.fluxiptv.data.ChannelScanner.Scan? = null,
 ) {
     val listState = rememberLazyListState()
     val wrap = rememberWrapNav(listState)
@@ -170,14 +180,15 @@ private fun ChannelList(
                 if (header != null) item(key = "__header") { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
                 item(key = "__count") {
                     Text(
-                        String.format(java.util.Locale("es", "CL"), "%,d canales", streams.size),
-                        color = FluxColors.TextDim, fontSize = 14.sp,
+                        String.format(java.util.Locale("es", "CL"), "%,d canales", streams.size) +
+                            (scan?.let { "  ·  " + scanText(it) } ?: ""),
+                        color = if (scan?.running == true) FluxColors.Accent else FluxColors.TextDim, fontSize = 14.sp,
                         modifier = Modifier.padding(start = 28.dp, top = 4.dp, bottom = 8.dp),
                     )
                 }
                 itemsIndexed(streams, key = { _, s -> s.streamId }, contentType = { _, _ -> 0 }) { i, s ->
                     ChannelRow(s, s.streamId in favIds, s.epgId?.let { now[it] }, onPlay, onFav, onFocus,
-                        Modifier.wrapNav(wrap, i, streams.size, offset = if (header != null) 2 else 1))
+                        Modifier.wrapNav(wrap, i, streams.size, offset = if (header != null) 2 else 1), down = fails[s.streamId])
                 }
             }
         }
@@ -216,6 +227,7 @@ fun ChannelRow(
     onFav: (Stream) -> Unit,
     onFocus: ((Stream) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    down: Long? = null,
 ) {
     FocusBox(
         onClick = { onPlay(s) },
@@ -244,6 +256,13 @@ fun ChannelRow(
                     if (fav) {
                         Spacer(Modifier.width(8.dp))
                         Icon(Icons.Default.Star, "Favorito", tint = FluxColors.Accent, modifier = Modifier.size(15.dp))
+                    }
+                    if (down != null) {
+                        Spacer(Modifier.width(10.dp))
+                        // con hora si es de hoy: un canal caído puede volver en un rato
+                        val recent = down > 0 && System.currentTimeMillis() - down < 20 * 3_600_000L
+                        Text(if (recent) "⚠ caído ${hhmm(down)}" else "⚠ falló", color = DownColor, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
                 if (prog != null) {
@@ -309,6 +328,7 @@ private fun EpgPanel(ch: Stream?, schedule: List<Program>, now: Map<String, Prog
 private fun LiveDetailHost(
     vm: MainViewModel, now: Map<String, Program>, catName: String, preview: Boolean, favIds: Set<String>,
     first: Stream?, onPlay: (Stream) -> Unit, onFav: (Stream) -> Unit, modifier: Modifier,
+    catId: String = "", catStreams: List<Stream>? = null,
 ) {
     val focused by vm.focusedChannel.collectAsState()
     val schedule by vm.focusedSchedule.collectAsState()
@@ -321,7 +341,7 @@ private fun LiveDetailHost(
     LiveDetailPanel(
         vm, shown ?: first, schedule, now, catName = catName, preview = preview,
         isFav = shown?.streamId?.let { it in favIds } == true,
-        onPlay = onPlay, onFav = onFav, modifier = modifier,
+        onPlay = onPlay, onFav = onFav, modifier = modifier, catId = catId, catStreams = catStreams,
     )
 }
 
@@ -333,6 +353,7 @@ private fun LiveDetailHost(
 private fun LiveDetailPanel(
     vm: MainViewModel, ch: Stream?, schedule: List<Program>, now: Map<String, Program>, catName: String,
     preview: Boolean, isFav: Boolean, onPlay: (Stream) -> Unit, onFav: (Stream) -> Unit, modifier: Modifier,
+    catId: String = "", catStreams: List<Stream>? = null,
 ) {
     Column(
         modifier.drawBehind { drawRect(FluxColors.Line, size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) }
@@ -385,6 +406,7 @@ private fun LiveDetailPanel(
                 TvButton(onClick = { onPlay(ch) }) { Text("Ver ahora", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
                 TvButton(onClick = { onFav(ch) }) { Text(if (isFav) "★ Favorito" else "☆ Favorito", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
             }
+            ScanControls(vm, catId, catStreams)
         }
         // resto de la programación
         val rest = schedule.filter { it.start >= (next?.stop ?: Long.MAX_VALUE) }.take(8)
@@ -403,6 +425,48 @@ private fun LiveDetailPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+private val DownColor = Color(0xFFFF8A65)
+
+private fun scanText(sc: com.danilo.fluxiptv.data.ChannelScanner.Scan): String = when {
+    sc.paused -> "revisión en pausa mientras ves un canal (${sc.done} de ${sc.total})"
+    sc.running -> "revisando ${sc.done} de ${sc.total}" + if (sc.dead.isNotEmpty()) ", ${sc.dead.size} caídos" else ""
+    sc.dead.isEmpty() -> "revisados ${sc.done}: todos funcionan 👍"
+    else -> "revisados ${sc.done}: ${sc.dead.size} caídos"
+}
+
+/**
+ * Revisar los canales de la categoría abierta: abre cada uno un momento, sin mostrarlo, y marca
+ * los caídos. No se ofrece en "Todos" (serían miles de conexiones seguidas al proveedor).
+ */
+@Composable
+private fun ScanControls(vm: MainViewModel, catId: String, streams: List<Stream>?) {
+    val scan by vm.scan.collectAsState()
+    val sc = scan?.takeIf { it.catId == catId }
+    if (catId == VirtualCat.ALL || streams.isNullOrEmpty()) return
+    val ctx = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        when {
+            sc == null -> TvButton(onClick = {
+                val err = vm.scanChannels(catId, streams)
+                val secs = streams.size * 3
+                Toast.makeText(ctx, err ?: "Revisando ${streams.size} canales (unos ${if (secs < 90) "$secs s" else "${secs / 60} min"})…", Toast.LENGTH_LONG).show()
+            }) { Text("🔎 Revisar canales caídos", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            sc.running -> {
+                Text("${sc.done}/${sc.total}", color = FluxColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                TvButton(onClick = { vm.cancelScan() }) { Text("Detener revisión", fontSize = 16.sp) }
+            }
+            sc.dead.isNotEmpty() -> {
+                TvButton(onClick = {
+                    val n = vm.hideDead()
+                    Toast.makeText(ctx, "$n canales ocultos (se recuperan en Ajustes → Canales ocultos)", Toast.LENGTH_LONG).show()
+                }) { Text("Ocultar ${sc.dead.size} caídos", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                TvButton(onClick = { vm.closeScan() }) { Text("Dejarlos", fontSize = 16.sp) }
+            }
+            else -> TvButton(onClick = { vm.closeScan() }) { Text("Todos funcionan 👍", fontSize = 16.sp) }
         }
     }
 }

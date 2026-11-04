@@ -196,6 +196,10 @@ class UserStore(ctx: Context) {
     fun setEpgShift(pid: Long, min: Int) { sp.edit().putInt("epgShift_$pid", min).apply(); bump() }
     fun setServerTz(pid: Long, tz: String?) { sp.edit().putString("tz_$pid", tz).apply() }
 
+    /** Conexiones simultáneas que permite la cuenta (Xtream "max_connections"; 0 = no se sabe) */
+    fun maxConnections(pid: Long): Int = sp.getInt("maxCon_$pid", 0)
+    fun setMaxConnections(pid: Long, n: Int) { sp.edit().putInt("maxCon_$pid", n).apply() }
+
     // ---------------- categorías
     fun hidden(pid: Long, kind: String): Set<String> =
         sp.getStringSet("hid_${pid}_$kind", emptySet()).orEmpty().toSet()
@@ -276,9 +280,12 @@ class UserStore(ctx: Context) {
     /** Canales que no se pudieron ver (sid -> veces) */
     fun failures(pid: Long): Map<String, Int> = readMap("fail_$pid").mapValues { (_, o) -> o.optInt("c") }
 
+    /** Cuándo falló cada canal por última vez (0 = registro antiguo, sin hora) */
+    fun failureTimes(pid: Long): Map<String, Long> = readMap("fail_$pid").mapValues { (_, o) -> o.optLong("t") }
+
     fun markFailure(pid: Long, sid: String) {
         val m = readMap("fail_$pid").toMutableMap()
-        m[sid] = org.json.JSONObject().put("c", (m[sid]?.optInt("c") ?: 0) + 1)
+        m[sid] = org.json.JSONObject().put("c", (m[sid]?.optInt("c") ?: 0) + 1).put("t", System.currentTimeMillis())
         writeMap("fail_$pid", m)
     }
 
