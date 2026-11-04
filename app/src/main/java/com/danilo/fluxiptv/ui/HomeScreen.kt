@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,16 +77,40 @@ fun HomeScreen(vm: MainViewModel) {
 
     val empty = cont.isEmpty() && favs.isEmpty() && recents.isEmpty() && sports.isEmpty() && movieFavs.isEmpty() && seriesFavs.isEmpty()
 
+    // fotos del último cuadro visto de cada canal (se toman al ver; no gastan conexiones)
+    val thumbTick by com.danilo.fluxiptv.data.Thumbs.changes.collectAsState()
+    val photoCache = androidx.compose.runtime.remember(thumbTick, active?.id) { HashMap<String, java.io.File?>() }
+    val photo: (String) -> java.io.File? = { sid ->
+        val pid = active?.id
+        if (pid == null) null else photoCache.getOrPut(sid) { com.danilo.fluxiptv.data.Thumbs.fresh(ctx, pid, sid) }
+    }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // al llegar a la portada se ve entera (si no, el foco en un botón la dejaba cortada bajo la barra)
+    // (con una pausa: el desplazamiento propio del foco llega después y la volvía a cortar)
+    val heroTop = Modifier.onFocusChanged {
+        if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(180); listState.animateScrollToItem(0) }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(top = 4.dp, bottom = navInset() + 12.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        // portada: el último canal en vivo (o la última película/serie si no hay canales vistos)
+        // portada: el partido de tu equipo si está en juego o parte en menos de 3 h; si no, el último
+        // canal en vivo (o la última película/serie si no hay canales vistos)
         val lastLive = recents.firstOrNull()
-        if (lastLive != null) {
+        val teamSoon = team.firstOrNull { it.start - minute < 3 * 3_600_000L }
+        if (teamSoon != null) {
             item(key = "hero", contentType = "hero") {
-                LiveHero(vm, lastLive, favs.any { it.streamId == lastLive.streamId }) {
+                TeamHero(teamSoon, heroTop, photo(teamSoon.channels.first().sStreamId), onWatch = {
+                    val h = teamSoon.channels.first()
+                    active?.id?.let { pid -> ctx.startActivity(PlayerActivity.intentFor(ctx, pid, com.danilo.fluxiptv.data.Kind.LIVE, h.sCategoryId, h.sStreamId)) }
+                }, onDetail = { teamDetail = teamSoon })
+            }
+        } else if (lastLive != null) {
+            item(key = "hero", contentType = "hero") {
+                LiveHero(vm, lastLive, favs.any { it.streamId == lastLive.streamId }, heroTop, photo(lastLive.streamId)) {
                     PlayerActivity.startStream(ctx, lastLive, VirtualCat.RECENT)
                 }
             }
@@ -170,7 +197,7 @@ fun HomeScreen(vm: MainViewModel) {
         if (favs.isNotEmpty()) item(key = "favs", contentType = "row") {
             HomeRow("Favoritos", "OK para ver · mantén OK para opciones") {
                 items(favs, key = { "f_" + it.streamId }, contentType = { "ch" }) { s ->
-                    LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.FAV) }
+                    LiveCard(s, s.epgId?.let { now[it] }, photo(s.streamId)) { PlayerActivity.startStream(ctx, s, VirtualCat.FAV) }
                 }
             }
         }
@@ -202,14 +229,14 @@ fun HomeScreen(vm: MainViewModel) {
         if (sports.isNotEmpty()) item(key = "sports") {
             HomeRow("Deportes en vivo ahora") {
                 items(sports, key = { "s_" + it.first.streamId }) { (s, p) ->
-                    LiveCard(s, p) { PlayerActivity.startStream(ctx, s, s.categoryId) }
+                    LiveCard(s, p, photo(s.streamId)) { PlayerActivity.startStream(ctx, s, s.categoryId) }
                 }
             }
         }
         if (most.isNotEmpty()) item(key = "most") {
             HomeRow("Tus más vistos") {
                 items(most, key = { "mw_" + it.streamId }) { s ->
-                    LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, s.categoryId) }
+                    LiveCard(s, s.epgId?.let { now[it] }, photo(s.streamId)) { PlayerActivity.startStream(ctx, s, s.categoryId) }
                 }
             }
         }
@@ -244,7 +271,7 @@ fun HomeScreen(vm: MainViewModel) {
         if (recents.size > 1) item(key = "rec", contentType = "row") {
             HomeRow("Vistos recientemente") {
                 items(recents.drop(1), key = { "r_" + it.streamId }, contentType = { "ch" }) { s ->
-                    LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
+                    LiveCard(s, s.epgId?.let { now[it] }, photo(s.streamId)) { PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
                 }
             }
         }
@@ -282,8 +309,61 @@ private fun HomeRow(title: String, hint: String? = null, content: androidx.compo
 }
 
 /** Portada con el último canal en vivo: programa actual, progreso, botones y lo que viene después */
+/**
+ * Marco de las portadas del inicio: alto, con el logo del canal en grande y desvanecido a la derecha,
+ * un brillo del color del tema y el texto a la izquierda sobre un fondo que se oscurece.
+ */
 @Composable
-private fun LiveHero(vm: MainViewModel, s: Stream, isFav: Boolean, onPlay: () -> Unit) {
+private fun HeroFrame(logo: String?, logoName: String, right: (@Composable () -> Unit)?, modifier: Modifier = Modifier,
+                      photo: java.io.File? = null, content: @Composable () -> Unit) {
+    val wide = isWide()
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier.padding(horizontal = 16.dp).fillMaxWidth().height(if (wide) 300.dp else 260.dp)
+            .clip(shape).background(FluxColors.Surface),
+    ) {
+        if (photo != null) {
+            // el último cuadro visto del canal, a todo el ancho
+            PhotoImage(photo, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+                0f to FluxColors.Bg.copy(alpha = 0.94f), 0.45f to FluxColors.Bg.copy(alpha = 0.7f), 1f to FluxColors.Bg.copy(alpha = 0.05f),
+            )))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to FluxColors.Bg.copy(alpha = 0.75f))))
+        } else {
+        // fondo: brillo del color del tema y el logo gigante, apenas visible
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+            listOf(FluxColors.Accent.copy(alpha = 0.28f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(1500f, 120f), radius = 900f,
+        )))
+        if (wide && !logo.isNullOrBlank()) Box(
+            Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(width = 560.dp, height = 300.dp)
+                .graphicsLayer { alpha = 0.10f; scaleX = 1.25f; scaleY = 1.25f },
+        ) {
+            // solo la imagen, sin tarjeta ni iniciales (se notaba un rectángulo detrás del texto)
+            coil.compose.AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            0f to FluxColors.Bg.copy(alpha = 0.92f), 0.55f to FluxColors.Bg.copy(alpha = 0.55f), 1f to Color.Transparent,
+        )))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to FluxColors.Bg.copy(alpha = 0.6f))))
+        }
+        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 34.dp).fillMaxWidth(if (wide) 0.6f else 1f)) { content() }
+        // con foto, el logo a la derecha sobra (ya se ve el canal)
+        if (wide && right != null && photo == null) Column(
+            Modifier.align(Alignment.CenterEnd).padding(end = 44.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { right() }
+    }
+}
+
+@Composable
+private fun HeroTag(text: String, color: Color) {
+    Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.background(color, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 3.dp))
+}
+
+@Composable
+private fun LiveHero(vm: MainViewModel, s: Stream, isFav: Boolean, modifier: Modifier = Modifier, photo: java.io.File? = null, onPlay: () -> Unit) {
     val wide = isWide()
     val progs by produceState<List<Program>>(emptyList(), s.streamId) {
         val epg = s.epgId
@@ -293,46 +373,77 @@ private fun LiveHero(vm: MainViewModel, s: Stream, isFav: Boolean, onPlay: () ->
     val cur = progs.firstOrNull { it.start <= t && it.stop > t }
     val next = progs.firstOrNull { it.start >= (cur?.stop ?: t) && it !== cur }
     var fav by androidx.compose.runtime.remember(isFav) { androidx.compose.runtime.mutableStateOf(isFav) }
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(if (wide) 236.dp else 250.dp)
-            .clip(shape)
-            .background(FluxColors.Surface),
-    ) {
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 26.dp).fillMaxWidth(if (wide) 0.62f else 1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("En vivo", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.background(FluxColors.Live, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
-                Spacer(Modifier.width(10.dp))
-                Eyebrow("Seguir viendo", color = FluxColors.TextSoft)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(s.name, color = Color.White, fontSize = if (wide) 50.sp else 32.sp, fontFamily = FluxFonts.Display,
-                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 52.sp)
-            Text(cur?.let { "${it.title}, ${hhmm(it.start)} a ${hhmm(it.stop)}" } ?: "Sin guía de programación",
-                color = FluxColors.TextSoft, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (cur != null) {
-                Spacer(Modifier.height(12.dp))
-                ProgressLine((t - cur.start).toFloat() / (cur.stop - cur.start).coerceAtLeast(1), Modifier.widthIn(max = 380.dp))
-            }
+    HeroFrame(s.logo, s.name, modifier = modifier, photo = photo, right = {
+        Logo(s.logo, Modifier.size(width = 220.dp, height = 136.dp), fallback = s.name)
+        next?.let {
             Spacer(Modifier.height(14.dp))
-            Row {
-                TvButton(onClick = onPlay) { Text("Ver ahora", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
-                TvButton(onClick = { vm.section.value = Section.GUIDE }) { Text("Guía", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
-                TvButton(onClick = { vm.toggleFavorite(s) { fav = it } }) { Text(if (fav) "★ Favorito" else "☆ Favorito", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
-            }
+            Text("Después, ${hhmm(it.start)}", color = FluxColors.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(it.title, color = FluxColors.Text.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(240.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        if (wide) Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Logo(s.logo, Modifier.size(width = 200.dp, height = 124.dp), fallback = s.name)
-            next?.let {
-                Spacer(Modifier.height(12.dp))
-                Text("Después, ${hhmm(it.start)}", color = FluxColors.TextDim, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text(it.title, color = FluxColors.Text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(220.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HeroTag("● En vivo", FluxColors.Live)
+            Spacer(Modifier.width(10.dp))
+            Eyebrow("Seguir viendo", color = FluxColors.TextSoft)
+        }
+        Spacer(Modifier.height(10.dp))
+        val title = cleanChannelName(s.name)
+        Text(title, color = Color.White, fontSize = if (!wide) 34.sp else if (title.length > 20) 44.sp else 54.sp, fontFamily = FluxFonts.Display,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 56.sp)
+        if (cur != null) {
+            Text(cur.title, color = FluxColors.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProgressLine((t - cur.start).toFloat() / (cur.stop - cur.start).coerceAtLeast(1), Modifier.width(260.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("${hhmm(cur.start)} a ${hhmm(cur.stop)} · ${minutesLeft(cur.stop).replaceFirstChar { it.lowercase() }}",
+                    color = FluxColors.TextSoft, fontSize = 14.sp, maxLines = 1)
             }
+        } else Text("Sin guía de programación", color = FluxColors.TextSoft, fontSize = 17.sp)
+        Spacer(Modifier.height(18.dp))
+        Row {
+            TvButton(onClick = onPlay) { Text("▶  Ver ahora", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+            TvButton(onClick = { vm.section.value = Section.GUIDE }) { Text("Guía", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
+            TvButton(onClick = { vm.toggleFavorite(s) { fav = it } }) { Text(if (fav) "★ Favorito" else "☆ Favorito", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+/** Portada con el partido de tu equipo (en juego o por empezar) */
+@Composable
+private fun TeamHero(m: com.danilo.fluxiptv.data.AgendaItem, modifier: Modifier, photo: java.io.File?, onWatch: () -> Unit, onDetail: () -> Unit) {
+    val wide = isWide()
+    val t = System.currentTimeMillis()
+    val live = m.start <= t && m.stop > t
+    val h = m.channels.first()
+    HeroFrame(h.sLogo, h.sName, modifier = modifier, photo = photo, right = {
+        Logo(h.sLogo, Modifier.size(width = 220.dp, height = 136.dp), fallback = h.sName)
+        Spacer(Modifier.height(12.dp))
+        Text(h.sName, color = FluxColors.TextSoft, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(240.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (m.channels.size > 1) Text("y ${m.channels.size - 1} canales más", color = FluxColors.TextDim, fontSize = 13.sp)
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (live) HeroTag("● En vivo", FluxColors.Live) else HeroTag("⚽ ${dayLabel(m.start)} ${hhmm(m.start)}", FluxColors.Accent.copy(alpha = 0.85f))
+            Spacer(Modifier.width(10.dp))
+            Eyebrow("Tu equipo", color = FluxColors.TextSoft)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(m.title, color = Color.White, fontSize = if (wide) 44.sp else 30.sp, fontFamily = FluxFonts.Display,
+            fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 48.sp)
+        Spacer(Modifier.height(6.dp))
+        if (live) {
+            ProgressLine((t - m.start).toFloat() / (m.stop - m.start).coerceAtLeast(1), Modifier.width(260.dp))
+        } else {
+            val min = ((m.start - t) / 60_000).coerceAtLeast(0)
+            Text(if (min < 60) "Empieza en $min min" else "Empieza en ${min / 60} h ${min % 60} min",
+                color = FluxColors.Accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Row {
+            TvButton(onClick = onWatch) { Text(if (live) "▶  Ver ahora" else "▶  Ir al canal", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+            TvButton(onClick = onDetail) { Text("Más canales y aviso", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -384,20 +495,36 @@ private fun ContinueCard(c: MainViewModel.ContinueItem, onClick: () -> Unit) {
 }
 
 /** Tarjeta de canal: logo, número, programa actual y cuánto lleva */
+/** Foto guardada del canal (la clave cambia con la fecha del archivo: así se ve la foto nueva) */
 @Composable
-private fun LiveCard(s: Stream, p: Program?, onClick: () -> Unit) {
+private fun PhotoImage(f: java.io.File, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val req = androidx.compose.runtime.remember(f.path, f.lastModified()) {
+        coil.request.ImageRequest.Builder(ctx).data(f).memoryCacheKey("${f.path}@${f.lastModified()}")
+            .diskCachePolicy(coil.request.CachePolicy.DISABLED).crossfade(200).build()
+    }
+    coil.compose.AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+}
+
+@Composable
+private fun LiveCard(s: Stream, p: Program?, photo: java.io.File? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.06f, modifier = Modifier.width(196.dp).height(118.dp).glass(shape)) { _ ->
+        if (photo != null) {
+            // con foto: la imagen llena la tarjeta y el texto va abajo sobre un oscurecido
+            PhotoImage(photo, Modifier.fillMaxSize().clip(shape))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 1f to FluxColors.Bg.copy(alpha = 0.95f))))
+        }
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.Top) {
-                Logo(s.logo, Modifier.size(width = 72.dp, height = 40.dp), fallback = s.name)
+                Logo(s.logo, Modifier.size(width = if (photo != null) 54.dp else 72.dp, height = if (photo != null) 30.dp else 40.dp), fallback = s.name)
                 Spacer(Modifier.weight(1f))
-                if (s.num > 0) Text(s.num.toString(), color = FluxColors.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (s.num > 0) Text(s.num.toString(), color = if (photo != null) Color.White else FluxColors.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Column {
-                Text(s.name, color = Color.White, fontSize = 17.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.SemiBold,
+                Text(cleanChannelName(s.name), color = Color.White, fontSize = 17.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(p?.title ?: "Sin guía", color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(p?.title ?: "Sin guía", color = if (photo != null) FluxColors.TextSoft else FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (p != null) {
                     Spacer(Modifier.height(5.dp))
                     val t = System.currentTimeMillis()

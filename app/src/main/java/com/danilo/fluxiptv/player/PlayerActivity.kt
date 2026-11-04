@@ -186,6 +186,44 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Oculta el canal actual de las listas y pasa al siguiente */
+    // ------------------------------------------------------------------ fotos para el Inicio
+
+    private var lastSnapAt = 0L
+
+    /** Foto a los 15 s de abrir el canal y luego cada 3 min (el Inicio la usa de fondo) */
+    private fun maybeSnapshot(p: ExoPlayer) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!p.isPlaying || now - playStartedAt < 15_000) return
+        if (lastSnapAt != 0L && now - lastSnapAt < 180_000) return
+        lastSnapAt = now
+        snapshot()
+    }
+
+    /** Copia el cuadro que se ve (copia en la GPU, no frena el video) y lo guarda en segundo plano */
+    private fun snapshot() {
+        val item = current ?: return
+        val s = item.stream ?: return
+        val p = player ?: return
+        if (!item.isLive || castTarget != null || p.videoFormat == null || p.playbackState != Player.STATE_READY) return
+        if (android.os.SystemClock.elapsedRealtime() - playStartedAt < 8_000) return
+        val sv = playerView.videoSurfaceView as? android.view.SurfaceView ?: return
+        if (sv.width == 0 || !sv.holder.surface.isValid) return
+        val pid = playlist.id
+        val bmp = try { android.graphics.Bitmap.createBitmap(800, 450, android.graphics.Bitmap.Config.ARGB_8888) } catch (_: Throwable) { return }
+        android.util.Log.i("FluxBuf", "foto: pidiendo copia del cuadro")
+        try {
+            android.view.PixelCopy.request(sv, bmp, { r ->
+                android.util.Log.i("FluxBuf", "foto: resultado $r")
+                if (r == android.view.PixelCopy.SUCCESS) {
+                    val ctx = applicationContext
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        com.danilo.fluxiptv.data.Thumbs.save(ctx, pid, s.streamId, bmp)
+                    }
+                } else bmp.recycle()
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        } catch (_: Exception) { bmp.recycle() }
+    }
+
     /** Revisar los canales caídos de la categoría que se está viendo (sin dejar de verla) */
     internal fun scanCategory() {
         val list = items.mapNotNull { it.stream }
@@ -584,6 +622,8 @@ class PlayerActivity : ComponentActivity() {
 
     internal fun play(newIndex: Int, resetFallback: Boolean = true) {
         val item = items.getOrNull(newIndex) ?: return
+        if (newIndex != index) snapshot()   // foto del canal que se deja (para el Inicio)
+        lastSnapAt = 0L; damagedFixAt = 0L
         if (newIndex != index) lastChannelIndex = index
         saveProgress()
         index = newIndex
@@ -1111,19 +1151,59 @@ class PlayerActivity : ComponentActivity() {
                     if (nowE - lastFrameAt > 5_000 && nowE - lastFreezeFix > 10_000) {
                         lastFreezeFix = nowE
                         reconnects++
+                        android.util.Log.i("FluxBuf", "imagen congelada: ${nowE - lastFrameAt} ms sin cuadros, reserva ${p.totalBufferedDuration} ms")
                         status = "Imagen congelada: reconectando…"
                         reload()
                         lifecycleScope.launch { delay(3000); if (status == "Imagen congelada: reconectando…") status = null }
                     }
                 }
                 checkJerky(p)
+                checkDamaged(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); logBuffer(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); logBuffer(p); maybeSnapshot(p) } else updateEpisodeHelpers(p)
             }
         }
     }
 
     /** Se llama cada segundo: si en vivo se dibujan menos de 3 cuadros/s durante 10 s, reconecta; si sigue igual, prueba otra versión del canal. */
+    // ------------------------------------------------------------------ video dañado
+
+    private var dropMark = 0
+    private val dropWindow = ArrayDeque<Int>()
+    private var damagedFixAt = 0L
+
+    /**
+     * Video que llega dañado: el decodificador descarta casi todos los cuadros (medido en HBO HD por
+     * MPEG-TS: ~58 cuadros con error por segundo, se congelaba y reconectaba cada 15-20 s; por HLS el
+     * mismo canal llegaba sano desde otra fuente). Más de 15 cuadros perdidos por segundo durante 10 s:
+     * se pasa el canal a HLS (queda guardado); si ya era HLS, a otra versión del canal.
+     */
+    private fun checkDamaged(p: ExoPlayer) {
+        val d = (droppedFrames - dropMark).coerceAtLeast(0)
+        dropMark = droppedFrames
+        val nowE = android.os.SystemClock.elapsedRealtime()
+        val watching = current?.isLive == true && p.isPlaying && p.videoFormat != null && fatalError == null && castTarget == null &&
+            nowE - playStartedAt > STARTUP_GRACE_MS
+        if (!watching) { dropWindow.clear(); return }
+        dropWindow.addLast(d)
+        if (dropWindow.size > 10) dropWindow.removeFirst()
+        if (dropWindow.size < 10 || dropWindow.sum() < 150 || nowE - damagedFixAt < 60_000) return
+        dropWindow.clear()
+        damagedFixAt = nowE
+        if (channelFormat != null && liveFormat == LiveFormat.TS) {
+            toggleChannelFormat()
+            val msg = "Imagen dañada en MPEG-TS: este canal ahora usa HLS"
+            status = msg
+            lifecycleScope.launch { delay(5000); if (status == msg) status = null }
+        } else lifecycleScope.launch {
+            if (!switchVariant("imagen dañada")) {
+                val msg = "Este canal llega con la imagen dañada desde el proveedor. Prueba otra versión"
+                status = msg
+                delay(6000); if (status == msg) status = null
+            }
+        }
+    }
+
     private fun checkJerky(p: ExoPlayer) {
         val n = framesDrawn.getAndSet(0)
         val nowE = android.os.SystemClock.elapsedRealtime()
@@ -1815,6 +1895,7 @@ class PlayerActivity : ComponentActivity() {
     private var mutedByOverlay = false
 
     override fun onPause() {
+        snapshot()
         super.onPause()
         val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
         if (!pip && castTarget == null && player != null) {

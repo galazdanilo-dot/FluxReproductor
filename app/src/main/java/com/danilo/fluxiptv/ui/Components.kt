@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,22 +108,70 @@ fun FocusBox(
 
 @Composable
 fun Logo(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, fallback: String = "") {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(FluxColors.SurfaceHi), contentAlignment = Alignment.Center) {
-        if (url.isNullOrBlank()) {
+    // logos de canales (Fit): todos en la misma tarjeta, con aire alrededor; los oscuros con fondo
+    // transparente (se perdían sobre el fondo de la app) van sobre una tarjeta clara
+    val tile = contentScale == ContentScale.Fit
+    var dark by remember(url) { androidx.compose.runtime.mutableStateOf(url?.let { darkLogos[it] } == true) }
+    // logo que no carga (enlace roto): las iniciales en vez de una tarjeta vacía
+    var broken by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(if (dark) LogoLightBg else FluxColors.SurfaceHi), contentAlignment = Alignment.Center) {
+        if (url.isNullOrBlank() || broken) {
             Monogram(fallback, Modifier.fillMaxSize())
         } else {
             // el pedido se arma una sola vez por logo (antes se recreaba en cada redibujo de la lista)
             val ctx = LocalContext.current
             val lite = Perf.lite
-            val request = remember(url, lite) { ImageRequest.Builder(ctx).data(url).size(if (lite) 200 else 300).build() }
+            val request = remember(url, lite, tile) {
+                ImageRequest.Builder(ctx).data(url).size(if (lite) 200 else 300)
+                    // para poder mirar sus colores (solo logos chicos)
+                    .apply { if (tile) allowHardware(false) }
+                    .build()
+            }
             AsyncImage(
                 model = request,
                 contentDescription = null,
                 contentScale = contentScale,
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (tile) Modifier.fillMaxSize(0.82f) else Modifier.fillMaxSize(),
+                onError = { if (fallback.isNotBlank()) broken = true },
+                onSuccess = if (!tile) null else { st ->
+                    if (darkLogos[url] == null) {
+                        val d = runCatching { isDarkLogo(st.result.drawable) }.getOrDefault(false)
+                        darkLogos[url] = d
+                        dark = d
+                    }
+                },
             )
         }
     }
+}
+
+/** Fondo claro para logos oscuros */
+val LogoLightBg = Color(0xFFE9EDF3)
+
+/** Logos ya revisados (url -> es oscuro con fondo transparente) */
+private val darkLogos = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+/**
+ * ¿Logo oscuro sobre fondo transparente? Se mira una versión de 24×24: si tiene partes transparentes
+ * y lo que se ve es oscuro, sobre el fondo oscuro de la app casi no se ve.
+ */
+private fun isDarkLogo(d: android.graphics.drawable.Drawable): Boolean {
+    val src = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return false
+    if (src.config == android.graphics.Bitmap.Config.HARDWARE) return false
+    val bmp = android.graphics.Bitmap.createScaledBitmap(src, 24, 24, true)
+    var clear = 0; var seen = 0; var lum = 0.0
+    for (y in 0 until 24) for (x in 0 until 24) {
+        val c = bmp.getPixel(x, y)
+        val a = c ushr 24
+        if (a < 40) { clear++; continue }
+        if (a < 160) continue
+        seen++
+        lum += (0.299 * ((c shr 16) and 0xFF) + 0.587 * ((c shr 8) and 0xFF) + 0.114 * (c and 0xFF)) / 255.0
+    }
+    if (bmp !== src) bmp.recycle()
+    // sin transparencia el logo trae su propio fondo: se deja como está
+    if (clear < 24 * 24 * 0.08 || seen == 0) return false
+    return lum / seen < 0.33
 }
 
 @Composable
@@ -354,3 +403,7 @@ fun Monogram(name: String, modifier: Modifier = Modifier) {
 /** Nombre de categoría sin adornos del proveedor: "→ FUTBÓL CHILE ←" -> "FUTBÓL CHILE" */
 fun cleanCategoryName(name: String): String =
     name.replace(Regex("^[\\s→←»«▶◀►◄•·|*~\\-=>]+|[\\s→←»«▶◀►◄•·|*~\\-=<]+$"), "").ifBlank { name }
+
+/** Nombre de canal para mostrar en grande: sin emojis ni adornos al principio/final ("⚽ ▶️ TNT…" -> "TNT…") */
+fun cleanChannelName(name: String): String =
+    name.replace(Regex("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N})\\]]+$"), "").ifBlank { name }
