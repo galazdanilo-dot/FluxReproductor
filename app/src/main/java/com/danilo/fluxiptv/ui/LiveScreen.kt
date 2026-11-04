@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -119,8 +121,10 @@ fun CategoryColumn(
 ) {
     val state = rememberLazyListState()
     val wrap = rememberWrapNav(state)
+    // al volver desde los canales (←), el foco entra en la categoría abierta y no en la que quede al lado
+    val selReq = remember { androidx.compose.ui.focus.FocusRequester() }
     LazyColumn(
-        modifier.fillMaxHeight().drawBehind { drawRect(FluxColors.Line, topLeft = androidx.compose.ui.geometry.Offset(size.width - 1.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) },
+        modifier.categoryEnter(state, "c", selected, selReq).fillMaxHeight().drawBehind { drawRect(FluxColors.Line, topLeft = androidx.compose.ui.geometry.Offset(size.width - 1.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) },
         state = state, contentPadding = PaddingValues(vertical = 12.dp),
     ) {
         itemsIndexed(cats, key = { _, c -> c.categoryId }) { i, c ->
@@ -129,7 +133,9 @@ fun CategoryColumn(
                 selected = c.categoryId == selected,
                 bar = true,
                 shape = androidx.compose.ui.graphics.RectangleShape,
-                modifier = Modifier.wrapNav(wrap, i, cats.size).fillMaxWidth().padding(end = 1.dp),
+                modifier = Modifier.wrapNav(wrap, i, cats.size)
+                    .then(if (c.categoryId == selected) Modifier.focusRequester(selReq) else Modifier)
+                    .fillMaxWidth().padding(end = 1.dp),
                 onFocus = { onFocusSelect(c.categoryId) }, // como TiviMate: al recorrer las categorías cambia la lista (las bloqueadas no)
             ) { f ->
                 Text(
@@ -140,6 +146,21 @@ fun CategoryColumn(
                 )
             }
         }
+    }
+}
+
+/**
+ * Al entrar con el control a una lista de categorías, el foco va a la categoría elegida (si está en
+ * pantalla) en vez de a la más cercana a donde estabas en la lista de canales.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.categoryEnter(
+    state: androidx.compose.foundation.lazy.LazyListState, keyPrefix: String, selected: String,
+    req: androidx.compose.ui.focus.FocusRequester,
+): Modifier = this.focusProperties {
+    enter = {
+        val key: Any = if (keyPrefix == "c") selected else keyPrefix + selected
+        if (state.layoutInfo.visibleItemsInfo.any { it.key == key }) req else androidx.compose.ui.focus.FocusRequester.Default
     }
 }
 

@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import com.danilo.fluxiptv.ui.categoryEnter
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -579,13 +580,16 @@ private fun ChannelListPanel(a: PlayerActivity) {
         Column(Modifier.width(210.dp).fillMaxHeight()) {
             Text("Categorías", color = FluxColors.TextDim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
-            LazyColumn(state = catState, modifier = Modifier.fillMaxSize()) {
+            val selReq = remember { FocusRequester() }
+            LazyColumn(state = catState, modifier = Modifier.categoryEnter(catState, "c_", a.listCat, selReq).fillMaxSize()) {
                 itemsIndexed(a.listCats, key = { _, c -> "c_" + c.categoryId }) { ci, c ->
                     FocusBox(
                         onClick = { a.browseListCategory(c.categoryId, immediate = true) },
                         onFocus = { a.browseListCategory(c.categoryId) },
                         selected = c.categoryId == a.listCat,
-                        modifier = Modifier.wrapNav(catWrap, ci, a.listCats.size).fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
+                        modifier = Modifier.wrapNav(catWrap, ci, a.listCats.size)
+                            .then(if (c.categoryId == a.listCat) Modifier.focusRequester(selReq) else Modifier)
+                            .fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
                     ) { f ->
                         if (c.categoryId == a.listCat && !f) Box(
                             Modifier.align(Alignment.CenterStart).width(3.dp).height(20.dp).background(FluxColors.Accent, RoundedCornerShape(2.dp))

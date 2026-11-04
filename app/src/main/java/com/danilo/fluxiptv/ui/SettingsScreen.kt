@@ -801,8 +801,11 @@ private fun SettingsMenu(sections: List<SettingsSec>, selected: String, onSelect
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     val wrap = rememberWrapNav(state)
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // al volver con ← desde el contenido, el foco entra en la sección abierta (no en la de al lado,
+    // que además la cambiaba al recibir el foco)
+    val selReq = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.foundation.lazy.LazyColumn(
-        Modifier.width(270.dp).fillMaxHeight().drawBehind {
+        Modifier.categoryEnter(state, "c", selected, selReq).width(270.dp).fillMaxHeight().drawBehind {
             drawRect(FluxColors.Line, topLeft = androidx.compose.ui.geometry.Offset(size.width - 1.dp.toPx(), 0f),
                 size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height))
         },
@@ -816,7 +819,9 @@ private fun SettingsMenu(sections: List<SettingsSec>, selected: String, onSelect
                 selected = sec.id == selected,
                 bar = true,
                 shape = androidx.compose.ui.graphics.RectangleShape,
-                modifier = Modifier.wrapNav(wrap, i, sections.size).fillMaxWidth().padding(end = 1.dp),
+                modifier = Modifier.wrapNav(wrap, i, sections.size)
+                    .then(if (sec.id == selected) Modifier.focusRequester(selReq) else Modifier)
+                    .fillMaxWidth().padding(end = 1.dp),
             ) { f ->
                 Text(
                     sec.title, color = if (f || sec.id == selected) Color.White else FluxColors.TextSoft,
