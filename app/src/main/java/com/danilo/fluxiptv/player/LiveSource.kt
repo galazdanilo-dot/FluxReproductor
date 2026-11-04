@@ -90,6 +90,9 @@ class PlayerSource {
         private var fails = 0
         private var readSinceReconnect = 0L
         private var reconnected = false
+        // tras reconectar, los datos pasan por el empalme (descarta lo que el servidor repite)
+        private var splice = TsSplice()
+        private var spliced = false
         var gen = -1
 
         override fun addTransferListener(transferListener: TransferListener) {
@@ -98,6 +101,7 @@ class PlayerSource {
 
         override fun open(dataSpec: DataSpec): Long {
             spec = dataSpec; fails = 0; readSinceReconnect = 0; reconnected = false
+            splice = TsSplice(); spliced = false
             isLive = dataSpec.position == 0L && dataSpec.uri.toString() == liveTsUrl
             gen = generation
             cur = if (isLive) liveDs else vod
@@ -113,6 +117,7 @@ class PlayerSource {
             // reconexión pedida por el reproductor (el servidor manda, pero más lento que el video)
             if (kicked) reopen()
             while (true) {
+                if (spliced && splice.hasOutput()) return splice.drain(buffer, offset, length)
                 val n = try {
                     cur.read(buffer, offset, length)
                 } catch (e: IOException) {
@@ -127,7 +132,13 @@ class PlayerSource {
                         // recién con datos de verdad se da por recuperado (evita bucles con respuestas cortas)
                         if (readSinceReconnect >= RECOVERED_BYTES) fails = 0
                     }
-                    return n
+                    if (!spliced) { if (n > 0) splice.observe(buffer, offset, n); return n }
+                    val was = splice.isFiltering
+                    splice.filter(buffer, offset, n)
+                    if (was && !splice.isFiltering)
+                        android.util.Log.i("FluxBuf", "empalme: descartados ${splice.dropped / 1024} KB repetidos al reconectar")
+                    if (splice.hasOutput()) return splice.drain(buffer, offset, length)
+                    continue   // todo lo leído era repetido: seguir leyendo
                 }
                 // la primera conexión terminó casi sin datos: no es un TS en vivo, que decida el reproductor
                 if (n == C.RESULT_END_OF_INPUT && !reconnected && readSinceReconnect < RECOVERED_BYTES) return n
@@ -158,6 +169,8 @@ class PlayerSource {
                     readSinceReconnect = 0
                     reconnected = true
                     silentReconnects++
+                    splice.reconnected()
+                    if (splice.isFiltering) spliced = true
                     lastDataAt = android.os.SystemClock.elapsedRealtime()
                     active = this
                     return

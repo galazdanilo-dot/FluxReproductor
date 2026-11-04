@@ -878,17 +878,22 @@ class PlayerActivity : ComponentActivity() {
         }
         // sin pasarse del atraso que dispara el "volver al vivo" automático
         val jumpAt = LiveDelay.autoJumpMs(app.prefs.current.liveDelay) - 5_000
-        val target = minOf(PlayerFactory.liveTargetMs(playerProfile ?: wantedProfile()).toLong(), jumpAt)
+        // bajo la reserva mínima (8 s) un 4 % más lento, como en la 1.3. Sobre eso, un 2 % hasta 15 s
+        // (+1,2 s por minuto, casi no se nota): los servidores mandan a velocidad real y la reserva se
+        // quedaba donde llegó al abrir. Ir al 0,96 todo el rato hasta 18 s se notaba en la TV TCL.
+        val profile = playerProfile ?: wantedProfile()
+        val cushion = minOf(PlayerFactory.liveCushionMs(profile).toLong(), jumpAt)
+        val target = minOf(maxOf(15_000L, PlayerFactory.liveCushionMs(profile).toLong()), jumpAt)
         val ahead = p.totalBufferedDuration
-        // con muy poca reserva (recién abierto o tras un corte) se junta el doble de rápido: un canal que llega
-        // a velocidad real (ESPN AR) se quedaba con 1-3 s durante minutos y se cortaba al primer tirón
+        val cur = p.playbackParameters.speed
         val speed = when {
-            ahead < 6_000 -> 0.92f
-            ahead < target - 1_500 -> 0.96f
-            slow && ahead < target -> p.playbackParameters.speed.coerceAtLeast(0.96f)
+            ahead < cushion - 1_500 -> 0.96f
+            cur == 0.96f && ahead < cushion -> 0.96f       // sigue al 0,96 hasta recuperar la mínima
+            ahead < target - 1_000 -> 0.98f
+            slow && ahead < target -> cur                  // margen para no ir y venir en el borde
             else -> 1f
         }
-        if (speed != p.playbackParameters.speed) p.setPlaybackSpeed(speed)
+        if (speed != cur) p.setPlaybackSpeed(speed)
     }
 
     /**
@@ -990,10 +995,15 @@ class PlayerActivity : ComponentActivity() {
     /** Vuelve a la versión del canal que estabas viendo antes del cambio automático. */
     internal fun backToOriginal() {
         val o = variantFrom ?: return
-        val newItems = items.toMutableList()
-        newItems[index] = toItem(o)
-        items = newItems
-        play(index)   // play() limpia variantFrom
+        // si el original ya está en la lista, se salta a su fila (reemplazar dejaba el canal repetido)
+        val at = items.indexOfFirst { it.stream?.streamId == o.streamId }
+        if (at >= 0) play(at)   // play() limpia variantFrom
+        else {
+            val newItems = items.toMutableList()
+            newItems[index] = toItem(o)
+            items = newItems
+            play(index)
+        }
         showBannerFor(4500)
     }
 
@@ -1011,11 +1021,17 @@ class PlayerActivity : ComponentActivity() {
             .firstOrNull() ?: return false
         triedVariants += next.streamId
         val original = variantFrom ?: s   // si ya venía cambiado, el original sigue siendo el primero
-        val newItems = items.toMutableList()
-        newItems[index] = toItem(next)
-        items = newItems
+        // la otra versión ya está en la lista (lo normal en una categoría): se salta a su fila. Antes se
+        // reemplazaba la fila actual y esa versión quedaba dos veces (ESPN 2 CL *HD repetido)
+        val at = items.indexOfFirst { it.stream?.streamId == next.streamId }
         variantSwitch = true
-        play(index)
+        if (at >= 0) play(at)
+        else {
+            val newItems = items.toMutableList()
+            newItems[index] = toItem(next)
+            items = newItems
+            play(index)
+        }
         variantSwitch = false
         variantFrom = original
         showBannerFor(8000)
@@ -1139,10 +1155,32 @@ class PlayerActivity : ComponentActivity() {
      * mismo canal llegaba sano desde otra fuente). Más de 15 cuadros perdidos por segundo durante 10 s:
      * se pasa el canal a HLS (queda guardado); si ya era HLS, a otra versión del canal.
      */
+    // canal pasado solo a HLS por imagen dañada: alto del video que tenía en TS (para comparar)
+    private var hlsFromTsId: String? = null
+    private var hlsFromTsHeight = 0
+    // canales donde HLS llegó peor: no se vuelven a pasar solos a HLS (en esta sesión)
+    private val hlsWorse = HashSet<String>()
+
     private fun checkDamaged(p: ExoPlayer) {
         val d = (droppedFrames - dropMark).coerceAtLeast(0)
         dropMark = droppedFrames
         val nowE = android.os.SystemClock.elapsedRealtime()
+        // ¿el cambio automático a HLS bajó la calidad? (ESPN 2 CL *HD: TS 1280x720, HLS 640x360)
+        val sid = current?.stream?.streamId
+        val vf = p.videoFormat
+        if (hlsFromTsId != null && (sid != hlsFromTsId || liveFormat != LiveFormat.HLS)) hlsFromTsId = null
+        else if (hlsFromTsId != null && vf != null && p.isPlaying && nowE - playStartedAt > 12_000) {
+            val before = hlsFromTsHeight
+            hlsFromTsId = null
+            if (vf.height in 1 until before * 8 / 10) {
+                hlsWorse += sid!!
+                toggleChannelFormat()
+                val msg = "Por HLS este canal llega en ${vf.height}p (por TS, ${before}p): se queda en MPEG-TS"
+                status = msg
+                lifecycleScope.launch { delay(6000); if (status == msg) status = null }
+                return
+            }
+        }
         val watching = current?.isLive == true && p.isPlaying && p.videoFormat != null && fatalError == null && castTarget == null &&
             nowE - playStartedAt > STARTUP_GRACE_MS
         if (!watching) { dropWindow.clear(); return }
@@ -1151,7 +1189,9 @@ class PlayerActivity : ComponentActivity() {
         if (dropWindow.size < 10 || dropWindow.sum() < 150 || nowE - damagedFixAt < 60_000) return
         dropWindow.clear()
         damagedFixAt = nowE
-        if (channelFormat != null && liveFormat == LiveFormat.TS) {
+        if (channelFormat != null && liveFormat == LiveFormat.TS && sid !in hlsWorse) {
+            hlsFromTsId = sid
+            hlsFromTsHeight = vf?.height ?: 0
             toggleChannelFormat()
             val msg = "Imagen dañada en MPEG-TS: este canal ahora usa HLS"
             status = msg
