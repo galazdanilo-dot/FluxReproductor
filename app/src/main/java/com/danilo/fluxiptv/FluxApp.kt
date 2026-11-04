@@ -36,6 +36,13 @@ class FluxApp : Application(), ImageLoaderFactory {
             com.danilo.fluxiptv.ui.Themes.apply("dorado")
             sp.edit().putBoolean("goldOnce", true).apply()
         }
+        // las fotos de canales (1.7) se quitaron: se borran las que quedaron guardadas
+        Thread { java.io.File(filesDir, "thumbs").deleteRecursively() }.start()
+        // la vista previa consume una segunda conexión y otro decodificador: se apaga una vez en todos los equipos
+        if (!sp.getBoolean("previewOffAll", false)) {
+            prefs.update { it.copy(preview = false) }
+            sp.edit().putBoolean("previewOffAll", true).apply()
+        }
         if (com.danilo.fluxiptv.ui.Perf.lite && !sp.getBoolean("tunedLite", false)) {
             prefs.update { it.copy(preview = false, timeshift = if (it.timeshift == "always") "pause" else it.timeshift) }
             sp.edit().putBoolean("tunedLite", true).apply()

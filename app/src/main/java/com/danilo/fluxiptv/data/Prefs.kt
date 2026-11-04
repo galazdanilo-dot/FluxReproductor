@@ -48,7 +48,7 @@ data class Settings(
     val performance: String = "auto",
     val tmdbKey: String = "",
     /** reproducir en miniatura el canal enfocado (TV) */
-    val preview: Boolean = true,
+    val preview: Boolean = false,
     /** volumen parejo entre canales (compresor) */
     val leveler: Boolean = true,
     /** si un canal se corta mucho, pasar solo a otra calidad del mismo canal */
@@ -104,7 +104,7 @@ class Prefs(ctx: Context) {
         theme = sp.getString("theme", "neon")!!,
         performance = sp.getString("performance", "auto")!!,
         tmdbKey = sp.getString("tmdbKey", "")!!,
-        preview = sp.getBoolean("preview", true),
+        preview = sp.getBoolean("preview", false),
         leveler = sp.getBoolean("leveler", true),
         autoBackup = sp.getBoolean("autoBackup", true),
         secureDns = sp.getBoolean("secureDns", false),
