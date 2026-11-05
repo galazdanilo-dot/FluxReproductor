@@ -1,0 +1,143 @@
+package com.danilo.fluxiptv.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Tamaño real del video de una película o episodio, leído del propio archivo (el panel Xtream de
+ * xdplayer no lo informa en la ficha: "bitrate": 0 y sin bloque "video").
+ *
+ * Pide solo el comienzo del archivo (512 KB). En MKV ahí están las pistas (PixelWidth/PixelHeight);
+ * en MP4, la caja "tkhd" de cada pista, si el índice va al principio. Si en MP4 el índice va al final,
+ * se pide también el último tramo (2 MB). Un resultado por archivo, guardado en memoria.
+ */
+object VideoProbe {
+    private val cache = ConcurrentHashMap<String, Pair<Int, Int>>()
+
+    private val client by lazy {
+        Net.api.newBuilder()
+            .connectTimeout(6, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** (ancho, alto) o null si no se pudo saber */
+    suspend fun size(url: String, userAgent: String): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        cache[url]?.let { return@withContext it.takeIf { it.second > 0 } }
+        val r = try { probe(url, userAgent) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        cache[url] = r ?: (0 to 0)
+        r
+    }
+
+    private fun probe(url: String, ua: String): Pair<Int, Int>? {
+        val (head, total) = fetch(url, ua, "bytes=0-524287") ?: return null
+        if (head.size >= 4 && head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() && head[2] == 0xDF.toByte() && head[3] == 0xA3.toByte())
+            return mkv(head)
+        mp4(head)?.let { return it }
+        // MP4 con el índice al final del archivo
+        if (total > head.size && head.size >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) in MP4_START) {
+            val from = maxOf(0L, total - 2L * 1024 * 1024)
+            val (tail, _) = fetch(url, ua, "bytes=$from-${total - 1}") ?: return null
+            return mp4(tail)
+        }
+        return null
+    }
+
+    /** Descarga un tramo; devuelve los bytes y el tamaño total del archivo (-1 si no se sabe) */
+    private fun fetch(url: String, ua: String, range: String): Pair<ByteArray, Long>? {
+        val req = Request.Builder().url(url).header("User-Agent", ua).header("Range", range).build()
+        client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) return null
+            val total = r.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
+            val body = r.body ?: return null
+            // aunque el servidor ignore el Range (manda el archivo entero), se leen solo 2 MB
+            val input = body.byteStream()
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            val limit = 2 * 1024 * 1024
+            while (out.size() < limit) {
+                val n = input.read(buf, 0, minOf(buf.size, limit - out.size()))
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray() to total
+        }
+    }
+
+    /** Cajas "tkhd" (cabecera de pista): ancho y alto en 16.16; se queda con la pista más alta (el video) */
+    private fun mp4(b: ByteArray): Pair<Int, Int>? {
+        var best: Pair<Int, Int>? = null
+        var i = 4
+        while (i + 4 <= b.size) {
+            if (b[i] == 't'.code.toByte() && b[i + 1] == 'k'.code.toByte() && b[i + 2] == 'h'.code.toByte() && b[i + 3] == 'd'.code.toByte()) {
+                val start = i - 4
+                val version = b.getOrNull(i + 4)?.toInt() ?: 0
+                val wOff = start + if (version == 1) 96 else 84
+                if (wOff + 8 <= b.size) {
+                    val w = u32(b, wOff) ushr 16
+                    val h = u32(b, wOff + 4) ushr 16
+                    if (w in 1..10_000 && h in 1..10_000 && (best == null || h > best.second)) best = w.toInt() to h.toInt()
+                }
+            }
+            i++
+        }
+        return best
+    }
+
+    /** MKV: dentro de Tracks, el elemento Video (0xE0) trae PixelWidth (0xB0) y PixelHeight (0xBA) */
+    private fun mkv(b: ByteArray): Pair<Int, Int>? {
+        var i = 0
+        while (i + 2 < b.size) {
+            if (b[i] == 0xE0.toByte()) {
+                val v = vint(b, i + 1)
+                if (v == null) { i++; continue }
+                val (size, len) = v
+                var j = i + 1 + len
+                val end = minOf(b.size.toLong(), j + size).toInt()
+                var w = 0; var h = 0
+                while (j < end) {
+                    val id = b[j].toInt() and 0xFF
+                    val (sz, l) = vint(b, j + 1) ?: break
+                    val data = j + 1 + l
+                    if (sz <= 0 || (sz > 8 && (id == 0xB0 || id == 0xBA)) || data + sz > b.size) break
+                    if (id == 0xB0) w = uint(b, data, sz.toInt())
+                    if (id == 0xBA) h = uint(b, data, sz.toInt())
+                    // los hijos de Video tienen IDs de 1 byte (0xB0, 0xBA, 0x9A…); uno más largo: fin
+                    if (id < 0x80) break
+                    j = (data + sz).toInt()
+                }
+                if (w in 16..10_000 && h in 16..10_000) return w to h
+            }
+            i++
+        }
+        return null
+    }
+
+    /** Entero de largo variable de EBML (tamaño): (valor, bytes que ocupa) */
+    private fun vint(b: ByteArray, at: Int): Pair<Long, Int>? {
+        if (at >= b.size) return null
+        val first = b[at].toInt() and 0xFF
+        if (first == 0) return null
+        var len = 1
+        while (len <= 8 && first and (0x80 ushr (len - 1)) == 0) len++
+        if (len > 8 || at + len > b.size) return null
+        var v = (first and (0xFF ushr len)).toLong()
+        for (k in 1 until len) v = (v shl 8) or (b[at + k].toLong() and 0xFF)
+        return v to len
+    }
+
+    private fun uint(b: ByteArray, at: Int, len: Int): Int {
+        var v = 0
+        for (k in 0 until len) v = (v shl 8) or (b[at + k].toInt() and 0xFF)
+        return v
+    }
+
+    private fun u32(b: ByteArray, at: Int): Long =
+        ((b[at].toLong() and 0xFF) shl 24) or ((b[at + 1].toLong() and 0xFF) shl 16) or
+            ((b[at + 2].toLong() and 0xFF) shl 8) or (b[at + 3].toLong() and 0xFF)
+
+    private val MP4_START = setOf("ftyp", "mdat", "free", "wide", "skip", "moov")
+}

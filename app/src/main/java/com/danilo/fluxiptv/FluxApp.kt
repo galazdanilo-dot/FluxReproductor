@@ -37,7 +37,7 @@ class FluxApp : Application(), ImageLoaderFactory {
             sp.edit().putBoolean("goldOnce", true).apply()
         }
         // las fotos de canales (1.7) se quitaron: se borran las que quedaron guardadas
-        Thread { java.io.File(filesDir, "thumbs").deleteRecursively() }.start()
+        Thread { java.io.File(filesDir, "thumbs").deleteRecursively(); deleteSharedPreferences("tmdbpl") }.start()
         // la vista previa consume una segunda conexión y otro decodificador: se apaga una vez en todos los equipos
         if (!sp.getBoolean("previewOffAll", false)) {
             prefs.update { it.copy(preview = false) }

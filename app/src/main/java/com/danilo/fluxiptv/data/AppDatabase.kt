@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Playlist::class, Category::class, Stream::class, Favorite::class, Program::class, WatchProgress::class],
-    version = 3,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -19,6 +19,22 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun progress(): ProgressDao
 
     companion object {
+        /** v5: fecha en que se agregó cada título (fila "Recién agregados"); listas vencidas para traerla */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE streams ADD COLUMN added INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE playlists SET lastUpdated = 0")
+            }
+        }
+
+        /** v4: género de cada título; las listas se marcan vencidas para que se vuelvan a bajar con él */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE streams ADD COLUMN genre TEXT")
+                db.execSQL("UPDATE playlists SET lastUpdated = 0")
+            }
+        }
+
         /** v3: favoritos por perfil (los existentes quedan en el perfil principal) */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -46,7 +62,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(ctx: Context): AppDatabase =
             Room.databaseBuilder(ctx, AppDatabase::class.java, "flux.db")
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration()
                 .build()
     }

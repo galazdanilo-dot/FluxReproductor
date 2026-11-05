@@ -97,6 +97,10 @@ interface LibraryDao {
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind AND categoryId = :cat ORDER BY sortOrder")
     suspend fun listByCategory(p: Long, kind: String, cat: String): List<Stream>
 
+    /** Los últimos agregados al panel (por fecha; si el panel no la informa, por número de id) */
+    @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind ORDER BY added DESC, CAST(streamId AS INTEGER) DESC LIMIT :n")
+    suspend fun listNewest(p: Long, kind: String, n: Int): List<Stream>
+
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind ORDER BY sortOrder")
     suspend fun listAllOfKind(p: Long, kind: String): List<Stream>
 
@@ -121,6 +125,17 @@ interface LibraryDao {
 
     @Query("SELECT COUNT(*) FROM streams WHERE playlistId = :p")
     suspend fun countStreams(p: Long): Int
+
+    /** Solo id, género y categoría (liviano: para armar las filas por género) */
+    @Query("SELECT streamId, genre, categoryId FROM streams WHERE playlistId = :p AND kind = :kind AND genre IS NOT NULL AND genre != '' ORDER BY sortOrder")
+    suspend fun genresOfKind(p: Long, kind: String): List<StreamGenre>
+
+    /** Solo id y nombre (liviano: para cruzar nombres con TMDB sin cargar sinopsis de 17 mil títulos) */
+    @Query("SELECT streamId, name FROM streams WHERE playlistId = :p AND kind = :kind")
+    suspend fun namesOfKind(p: Long, kind: String): List<StreamName>
+
+    @Query("SELECT COUNT(*) FROM streams WHERE playlistId = :p AND kind = :kind")
+    suspend fun countOfKind(p: Long, kind: String): Int
 
     @Query("DELETE FROM streams WHERE playlistId = :p")
     suspend fun deleteAllStreams(p: Long)
@@ -269,3 +284,9 @@ interface ProgressDao {
     @Query("DELETE FROM progress WHERE playlistId = :p")
     suspend fun deleteAll(p: Long)
 }
+
+/** id y nombre de un título (consulta liviana) */
+data class StreamName(val streamId: String, val name: String)
+
+/** id, género y categoría de un título (consulta liviana) */
+data class StreamGenre(val streamId: String, val genre: String?, val categoryId: String)

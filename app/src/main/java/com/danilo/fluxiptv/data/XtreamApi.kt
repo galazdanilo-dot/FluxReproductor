@@ -77,6 +77,8 @@ object XtreamApi {
             var epg: String? = null; var num = 0; var ext: String? = null
             var plot: String? = null; var rating: String? = null
             var archive = false; var archiveDays = 0
+            var genre: String? = null
+            var added = 0L
             reader.beginObject()
             while (reader.hasNext()) {
                 when (reader.nextName()) {
@@ -91,6 +93,8 @@ object XtreamApi {
                     "rating" -> rating = reader.str()
                     "tv_archive" -> archive = reader.str() == "1"
                     "tv_archive_duration" -> archiveDays = reader.str()?.toIntOrNull() ?: 0
+                    "added", "last_modified" -> added = maxOf(added, reader.str()?.toLongOrNull() ?: 0L)
+                    "genre" -> genre = if (kind == Kind.LIVE) { reader.skipValue(); null } else reader.str()?.trim()?.ifBlank { null }
                     else -> reader.skipValue()
                 }
             }
@@ -105,6 +109,8 @@ object XtreamApi {
                 ext = ext, plot = plot, rating = rating?.takeIf { it != "0" && it.isNotBlank() },
                 userAgent = null, gen = gen,
                 archiveDays = if (archive && kind == Kind.LIVE) archiveDays.coerceAtLeast(1) else 0,
+                genre = genre,
+                added = if (kind == Kind.LIVE) 0L else added,
             )
             if (batch.size >= batchSize) { onBatch(batch); batch = ArrayList(batchSize) }
         }
@@ -128,7 +134,23 @@ object XtreamApi {
     data class VodInfo(
         val title: String?, val year: String?, val rating: String?, val durationMin: Int?, val genre: String?,
         val cast: String?, val director: String?, val plot: String?, val backdrop: String?, val poster: String?,
+        /** tamaño del video según el panel (bloque "video"); 0 = no lo informa */
+        val videoW: Int = 0, val videoH: Int = 0,
     )
+
+    /** Bloque "video" de la ficha: { "width": 1920, "height": 1080, ... } → (ancho, alto) */
+    private fun readVideoSize(reader: JsonReader): Pair<Int, Int> {
+        if (reader.peek() != JsonToken.BEGIN_OBJECT) { reader.skipValue(); return 0 to 0 }
+        var w = 0; var h = 0
+        reader.beginObject()
+        while (reader.hasNext()) when (reader.nextName()) {
+            "width", "coded_width" -> reader.str()?.toIntOrNull()?.let { if (w == 0) w = it }
+            "height", "coded_height" -> reader.str()?.toIntOrNull()?.let { if (h == 0) h = it }
+            else -> reader.skipValue()
+        }
+        reader.endObject()
+        return w to h
+    }
 
     /** Texto o, si es un arreglo, su primer elemento no vacío (backdrop_path viene de las dos formas) */
     private fun JsonReader.strOrFirst(): String? = when (peek()) {
@@ -145,6 +167,7 @@ object XtreamApi {
         var title: String? = null; var year: String? = null; var rating: String? = null; var dur: Int? = null
         var genre: String? = null; var cast: String? = null; var director: String? = null; var plot: String? = null
         var backdrop: String? = null; var poster: String? = null
+        var vw = 0; var vh = 0
         reader.beginObject()
         while (reader.hasNext()) {
             when (reader.nextName()) {
@@ -165,11 +188,12 @@ object XtreamApi {
                 "plot", "description" -> reader.str()?.ifBlank { null }?.let { if (plot == null) plot = it }
                 "backdrop_path" -> backdrop = reader.strOrFirst()?.ifBlank { null }
                 "movie_image", "cover_big", "cover" -> reader.str()?.ifBlank { null }?.let { if (poster == null) poster = it }
+                "video" -> readVideoSize(reader).let { (w, h) -> vw = w; vh = h }
                 else -> reader.skipValue()
             }
         }
         reader.endObject()
-        return VodInfo(title, year, rating, dur, genre, cast, director, plot, backdrop, poster)
+        return VodInfo(title, year, rating, dur, genre, cast, director, plot, backdrop, poster, vw, vh)
     }
 
     /** Respuesta de get_vod_info: { "info": {...}, "movie_data": { "name": ... } } */
@@ -195,6 +219,8 @@ object XtreamApi {
     fun readSeriesInfo(reader: JsonReader): SeriesInfo {
         var plot: String? = null; var cover: String? = null; var details: VodInfo? = null
         val eps = ArrayList<Episode>()
+        var epVideo = 0 to 0   // las series no traen "video" en su ficha: se toma del primer episodio que lo informe
+        val onVideo: (Pair<Int, Int>) -> Unit = { if (epVideo.second == 0 && it.second > 0) epVideo = it }
         reader.beginObject()
         while (reader.hasNext()) {
             when (reader.nextName()) {
@@ -208,7 +234,7 @@ object XtreamApi {
                         reader.beginObject()
                         while (reader.hasNext()) {
                             val season = reader.nextName().toIntOrNull() ?: 0
-                            readEpisodeArray(reader, season, eps)
+                            readEpisodeArray(reader, season, eps, onVideo)
                         }
                         reader.endObject()
                     }
@@ -216,7 +242,7 @@ object XtreamApi {
                     JsonToken.BEGIN_ARRAY -> {
                         reader.beginArray()
                         var s = 1
-                        while (reader.hasNext()) readEpisodeArray(reader, s++, eps)
+                        while (reader.hasNext()) readEpisodeArray(reader, s++, eps, onVideo)
                         reader.endArray()
                     }
                     else -> reader.skipValue()
@@ -226,10 +252,12 @@ object XtreamApi {
         }
         reader.endObject()
         val seasons = eps.groupBy { it.season }.toSortedMap().mapValues { (_, v) -> v.sortedBy { it.number } }
+        if (details != null && details!!.videoH == 0 && epVideo.second > 0)
+            details = details!!.copy(videoW = epVideo.first, videoH = epVideo.second)
         return SeriesInfo(plot, cover, seasons, details)
     }
 
-    private fun readEpisodeArray(reader: JsonReader, seasonKey: Int, out: MutableList<Episode>) {
+    private fun readEpisodeArray(reader: JsonReader, seasonKey: Int, out: MutableList<Episode>, onVideo: (Pair<Int, Int>) -> Unit = {}) {
         if (reader.peek() != JsonToken.BEGIN_ARRAY) { reader.skipValue(); return }
         reader.beginArray()
         while (reader.hasNext()) {
@@ -248,6 +276,7 @@ object XtreamApi {
                         "movie_image" -> img = reader.str()
                         "plot" -> plot = reader.str()
                         "duration" -> dur = reader.str()
+                        "video" -> onVideo(readVideoSize(reader))
                         else -> reader.skipValue()
                     }
                     reader.endObject()

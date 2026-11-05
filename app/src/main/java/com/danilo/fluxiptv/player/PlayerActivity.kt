@@ -278,6 +278,8 @@ class PlayerActivity : ComponentActivity() {
     internal var nextEpSec by mutableIntStateOf(-1)      // segundos para el siguiente episodio (-1 = oculto)
     internal var introVisible by mutableStateOf(false)
     private var nextEpCancelled = false
+    /** ya se saltó la intro de este episodio: el botón no vuelve (tras el salto se seguía dentro del tramo) */
+    private var introSkipped = false
 
     // ---- aviso de partido (Mi equipo / recordatorios): sobre el video, porque la notificación no se ve
     internal var kickoff by mutableStateOf<com.danilo.fluxiptv.data.Reminder?>(null)
@@ -602,7 +604,7 @@ class PlayerActivity : ComponentActivity() {
         }
         reconnectJob?.cancel()
         zapJob?.cancel(); zapPreview = -1
-        nextEpCancelled = false; nextEpSec = -1; introVisible = false
+        nextEpCancelled = false; nextEpSec = -1; introVisible = false; introSkipped = false
         externalSub = null; subsResults = null; subsMsg = null
         if (!item.isLive && item.stream == null) clearNextIfStarted(item)
         if (item.isLive && speed != 1f) { speed = 1f; player?.setPlaybackSpeed(1f) }
@@ -1671,7 +1673,7 @@ class PlayerActivity : ComponentActivity() {
         val dur = p.duration
         val pos = p.currentPosition
         val knownDur = dur != C.TIME_UNSET && dur > 0
-        introVisible = p.isPlaying && pos in 8_000..200_000 && (!knownDur || dur > 12 * 60_000)
+        introVisible = !introSkipped && p.isPlaying && pos in 8_000..200_000 && (!knownDur || dur > 12 * 60_000)
         nextEpSec = if (index < items.size - 1 && !nextEpCancelled && knownDur && dur - pos <= 25_000)
             ((dur - pos) / 1000).toInt().coerceAtLeast(0) else -1
     }
@@ -1701,6 +1703,7 @@ class PlayerActivity : ComponentActivity() {
     internal fun skipIntro() {
         val p = player ?: return
         p.seekTo(p.currentPosition + 85_000)
+        introSkipped = true
         introVisible = false
         status = "⏭ Intro saltada"
         lifecycleScope.launch { delay(1200); if (status == "⏭ Intro saltada") status = null }

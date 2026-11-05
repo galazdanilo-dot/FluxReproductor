@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.danilo.fluxiptv.ui
 
 import androidx.compose.ui.input.key.type
@@ -9,8 +11,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material.icons.filled.Star
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.coroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.danilo.fluxiptv.data.Category
 import com.danilo.fluxiptv.data.Stream
 
 /** Lo que muestra la portada: la ficha del panel Xtream, completada con TMDB si hay clave */
@@ -59,10 +68,35 @@ data class VodCard(
     val director: String?,
     val plot: String?,
     val backdrop: String?,
+    /** calidad de imagen: "4K", "1080p", "720p", "SD" (null = no se sabe) */
+    val quality: String? = null,
+    /** el panel ya informó el tamaño del video: no hace falta leer el archivo */
+    val qualityKnown: Boolean = false,
 )
 
+/**
+ * Calidad de imagen de una película o serie. Primero el tamaño real que informa el panel (bloque
+ * "video" de la ficha); si no lo informa, lo que diga el nombre ("4K", "1080p", "FHD", "HD"…).
+ */
+fun videoQuality(w: Int, h: Int, name: String?): String? {
+    if (h > 0 || w > 0) return when {
+        h >= 1600 || w >= 3000 -> "4K"
+        h >= 900 || w >= 1700 -> "1080p"
+        h >= 600 || w >= 1200 -> "720p"
+        else -> "SD"
+    }
+    val n = name?.uppercase() ?: return null
+    return when {
+        Regex("\\b(4K|UHD|2160P?)\\b").containsMatchIn(n) -> "4K"
+        Regex("\\b(1080P?|FHD|FULL ?HD)\\b").containsMatchIn(n) -> "1080p"
+        Regex("\\b(720P?|HD)\\b").containsMatchIn(n) -> "720p"
+        Regex("\\b(480P?|SD|CAM|TS)\\b").containsMatchIn(n) -> "SD"
+        else -> null
+    }
+}
+
 /** Título enfocado y su posición dentro de la fila (para el contador "2 / 563") */
-data class VodFocus(val stream: Stream, val index: Int, val total: Int)
+data class VodFocus(val stream: Stream, val index: Int, val total: Int, val list: List<Stream> = emptyList())
 
 private fun fmtDuration(min: Int?): String? = when {
     min == null || min <= 0 -> null
@@ -73,27 +107,135 @@ private fun fmtDuration(min: Int?): String? = when {
 private fun fmtRating(r: String?): String? =
     r?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f", it) }
 
-/** Ficha del título: primero lo básico de la lista; luego el panel y TMDB a medida que llegan */
+/**
+ * Catálogo por nombre limpio, para cruzarlo con las tendencias. Armarlo con 17 mil películas toma
+ * un par de segundos en la TV: se guarda y se rehace solo si cambia la cantidad de títulos.
+ */
+private val nameIndexCache = HashMap<String, Pair<Int, Map<String, String>>>()
+/** nombre limpio → streamId */
+private suspend fun nameIndex(vm: MainViewModel, pid: Long, kind: String): Map<String, String> {
+    val k = "$pid:$kind"
+    val n = vm.repo.library.countOfKind(pid, kind)
+    synchronized(nameIndexCache) { nameIndexCache[k]?.let { if (it.first == n) return it.second } }
+    // se arma fuera de la pantalla: si la pantalla deja de esperar (3 s), igual termina y queda guardado
+    return vm.viewModelScope.async(kotlinx.coroutines.Dispatchers.Default) {
+        val m = HashMap<String, String>()
+        for (st in vm.repo.library.namesOfKind(pid, kind)) m.putIfAbsent(matchKey(st.name), st.streamId)
+        synchronized(nameIndexCache) { nameIndexCache[k] = n to m }
+        m as Map<String, String>
+    }.await()
+}
+
+/** id de las filas automáticas que van arriba de todo */
+private const val TOP_PREFIX = "__top:"
+
+/** Nombre para cruzar TMDB con el catálogo: sin prefijo de idioma, año, calidad, tildes ni signos */
+// letra por letra, sin expresiones regulares: con 14–17 mil títulos, las expresiones tomaban 10 s en la TV
+private fun matchKey(raw: String): String {
+    var s = raw
+    // prefijo de idioma o país: "ES - ", "LAT | "
+    val sep = s.indexOfFirst { it == '-' || it == '|' }
+    if (sep in 2..4 && s.substring(0, sep).trim().let { p -> p.length in 2..3 && p.all { it.isUpperCase() } }) s = s.substring(sep + 1)
+    val sb = StringBuilder(s.length)
+    var depth = 0
+    for (c in s) when {
+        c == '(' || c == '[' -> depth++
+        c == ')' || c == ']' -> if (depth > 0) depth--
+        depth > 0 -> {}
+        else -> { val l = foldChar(c); sb.append(if (l in 'a'..'z' || l in '0'..'9') l else ' ') }
+    }
+    return sb.split(' ').filter { w ->
+        w.isNotEmpty() && w !in DROP_WORDS &&
+            !(w.length == 4 && (w.startsWith("19") || w.startsWith("20")) && w.all { it.isDigit() })   // año
+    }.joinToString(" ")
+}
+private val DROP_WORDS = setOf("4k", "uhd", "fhd", "hd", "sd", "1080p", "720p", "hevc", "x265", "h264", "latino",
+    "castellano", "subtitulado", "subtitulada", "dual", "multi", "vose", "cam", "ts")
+private fun foldChar(c: Char): Char = when (val l = c.lowercaseChar()) {
+    'á', 'à', 'ä', 'â', 'ã' -> 'a'; 'é', 'è', 'ë', 'ê' -> 'e'; 'í', 'ì', 'ï', 'î' -> 'i'
+    'ó', 'ò', 'ö', 'ô', 'õ' -> 'o'; 'ú', 'ù', 'ü', 'û' -> 'u'; 'ñ' -> 'n'; 'ç' -> 'c'
+    else -> l
+}
+
+/** Fichas ya armadas (por título): volver a uno ya visto, o a uno precargado, es instantáneo */
+private val cardCache = java.util.concurrent.ConcurrentHashMap<String, VodCard>()
+private fun cardKey(s: Stream) = "${s.kind}:${s.streamId}"
+
+// sin imagen de fondo hasta tener la buena (antes salía el póster recortado y luego cambiaba: dos saltos y dos descargas)
+private fun basicCard(s: Stream) = VodCard(s.name, null, fmtRating(s.rating), null, null, null, null, s.plot, null,
+    quality = videoQuality(0, 0, s.name))
+
+/** Ficha completa: el panel y TMDB se piden A LA VEZ (antes uno tras otro: el doble de espera) */
+private suspend fun loadVodCard(vm: MainViewModel, s: Stream, isSeries: Boolean): VodCard = coroutineScope {
+    cardCache[cardKey(s)]?.let { return@coroutineScope it }
+    val p = vm.active.value
+    val provJob = async { if (p != null) vm.repo.vodInfo(p, s) else null }
+    val tmJob = async { try { vm.meta(s.name, isSeries) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } }
+    val prov = provJob.await()
+    val tm = tmJob.await()
+    val card = VodCard(
+        title = tm?.title ?: prov?.title?.takeIf { it.isNotBlank() } ?: s.name,
+        year = prov?.year ?: tm?.year,
+        rating = fmtRating(prov?.rating) ?: tm?.rating?.let { fmtRating(it.toString()) } ?: fmtRating(s.rating),
+        duration = fmtDuration(prov?.durationMin ?: tm?.runtime),
+        // el panel a veces lo manda en inglés ("Action & Adventure"): se pasa a español
+        genres = prov?.genre?.let { g -> com.danilo.fluxiptv.data.Genres.split(g).distinct().joinToString(", ").ifBlank { g } }
+            ?: tm?.genres?.take(2)?.joinToString(", ")?.ifBlank { null },
+        cast = prov?.cast ?: tm?.cast?.take(5)?.joinToString(", ")?.ifBlank { null },
+        director = prov?.director,
+        plot = tm?.overview?.ifBlank { null } ?: prov?.plot ?: s.plot,
+        backdrop = heroImage(tm?.backdrop ?: prov?.backdrop ?: tm?.poster ?: prov?.poster ?: s.logo),
+        quality = videoQuality(prov?.videoW ?: 0, prov?.videoH ?: 0, s.name),
+        qualityKnown = (prov?.videoH ?: 0) > 0 || p == null,
+    )
+    card.also { cardCache[cardKey(s)] = it }
+}
+
+/**
+ * Calidad leída del archivo (el panel no la informa): se pide APARTE de la ficha, porque leer el
+ * comienzo del video es lo más lento (1–3 s) y antes la ficha entera esperaba por ella.
+ */
+private val qualityCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+// de a una lectura a la vez: muchos paneles limitan las conexiones simultáneas de la cuenta
+private val probeLock = kotlinx.coroutines.sync.Mutex()
+internal suspend fun probeQuality(vm: MainViewModel, s: Stream): String? {
+    qualityCache[cardKey(s)]?.let { return it.ifEmpty { null } }
+    val p = vm.active.value ?: return null
+    return probeLock.withLock {
+        qualityCache[cardKey(s)]?.let { return@withLock it.ifEmpty { null } }
+        val q = vm.repo.videoSize(p, s)?.let { (w, h) -> videoQuality(w, h, null) }
+        qualityCache[cardKey(s)] = q ?: ""
+        q
+    }
+}
+
+/** Calidad ya conocida (leída antes) o, si no, la que dice el nombre ("… 4K") */
+internal fun knownQuality(s: Stream): String? =
+    qualityCache[cardKey(s)]?.takeIf { it.isNotEmpty() } ?: videoQuality(0, 0, s.name)
+
+/** Etiqueta de calidad: "1080p" con borde blanco */
+@Composable
+internal fun QualityBadge(q: String, modifier: Modifier = Modifier, fontSize: Int = 13) {
+    Text(q, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
+        modifier = modifier.border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 7.dp, vertical = 1.dp))
+}
+private fun VodCard.withQuality(s: Stream) = qualityCache[cardKey(s)]?.takeIf { it.isNotEmpty() }?.let { copy(quality = it) } ?: this
+
+/** Fondo de TMDB en 780 px en vez de 1280: la mitad de datos y de trabajo para la TV, y se ve igual */
+private fun heroImage(url: String?): String? = url?.replace("/t/p/w1280/", "/t/p/w780/")?.replace("/t/p/original/", "/t/p/w780/")
+
+/** Ficha del título: lo básico de la lista al tiro; luego la completa (o la guardada, si ya se vio) */
 @Composable
 fun rememberVodCard(vm: MainViewModel, s: Stream?, isSeries: Boolean): VodCard? {
-    val card by produceState<VodCard?>(null, s?.streamId) {
+    val card by produceState(s?.let { (cardCache[cardKey(it)] ?: basicCard(it)).withQuality(it) }, s?.streamId) {
         if (s == null) { value = null; return@produceState }
-        val basic = VodCard(s.name, null, fmtRating(s.rating), null, null, null, null, s.plot, s.logo)
-        value = basic
-        val p = vm.active.value
-        val prov = if (p != null) vm.repo.vodInfo(p, s) else null
-        val tm = try { vm.meta(s.name, isSeries) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-        value = VodCard(
-            title = tm?.title ?: prov?.title?.takeIf { it.isNotBlank() } ?: s.name,
-            year = prov?.year ?: tm?.year,
-            rating = fmtRating(prov?.rating) ?: tm?.rating?.let { fmtRating(it.toString()) } ?: basic.rating,
-            duration = fmtDuration(prov?.durationMin ?: tm?.runtime),
-            genres = prov?.genre ?: tm?.genres?.take(2)?.joinToString(", ")?.ifBlank { null },
-            cast = prov?.cast ?: tm?.cast?.take(5)?.joinToString(", ")?.ifBlank { null },
-            director = prov?.director,
-            plot = tm?.overview?.ifBlank { null } ?: prov?.plot ?: s.plot,
-            backdrop = tm?.backdrop ?: prov?.backdrop ?: tm?.poster ?: prov?.poster ?: s.logo,
-        )
+        val full = (cardCache[cardKey(s)] ?: run { value = basicCard(s).withQuality(s); loadVodCard(vm, s, isSeries) }).withQuality(s)
+        value = full
+        // el panel no informó la calidad: se lee del archivo y se agrega cuando llega
+        if (!qualityCache.containsKey(cardKey(s)) && !full.qualityKnown) {
+            probeQuality(vm, s)?.let { value = full.copy(quality = it) }
+        }
     }
     return card
 }
@@ -118,14 +260,57 @@ fun VodBrowse(
     val tick by vm.store.changes.collectAsState()
     val pid = active?.id ?: return
     // categorías visibles (sin las ocultas ni las bloqueadas con PIN)
-    val rowCats = remember(cats, tick, pid) {
-        val hidden = vm.store.hidden(pid, b.kind)
-        cats.filter { it.categoryId !in hidden && !it.name.startsWith("🔒") }
+    // filas automáticas, debajo de las categorías del panel: primero por plataforma (Netflix, Max…,
+    // según TMDB, que se va revisando en segundo plano) y luego por género (lo informa el panel)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // arriba de todo: lo más visto de la semana (TMDB) que esté en el catálogo, y lo último agregado.
+    // La lista espera a tenerlas (máx. 3 s): si llegaran después quedarían arriba, fuera de la vista,
+    // y correrían el número de cada fila (↑/↓ irían a la fila equivocada)
+    val topRows by produceState<Map<String, Pair<String, List<Stream>>>?>(null, pid, b.kind) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val out = LinkedHashMap<String, Pair<String, List<Stream>>>()
+            kotlinx.coroutines.withTimeoutOrNull(3_000) {
+                val trend = com.danilo.fluxiptv.data.Tmdb.trending(ctx, vm.settings.value.tmdbKey, b.kind == com.danilo.fluxiptv.data.Kind.SERIES)
+                if (trend.isNotEmpty()) {
+                    val byName = nameIndex(vm, pid, b.kind)
+                    val ids = trend.mapNotNull { names -> names.firstNotNullOfOrNull { byName[matchKey(it)] } }.distinct().take(40)
+                    val found = vm.repo.library.listByIds(pid, b.kind, ids).associateBy { it.streamId }
+                    val l = ids.mapNotNull { found[it] }   // en el orden de TMDB
+                    if (l.size >= 3) out[TOP_PREFIX + "trend"] = "Tendencias" to l
+                }
+            }
+            vm.repo.library.listNewest(pid, b.kind, 40).takeIf { it.size >= 3 }
+                ?.let { out[TOP_PREFIX + "new"] = "Recién agregados" to it }
+            out
+        }
     }
-    var focus by remember { mutableStateOf<VodFocus?>(null) }
-    var firstLoaded by remember { mutableStateOf<VodFocus?>(null) }
-    // la portada cambia cuando te detienes en un título (no en cada uno que pasa)
-    val shown by produceState<VodFocus?>(null, focus) { kotlinx.coroutines.delay(250); value = focus }
+    // filas por género (lo informa el panel), debajo de las categorías del panel. Consulta liviana
+    // (id y género, sin sinopsis ni nada más); cada fila trae sus títulos recién al aparecer
+    val autoRows by produceState<Map<String, Pair<String, List<String>>>>(emptyMap(), pid, b.kind, cats) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val visible = cats.mapTo(HashSet()) { it.categoryId }   // nada de categorías ocultas por el panel
+            val all = vm.repo.library.genresOfKind(pid, b.kind).filter { it.categoryId in visible }
+            com.danilo.fluxiptv.data.Genres.group(all).associateTo(LinkedHashMap()) { (g, l) ->
+                (com.danilo.fluxiptv.data.Genres.PREFIX + g.key) to (g.label to l.take(60).map { it.streamId })
+            }
+        }
+    }
+    val rowCats = remember(cats, tick, pid, autoRows, topRows) {
+        val hidden = vm.store.hidden(pid, b.kind)
+        val own = cats.filter { it.categoryId !in hidden && !it.name.startsWith("🔒") }
+        val ownKeys = own.mapTo(HashSet()) { com.danilo.fluxiptv.data.Genres.key(cleanCategoryName(it.name)) }
+        val rest = autoRows.mapNotNull { (id, v) ->
+            if (com.danilo.fluxiptv.data.Genres.key(v.first) in ownKeys) null   // el panel ya tiene esa categoría
+            else Category(pid, b.kind, id, v.first, 0, 0)
+        }
+        // Tendencias y Recién agregados primero (después de Favoritos); el resto, debajo de las del panel
+        val top = topRows.orEmpty().map { (id, v) -> Category(pid, b.kind, id, v.first, 0, 0) }
+        top + own + rest
+    }
+    // título con foco y el primero cargado: los lee SOLO la portada (VodHeroArea). Si los leyera esta
+    // pantalla, cada flecha volvía a armar todas las filas y sus pósters (150 ms por flecha en la TCL)
+    val focusState = remember { mutableStateOf<VodFocus?>(null) }
+    val firstLoadedState = remember { mutableStateOf<VodFocus?>(null) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val favOffset = if (favs.isNotEmpty()) 1 else 0
@@ -136,15 +321,20 @@ fun VodBrowse(
     var focusedRow by remember { mutableStateOf(-1) }
     var pendingRow by remember { mutableStateOf(-1) }      // fila que debe tomar el foco
     var pendingDir by remember { mutableStateOf(0) }       // -1 subiendo, +1 bajando (para saltar filas vacías)
-    val lastIdx = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+    // en qué póster quedó cada fila (mapa simple: se lee recién cuando la fila recibe el foco)
+    val lastIdx = remember { HashMap<Int, Int>() }
 
-    // al entrar a una fila, la lista se acomoda para mostrarla ENTERA (con su nombre arriba)
-    fun rowFocus(row: Int): (Stream, Int, Int) -> Unit = { s, i, n ->
-        focus = VodFocus(s, i, n)
-        focusedRow = row
-        lastIdx[row] = i
-        if (listState.firstVisibleItemIndex != row || listState.firstVisibleItemScrollOffset != 0) {
-            scope.launch { listState.animateScrollToItem(row) }
+    // al entrar a una fila, la lista se acomoda para mostrarla ENTERA (con su nombre arriba).
+    // Una función por fila, siempre la misma: así las filas no se rearman por recibir una nueva.
+    val rowFocusFns = remember { HashMap<Int, (Stream, Int, List<Stream>) -> Unit>() }
+    fun rowFocus(row: Int): (Stream, Int, List<Stream>) -> Unit = rowFocusFns.getOrPut(row) {
+        { s, i, l ->
+            focusState.value = VodFocus(s, i, l.size, l)
+            focusedRow = row
+            lastIdx[row] = i
+            if (listState.firstVisibleItemIndex != row || listState.firstVisibleItemScrollOffset != 0) {
+                scope.launch { listState.animateScrollToItem(row) }
+            }
         }
     }
     fun goToRow(target: Int, dir: Int) {
@@ -160,8 +350,15 @@ fun VodBrowse(
     }
     val focusDone: () -> Unit = { pendingRow = -1 }
 
+    // la lista vertical NO se acomoda sola al póster con foco: al moverse hacia el lado, el póster
+    // agrandado la hacía bajar un poco y rowFocus la volvía a subir (la fila "saltaba" y se perdía su
+    // nombre). Las filas se mueven solo con ↑/↓ (goToRow/rowFocus); las filas horizontales sí se acomodan.
+    val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
     Column(Modifier.fillMaxSize()) {
-        VodHero(vm, shown ?: firstLoaded, isSeries, Modifier.fillMaxWidth().height(224.dp))
+        // 196 dp (antes 224): así la fila con foco cabe entera, con el nombre bajo el póster agrandado
+        VodHeroArea(vm, focusState, firstLoadedState, isSeries, Modifier.fillMaxWidth().height(196.dp))
+        // la lista aparece con Tendencias y Recién agregados ya puestas (ver topRows)
+        if (topRows != null) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoVerticalBringIntoView) {
         LazyColumn(
             Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown || focusedRow < 0) return@onPreviewKeyEvent false
@@ -176,24 +373,77 @@ fun VodBrowse(
         ) {
             if (favs.isNotEmpty()) item(key = "__fav") {
                 VodRow("Favoritos", favs, favIds, progress, onOpen, onFav, rowFocus(0),
-                    wantFocus = pendingRow == 0, focusIndex = lastIdx[0] ?: 0, onEmpty = { skipEmpty(0) }, onFocused = focusDone)
+                    wantFocus = pendingRow == 0, focusIndex = lastIdx[0] ?: 0, onEmpty = { skipEmpty(0) }, onFocused = focusDone,
+                    rowSpec = rowSpec)
             }
             itemsIndexed(rowCats, key = { _, c -> c.categoryId }) { ci, c ->
                 // cada fila carga sus títulos recién cuando aparece en pantalla
-                val list by produceState<List<Stream>?>(null, pid, c.categoryId, tick) {
-                    value = vm.store.decorate(pid, vm.repo.library.listByCategory(pid, b.kind, c.categoryId))
+                // (el filtrado de ocultos/control parental, fuera del hilo principal)
+                val top = topRows?.get(c.categoryId)?.second
+                val genreIds = autoRows[c.categoryId]?.second
+                val list by produceState<List<Stream>?>(null, pid, c.categoryId, tick, top, genreIds) {
+                    val raw = when {
+                        top != null -> top
+                        // fila de género: sus títulos recién ahora (hasta 60), en el orden del panel
+                        genreIds != null -> {
+                            val found = vm.repo.library.listByIds(pid, b.kind, genreIds).associateBy { it.streamId }
+                            genreIds.mapNotNull { found[it] }
+                        }
+                        else -> null
+                    }?.let { l ->
+                        // en las automáticas, solo títulos de categorías visibles (nada oculto ni bloqueado con PIN)
+                        val ok = rowCats.mapTo(HashSet()) { it.categoryId }
+                        l.filter { it.categoryId in ok }
+                    } ?: vm.repo.library.listByCategory(pid, b.kind, c.categoryId)
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.store.decorate(pid, raw) }
                 }
                 // la portada parte mostrando el primer título disponible (nunca vacía)
                 androidx.compose.runtime.LaunchedEffect(list) {
                     val l = list
-                    if (firstLoaded == null && !l.isNullOrEmpty()) firstLoaded = VodFocus(l.first(), 0, l.size)
+                    if (firstLoadedState.value == null && !l.isNullOrEmpty()) firstLoadedState.value = VodFocus(l.first(), 0, l.size, l)
                 }
                 val row = ci + favOffset
                 VodRow(cleanCategoryName(c.name), list, favIds, progress, onOpen, onFav, rowFocus(row),
-                    wantFocus = pendingRow == row, focusIndex = lastIdx[row] ?: 0, onEmpty = { skipEmpty(row) }, onFocused = focusDone)
+                    wantFocus = pendingRow == row, focusIndex = lastIdx[row] ?: 0, onEmpty = { skipEmpty(row) }, onFocused = focusDone,
+                    rowSpec = rowSpec)
             }
         }
+        }
     }
+}
+
+/** La portada: cambia cuando te detienes en un título (no en cada uno que pasa) */
+@Composable
+private fun VodHeroArea(
+    vm: MainViewModel, focus: androidx.compose.runtime.State<VodFocus?>, firstLoaded: androidx.compose.runtime.State<VodFocus?>,
+    isSeries: Boolean, modifier: Modifier,
+) {
+    val f = focus.value
+    // espera corta antes de cambiar la portada (que no se rearme con cada flecha al pasar rápido);
+    // si la ficha ya está lista (vista o precargada), casi no se espera
+    val shown by produceState<VodFocus?>(null, f) {
+        kotlinx.coroutines.delay(if (f != null && cardCache.containsKey(cardKey(f.stream))) 90 else 220)
+        value = f
+    }
+    val cur = shown ?: firstLoaded.value
+    VodHero(vm, cur, isSeries, modifier)
+    // con el título quieto, se preparan los de al lado (ficha e imagen): al moverse, la portada ya está
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(cur) {
+        val c = cur ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
+        for (d in intArrayOf(1, 2, -1)) {
+            val n = c.list.getOrNull(c.index + d) ?: continue
+            val card = try { loadVodCard(vm, n, isSeries).also { if (!it.qualityKnown) probeQuality(vm, n) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { continue }
+            card.backdrop?.let { coil.Coil.imageLoader(ctx).enqueue(heroRequest(ctx, it)) }
+        }
+    }
+}
+
+/** No mover la lista para mostrar lo que tiene el foco (el movimiento lo maneja la pantalla) */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private object NoVerticalBringIntoView : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
 @Composable
@@ -204,11 +454,12 @@ private fun VodRow(
     progress: Set<String>,
     onOpen: (Stream) -> Unit,
     onFav: (Stream) -> Unit,
-    onFocus: (Stream, Int, Int) -> Unit,
+    onFocus: (Stream, Int, List<Stream>) -> Unit,
     wantFocus: Boolean = false,
     focusIndex: Int = 0,
     onEmpty: () -> Unit = {},
     onFocused: () -> Unit = {},
+    rowSpec: androidx.compose.foundation.gestures.BringIntoViewSpec? = null,
 ) {
     if (list != null && list.isEmpty()) {
         // categoría vacía: no ocupa lugar; si le tocaba el foco, se lo pasa a la siguiente
@@ -228,7 +479,7 @@ private fun VodRow(
         }
         onFocused()
     }
-    Column(Modifier.padding(top = 6.dp)) {
+    Column(Modifier.padding(top = 2.dp)) {
         Row(Modifier.padding(start = 36.dp, end = 36.dp), verticalAlignment = Alignment.Bottom) {
             Text(title, color = Color.White, fontSize = 22.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -243,16 +494,21 @@ private fun VodRow(
                 Text("Cargando…", color = FluxColors.TextDim, fontSize = 14.sp)
             }
         } else {
+            // la fila horizontal vuelve al comportamiento normal (sigue al póster con foco)
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (rowSpec ?: androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
+            ) {
             LazyRow(
                 state = rowState,
-                contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 8.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 8.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 itemsIndexed(list, key = { _, s -> s.streamId }, contentType = { _, _ -> 0 }) { i, s ->
                     RowPoster(s, s.streamId in favIds, "${s.kind}:${s.streamId}" in progress, onOpen, onFav,
-                        onFocus = { onFocus(s, i, list.size) },
+                        onFocus = { onFocus(s, i, list) },
                         modifier = if (i == idx) Modifier.focusRequester(target) else Modifier)
                 }
+            }
             }
         }
     }
@@ -264,9 +520,9 @@ private fun VodHero(vm: MainViewModel, pos: VodFocus?, isSeries: Boolean, modifi
     val s = pos?.stream
     val card = rememberVodCard(vm, s, isSeries)
     Box(modifier) {
-        val img = card?.backdrop ?: s?.logo
+        val img = card?.backdrop
         if (img != null) Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.62f)) {
-            Logo(img, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = s?.name ?: "")
+            HeroBackdrop(img)
             // velos para que el texto se lea sobre cualquier imagen
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                 0f to FluxColors.Bg, 0.35f to FluxColors.Bg.copy(alpha = 0.55f), 1f to Color.Transparent)))
@@ -281,6 +537,11 @@ private fun VodHero(vm: MainViewModel, pos: VodFocus?, isSeries: Boolean, modifi
                     maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 42.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // calidad de imagen, antes de abrir el título
+                    card.quality?.let {
+                        QualityBadge(it)
+                        Spacer(Modifier.width(10.dp))
+                    }
                     card.rating?.let {
                         Text(it, color = FluxColors.Bg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.background(FluxColors.Accent, RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 1.dp))
@@ -302,6 +563,26 @@ private fun VodHero(vm: MainViewModel, pos: VodFocus?, isSeries: Boolean, modifi
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 6.dp))
         }
     }
+}
+
+/** Pedido de la imagen grande de la portada (el mismo para precargar y para mostrar: así se reusa) */
+private fun heroRequest(ctx: android.content.Context, url: String, prev: String? = null) =
+    coil.request.ImageRequest.Builder(ctx).data(url)
+        .size(if (Perf.lite) 480 else 640, if (Perf.lite) 270 else 360)
+        .apply { if (prev != null && prev != url) placeholderMemoryCacheKey(prev) }
+        .build()
+
+/** Fondo de la portada: mientras baja la imagen nueva queda la anterior (sin parpadeo a negro) */
+@Composable
+private fun HeroBackdrop(url: String) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var prev by remember { mutableStateOf<String?>(null) }
+    val req = remember(url) { heroRequest(ctx, url, prev) }
+    coil.compose.AsyncImage(
+        model = req, contentDescription = null, contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+        onSuccess = { prev = url },
+    )
 }
 
 @Composable

@@ -31,14 +31,23 @@ object Tmdb {
     private val misses = ConcurrentHashMap.newKeySet<String>()
 
     /** "ES - Avengers: Endgame (2019) [4K]" -> ("Avengers: Endgame", 2019) */
+    // armadas una sola vez (antes se armaban en cada llamada: con 17 mil títulos, segundos de CPU)
+    private val RX_YEAR = Regex("[(\\[]?((19|20)\\d{2})[)\\]]?")
+    private val RX_PREFIX = Regex("^\\s*[A-Z]{2,3}\\s*[-|]\\s+")
+    private val RX_BRACKETS = Regex("[\\[(][^\\])]*[\\])]")
+    private val RX_TAGS = Regex("(?i)\\b(4k|uhd|fhd|hd|sd|1080p|720p|hevc|x265|h264|latino|castellano|subtitulad[oa]|dual|multi|vose|cam|ts)\\b")
+    private val RX_YEAR_WORD = Regex("\\b(19|20)\\d{2}\\b")
+    private val RX_SEP = Regex("[_.]")
+    private val RX_SPACES = Regex("\\s+")
+
     fun cleanName(raw: String): Pair<String, Int?> {
         var s = raw
-        val year = Regex("[(\\[]?((19|20)\\d{2})[)\\]]?").findAll(s).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
-        s = s.replace(Regex("^\\s*[A-Z]{2,3}\\s*[-|]\\s+"), "")                 // prefijo de idioma/país "ES - "
-        s = s.replace(Regex("[\\[(][^\\])]*[\\])]"), " ")                           // (2019) [4K] (Latino)
-        s = s.replace(Regex("(?i)\\b(4k|uhd|fhd|hd|sd|1080p|720p|hevc|x265|h264|latino|castellano|subtitulad[oa]|dual|multi|vose|cam|ts)\\b"), " ")
-        s = s.replace(Regex("\\b(19|20)\\d{2}\\b"), " ")
-        s = s.replace(Regex("[_.]"), " ").replace(Regex("\\s+"), " ").trim().trim('-', '|', ':').trim()
+        val year = RX_YEAR.findAll(s).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+        s = s.replace(RX_PREFIX, "")                 // prefijo de idioma/país "ES - "
+        s = s.replace(RX_BRACKETS, " ")              // (2019) [4K] (Latino)
+        s = s.replace(RX_TAGS, " ")
+        s = s.replace(RX_YEAR_WORD, " ")
+        s = s.replace(RX_SEP, " ").replace(RX_SPACES, " ").trim().trim('-', '|', ':').trim()
         return (if (s.isBlank()) raw else s) to year
     }
 
@@ -91,6 +100,45 @@ object Tmdb {
         }
     }
 
+    // tendencias: nombres (en español y originales) en orden, guardados unas horas
+    private val trendMem = ConcurrentHashMap<String, Pair<Long, List<List<String>>>>()
+
+    /**
+     * Lo más visto de la semana en TMDB (unos 100 títulos, en orden). Cada uno con su nombre en
+     * español y el original, para buscarlo en el catálogo. Se pide cada 6 h como máximo.
+     */
+    suspend fun trending(ctx: Context, apiKey: String, series: Boolean): List<List<String>> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext emptyList()
+        val k = if (series) "tv" else "movie"
+        val now = System.currentTimeMillis()
+        trendMem[k]?.let { if (now - it.first < 6 * 3_600_000L) return@withContext it.second }
+        val sp = ctx.getSharedPreferences("tmdbtrend", Context.MODE_PRIVATE)
+        val saved = sp.getString(k, null)?.let { j ->
+            try {
+                val o = JSONObject(j); val arr = o.getJSONArray("l")
+                o.getLong("at") to (0 until arr.length()).map { i -> arr.getString(i).split('|') }
+            } catch (_: Exception) { null }
+        }
+        if (saved != null && now - saved.first < 6 * 3_600_000L) { trendMem[k] = saved; return@withContext saved.second }
+        try {
+            val out = ArrayList<List<String>>()
+            for (page in 1..5) {
+                val res = get(apiKey, "trending/$k/week?language=es-ES&page=$page").optJSONArray("results") ?: break
+                for (i in 0 until res.length()) {
+                    val o = res.getJSONObject(i)
+                    val names = listOf(o.optString(if (series) "name" else "title"), o.optString(if (series) "original_name" else "original_title"))
+                        .filter { it.isNotBlank() }.distinct()
+                    if (names.isNotEmpty()) out += names
+                }
+            }
+            trendMem[k] = now to out
+            sp.edit().putString(k, JSONObject().put("at", now)
+                .put("l", org.json.JSONArray(out.map { it.joinToString("|") })).toString()).apply()
+            out
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { saved?.second ?: emptyList() }   // sin internet: las últimas que se tenían
+    }
+
     private fun get(apiKey: String, path: String): JSONObject {
         // acepta la "API Key" (v3) o el "token de lectura" largo (v4)
         val v4 = apiKey.length > 60
@@ -98,6 +146,8 @@ object Tmdb {
         val req = Request.Builder().url(url).apply { if (v4) header("Authorization", "Bearer $apiKey") }.build()
         return Net.api.newCall(req).execute().use { r ->
             if (r.code == 401) throw IllegalStateException("Clave de TMDB inválida")
+            // demasiadas consultas (429) u otro error: no es "sin resultados"
+            if (!r.isSuccessful) throw java.io.IOException("TMDB respondió ${r.code}")
             JSONObject(r.body!!.string())
         }
     }

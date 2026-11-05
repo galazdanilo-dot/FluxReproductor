@@ -98,6 +98,10 @@ data class Stream(
     val gen: Long,
     /** días de catch-up (TV archivo) del canal; 0 = no tiene */
     @ColumnInfo(defaultValue = "0") val archiveDays: Int = 0,
+    /** géneros que informa el panel ("Drama, Crimen"), para las filas automáticas por género */
+    val genre: String? = null,
+    /** cuándo se agregó al panel (segundos; en series, el último episodio nuevo). 0 = no se sabe */
+    @ColumnInfo(defaultValue = "0") val added: Long = 0,
 )
 
 @Entity(tableName = "favorites", primaryKeys = ["profileId", "playlistId", "kind", "streamId"])

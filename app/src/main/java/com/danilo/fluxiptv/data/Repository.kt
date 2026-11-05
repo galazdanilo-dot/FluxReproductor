@@ -361,6 +361,24 @@ class Repository(
         } catch (_: Exception) { null }
     }
 
+    /**
+     * Tamaño real del video de una película (o del primer episodio de una serie), leído del comienzo
+     * del archivo: el panel no lo informa. null en listas M3U o si no se pudo leer.
+     */
+    suspend fun videoSize(p0: Playlist, s: Stream): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        try {
+            val p = resolvePlaylist(p0, s.streamId)
+            if (p.type != PlaylistType.XTREAM) return@withContext null
+            val id = if (p0.type == PlaylistType.MASTER) splitMasterId(s.streamId)?.second ?: s.streamId else s.streamId
+            val url = if (s.kind == Kind.SERIES) {
+                val ep = seriesInfo(p0, s.streamId).seasons.values.firstOrNull()?.firstOrNull() ?: return@withContext null
+                XtreamApi.episodeUrl(p, ep.id, ep.ext)
+            } else XtreamApi.movieUrl(p, id, s.ext)
+            VideoProbe.size(url, ua(p))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { null }
+    }
+
     // ------------------------------------------------------------------ favoritos
 
     suspend fun toggleFavorite(s: Stream): Boolean = withContext(Dispatchers.IO) {

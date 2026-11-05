@@ -54,6 +54,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -303,6 +305,7 @@ private fun FloatingNav(section: Section, onSelect: (Section) -> Unit, modifier:
 }
 
 /** Pestañas superiores en TV: logo, secciones, buscar, perfil, hora y ajustes */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun TopNavBar(vm: MainViewModel, section: Section, active: Playlist?, onSelect: (Section) -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -322,6 +325,15 @@ private fun TopNavBar(vm: MainViewModel, section: Section, active: Playlist?, on
     Row(
         Modifier.fillMaxWidth()
             .background(FluxColors.Bg)
+            // al subir desde la pantalla (↑ desde la primera fila) el foco va a la pestaña activa, no a la
+            // que quede justo encima: esa cambiaba de sección (estando en Series se pasaba a Películas)
+            .focusProperties {
+                enter = { dir ->
+                    if (dir == androidx.compose.ui.focus.FocusDirection.Up && section in tabs) startFocus
+                    else androidx.compose.ui.focus.FocusRequester.Default
+                }
+            }
+            .focusGroup()
             .padding(start = 28.dp, end = 24.dp, top = 6.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -121,6 +121,15 @@ private fun LibraryResults(vm: MainViewModel, q: String) {
                     Spacer(Modifier.width(12.dp))
                     Text(s.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f))
+                    // películas y series: la calidad de imagen (la del nombre al tiro; si no, se lee del archivo)
+                    if (s.kind == Kind.MOVIE || s.kind == Kind.SERIES) {
+                        val quality by androidx.compose.runtime.produceState(knownQuality(s), s.kind, s.streamId) {
+                            if (value != null) return@produceState
+                            kotlinx.coroutines.delay(400)   // al pasar rápido por la lista no se lee nada
+                            value = probeQuality(vm, s)
+                        }
+                        quality?.let { QualityBadge(it, Modifier.padding(end = 10.dp), fontSize = 12) }
+                    }
                     Text(kindLabel(s.kind), color = FluxColors.TextDim, fontSize = 12.sp)
                 }
             }
