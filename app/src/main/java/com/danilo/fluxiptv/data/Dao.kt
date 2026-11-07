@@ -197,7 +197,7 @@ interface EpgDao {
                   s.categoryId AS sCategoryId, s.archiveDays AS sArchiveDays
            FROM programs p INNER JOIN streams s
              ON s.playlistId = p.playlistId AND s.kind = 'live' AND s.epgId = p.channelEpgId
-           WHERE p.playlistId = :p AND p.stop > :from AND p.start < :to AND (
+           WHERE p.playlistId = :p AND p.start >= :from - 21600000 AND p.start < :to AND p.stop > :from AND (
                  p.title LIKE '% vs %' OR p.title LIKE '% vs. %' OR p.title LIKE '% v %' OR p.title LIKE '% x %'
               OR p.title LIKE '% @ %'
               OR p.title LIKE '%liga%' OR p.title LIKE '%copa%' OR p.title LIKE '%champions%' OR p.title LIKE '%premier%'
@@ -233,7 +233,7 @@ interface EpgDao {
                   s.categoryId AS sCategoryId, s.archiveDays AS sArchiveDays
            FROM programs p INNER JOIN streams s
              ON s.playlistId = p.playlistId AND s.kind = 'live' AND s.epgId = p.channelEpgId
-           WHERE p.playlistId = :p AND p.stop > :from AND p.start < :to AND p.title LIKE :pattern
+           WHERE p.playlistId = :p AND p.start >= :from - 21600000 AND p.start < :to AND p.stop > :from AND p.title LIKE :pattern
            GROUP BY p.id ORDER BY p.start LIMIT 500"""
     )
     suspend fun titleLike(p: Long, from: Long, to: Long, pattern: String): List<ProgramHit>

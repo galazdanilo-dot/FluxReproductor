@@ -21,11 +21,15 @@ data class AgendaItem(
     val sport: Sport = Sport.OTRO,
     /** viene de un canal-evento (el partido está en el nombre del canal, no en la guía) */
     val isEvent: Boolean = false,
+    /** está en la agenda de la página (futbolenvivochile.com): es en vivo, no repetición */
+    val isWeb: Boolean = false,
 )
 
 object Agenda {
     /** marca de los programas armados desde el nombre de un canal-evento */
     const val EVENT_EPG = "__evento__"
+    /** marca de los partidos que vienen de la página de partidos */
+    const val WEB_EPG = "__web__"
     /** duración supuesta de un canal-evento (el nombre solo trae la hora de inicio) */
     private const val EVENT_LEN = 3 * 3_600_000L
 
@@ -76,8 +80,11 @@ object Agenda {
                 title = first.program.title, start = first.program.start, stop = list.maxOf { it.program.stop },
                 channels = list.distinctBy { it.sStreamId }.sortedBy { it.sNum },
                 isMatch = isMatch(first.program.title, sportsChannel || event),
-                sport = sportOf(first.program.title, context),
+                // lo que está en la página de partidos es fútbol; un canal-evento solo dice su deporte en el título
+                sport = if (list.any { it.program.channelEpgId == WEB_EPG }) Sport.FUTBOL
+                    else sportOf(first.program.title, if (event) "" else context, event),
                 isEvent = event,
+                isWeb = list.any { it.program.channelEpgId == WEB_EPG },
             )
         }
         return mergeSameMatch(items).sortedWith(compareBy<AgendaItem> { it.start }.thenByDescending { it.channels.size })
@@ -167,11 +174,14 @@ object Agenda {
         "espanol", "english", "vivo", "live",
     )
 
-    private fun teamWords(s: String): Set<String> = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
-        .split(Regex("[^a-z0-9]+"))
-        .filter { it.length >= 3 && it !in stopWords }
-        .toSet()
+    private fun teamWords(s: String): Set<String> {
+        val all = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length >= 3 }
+        // "Athletic Club" son puras palabras comunes: entonces se usan igual
+        return all.filter { it !in stopWords }.ifEmpty { all }.toSet()
+    }
 
     /** Los dos lados de un partido ("Fútbol: A vs B" -> [A, B]), o null si el título no tiene esa forma */
     fun matchSides(title: String): List<String>? {
@@ -186,11 +196,38 @@ object Agenda {
     }
 
     private fun sameMatch(x: AgendaItem, y: AgendaItem, teamsOf: (String) -> Pair<Set<String>, Set<String>>?): Boolean {
-        if (!x.isMatch || !y.isMatch || kotlin.math.abs(x.start - y.start) > 30 * 60_000L) return false
+        // los canales-evento traen una hora aproximada (a veces la de apertura de la transmisión)
+        val window = if (x.isEvent || y.isEvent) 90 * 60_000L else 30 * 60_000L
+        if (!x.isMatch || !y.isMatch || kotlin.math.abs(x.start - y.start) > window) return false
         val (a1, a2) = teamsOf(x.title) ?: return false
         val (b1, b2) = teamsOf(y.title) ?: return false
         fun hit(p: Set<String>, q: Set<String>) = p.any { it in q }
-        return (hit(a1, b1) && hit(a2, b2)) || (hit(a1, b2) && hit(a2, b1))
+        // abreviado: "Ath. Bilbao" / "Athletic Club" ("ath" es el comienzo de "athletic")
+        fun near(p: Set<String>, q: Set<String>) = hit(p, q) || p.any { x -> q.any { y -> x.startsWith(y) || y.startsWith(x) } }
+        // a la misma hora (±15 min) basta un equipo igual y el otro parecido
+        val close = kotlin.math.abs(x.start - y.start) <= 15 * 60_000L
+        return (hit(a1, b1) && hit(a2, b2)) || (hit(a1, b2) && hit(a2, b1)) ||
+            (close && ((hit(a1, b1) && near(a2, b2)) || (near(a1, b1) && hit(a2, b2)) ||
+                (hit(a1, b2) && near(a2, b1)) || (near(a1, b2) && hit(a2, b1))))
+    }
+
+    /** Los mismos dos equipos, a cualquier hora (para reconocer repeticiones de un partido) */
+    // los equipos de cada título se calculan una vez (se compara cada partido contra todos los de la página)
+    private val teamMemo = object : LinkedHashMap<String, Pair<Set<String>, Set<String>>?>(512, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Set<String>, Set<String>>?>) = size > 4000
+    }
+    private fun teamsCached(t: String): Pair<Set<String>, Set<String>>? = synchronized(teamMemo) {
+        if (teamMemo.containsKey(t)) teamMemo[t] else teams(t).also { teamMemo[t] = it }
+    }
+
+    fun sameTeams(x: String, y: String): Boolean {
+        val (a1, a2) = teamsCached(x) ?: return false
+        val (b1, b2) = teamsCached(y) ?: return false
+        fun hit(p: Set<String>, q: Set<String>) = p.any { it in q }
+        // un equipo igual y el otro igual o abreviado ("Ath. Bilbao" / "Athletic Club")
+        fun near(p: Set<String>, q: Set<String>) = hit(p, q) || p.any { a -> q.any { b -> a.startsWith(b) || b.startsWith(a) } }
+        return (hit(a1, b1) && near(a2, b2)) || (near(a1, b1) && hit(a2, b2)) ||
+            (hit(a1, b2) && near(a2, b1)) || (near(a1, b2) && hit(a2, b1))
     }
 
     /** Une el mismo partido escrito distinto en cada canal ("Colo-Colo vs U. de Chile" / "Colo Colo - Universidad de Chile") */
@@ -208,8 +245,10 @@ object Agenda {
             out[i] = keep.copy(
                 start = minOf(o.start, n.start), stop = maxOf(o.stop, n.stop),
                 channels = (o.channels + n.channels).distinctBy { it.sStreamId }.sortedBy { it.sNum },
-                sport = if (keep.sport == Sport.OTRO) (if (o.sport != Sport.OTRO) o.sport else n.sport) else keep.sport,
+                sport = if (o.isWeb || n.isWeb) Sport.FUTBOL
+                    else if (keep.sport == Sport.OTRO) (if (o.sport != Sport.OTRO) o.sport else n.sport) else keep.sport,
                 isEvent = o.isEvent && n.isEvent,
+                isWeb = o.isWeb || n.isWeb,
             )
         }
         return out
@@ -219,12 +258,13 @@ object Agenda {
 
     private val sportRx = listOf(
         Sport.BASKET to Regex("(?i)(\\bnba\\b|wnba|basket|b[aá]squet|baloncesto|euroliga|euroleague|\\bacb\\b|ncaab|liga nacional de b)"),
-        Sport.AMERICANO to Regex("(?i)(\\bnfl\\b|ncaaf|super ?bowl|f[uú]tbol americano|american football|redzone)"),
+        Sport.AMERICANO to Regex("(?i)(\\bnfl\\b|ncaaf|college football|cfb\\b|super ?bowl|f[uú]tbol americano|american football|redzone)"),
         Sport.TENIS to Regex("(?i)(tenis|tennis|\\batp\\b|\\bwta\\b|roland|wimbledon|us open|copa davis|davis cup|abierto de)"),
         Sport.MOTOR to Regex("(?i)(\\bf1\\b|f[oó]rmula|motogp|nascar|indycar|rally|dakar|gran premio|\\bgp\\b|superbike|turismo carretera)"),
-        Sport.COMBATE to Regex("(?i)(\\bufc\\b|boxeo|boxing|\\bwwe\\b|lucha libre|\\bmma\\b|bellator|\\bpfl\\b|velada|fighting|kickboxing|\\blfa\\b|one championship)"),
+        Sport.COMBATE to Regex("(?i)(\\bufc\\b|boxeo|boxing|\\bwwe\\b|lucha libre|\\bmma\\b|bellator|\\bpfl\\b|velada|fighting|kickboxing|\\blfa\\b|one championship|" +
+            "oktagon|\\bbkfc\\b|bare knuckle|\\bglory\\b|petrosyan|fight night|\\bpelea|\\bk-?1\\b|\\bksw\\b|\\bcage\\b|\\bpbc\\b|matchroom|top rank|golden boy)"),
         // deportes sin chip propio: antes del fútbol, si no "PGA Tour - The Cut" contaba como partido de fútbol
-        Sport.OTRO to Regex("(?i)(\\bgolf\\b|\\bpga\\b|\\blpga\\b|curling|ciclismo|cycling|tour de france|atletismo|athletics|nataci[oó]n|swimming|" +
+        Sport.OTRO to Regex("(?i)(\\bgolf\\b|\\bpga\\b|\\blpga\\b|curling|medicine hat|grand slam of curling|\\bnhrl\\b|robot|ciclismo|cycling|tour de france|atletismo|athletics|nataci[oó]n|swimming|" +
             "v[oó]ley|volleyball|handball|balonmano|hockey|\\bnhl\\b|b[eé]isbol|baseball|\\bmlb\\b|cricket|darts|dardos|snooker|e-?sports)"),
         Sport.FUTBOL to Regex("(?i)(f[uú]tbol|soccer|\\bliga\\b|laliga|copa|champions|premier|libertadores|sudamericana|serie a|bundesliga|primera divisi|ligue 1|eredivisie|\\bmls\\b|liga mx|uefa|fifa|europa league|conference league|campeonato|torneo)"),
     )
@@ -244,7 +284,7 @@ object Agenda {
     )
 
     /** Por el título primero (es lo más fiable); si no dice, por canal, categoría y descripción */
-    private fun sportOf(title: String, context: String): Sport {
+    private fun sportOf(title: String, context: String, event: Boolean = false): Sport {
         sportRx.firstOrNull { it.second.containsMatchIn(title) }?.let { return it.first }
         // los dos equipos son de la NBA / NFL (los dos: un solo apodo como "Heat" o "Magic" no basta)
         teams(title)?.let { (a, b) ->
@@ -254,6 +294,8 @@ object Agenda {
         // "A vs B" sin más datos en Latinoamérica es casi siempre fútbol; "A @ B" es de EE.UU.
         val usStyle = Regex("\\s@\\s").containsMatchIn(title)
         sportRx.firstOrNull { it.second.containsMatchIn(context) && !(usStyle && it.first == Sport.FUTBOL) }?.let { return it.first }
+        // en un canal-evento "A - B" puede ser cualquier deporte (béisbol sub-23, básquet portugués): no se adivina
+        if (event) return Sport.OTRO
         return if (!usStyle && (vsRx.containsMatchIn(title) || dashRx.containsMatchIn(title))) Sport.FUTBOL else Sport.OTRO
     }
 

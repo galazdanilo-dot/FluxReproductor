@@ -77,6 +77,8 @@ data class Category(
         Index(value = ["playlistId", "kind", "categoryId", "sortOrder"]),
         Index(value = ["playlistId", "kind", "num"]),
         Index(value = ["playlistId", "gen"]),
+        // la agenda une cada programa de la guía con su canal por el id de guía
+        Index(value = ["playlistId", "kind", "epgId"]),
     ],
 )
 data class Stream(
@@ -121,6 +123,8 @@ data class Favorite(
     indices = [
         Index(value = ["playlistId", "channelEpgId", "start"]),
         Index(value = ["playlistId", "stop"]),
+        // la agenda busca por hora de inicio en un día (con "stop" recorría toda la semana)
+        Index(value = ["playlistId", "start"]),
     ],
 )
 data class Program(

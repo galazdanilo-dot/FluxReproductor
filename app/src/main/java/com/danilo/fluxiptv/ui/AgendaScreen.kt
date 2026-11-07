@@ -60,7 +60,8 @@ fun AgendaScreen(vm: MainViewModel) {
     val sync by vm.sync.collectAsState()
     val active by vm.active.collectAsState()
     var sport by remember { mutableStateOf<Sport?>(null) }
-    LaunchedEffect(day, active?.id, sync.epgRunning) { items = null; items = vm.agenda(day) }
+    val webVer by vm.webAgendaVersion.collectAsState()
+    LaunchedEffect(day, active?.id, sync.epgRunning, webVer) { items = null; items = vm.agenda(day) }
     // los canales-evento cuentan como partido aunque no digan "vs" (UFC, F1, etc.)
     val byType = items?.filter { !onlyMatches || it.isMatch || it.isEvent }
     // deportes que hay este día, para los chips (el más frecuente primero)

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Playlist::class, Category::class, Stream::class, Favorite::class, Program::class, WatchProgress::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -19,6 +19,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun progress(): ProgressDao
 
     companion object {
+        /** v7: índices para la agenda (tardaba 20-30 s en armarse en la TV) */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_streams_playlistId_kind_epgId` ON `streams` (`playlistId`, `kind`, `epgId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_programs_playlistId_start` ON `programs` (`playlistId`, `start`)")
+            }
+        }
+
         /** v6: las series de las listas M3U se arman (antes eran películas sueltas): esas listas se releen */
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -69,7 +77,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(ctx: Context): AppDatabase =
             Room.databaseBuilder(ctx, AppDatabase::class.java, "flux.db")
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .fallbackToDestructiveMigration()
                 .build()
     }

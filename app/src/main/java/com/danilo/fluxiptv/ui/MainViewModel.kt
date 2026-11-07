@@ -220,9 +220,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         suspend fun build(h: List<com.danilo.fluxiptv.data.ProgramHit>) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             com.danilo.fluxiptv.data.Agenda.build(h, names, blocked)
         }
-        val own = build(hits + events)
+        // partidos de fútbol con su canal, desde la página (lo guardado; si está viejo se pide de nuevo aparte)
+        val web = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { webHits(p, streams, names, from, dayEnd) }
+            .filter { it.program.start >= dayStart || dayOffset == 0 }
+        refreshWebAgenda()
+        val webDay = webCovers(from, dayEnd)
+        val own = liveOnly(build(hits + events + web), webDay)
         agendaNote.value = null
-        if (own.any { it.isMatch }) return own
+        // la guía de esta lista trae partidos (no solo los de la página)
+        if (own.any { it.isMatch && it.channels.any { c -> c.program.channelEpgId != WEB_EPG } }) return own
         // la guía de esta lista no trae partidos (puede traer noticieros o programas de deporte): probar la de otra lista
         val (borrowed, from2) = borrowHits(p, streams, accept = { h -> build(h).any { it.isMatch } }) { q, qStreams ->
             val qNames = repo.library.categoriesOf(q, Kind.LIVE).associate { it.categoryId to it.name }
@@ -232,12 +238,108 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.mapNotNull { it.epgId }.distinct())
         }
         agendaNote.value = when {
+            from2 == null && web.isNotEmpty() -> "La guía de \"${p.name.trim()}\" no trae partidos: los de fútbol salen de futbolenvivochile.com, con los canales de tu lista que los transmiten."
             from2 != null -> "\"${p.name.trim()}\" no trae partidos en su guía: uso la guía de \"$from2\" con los canales de esta lista que se llaman igual."
             repo.epg.count(p.id) == 0 -> "\"${p.name.trim()}\" no trae guía de programas (EPG), y en tus otras listas no encontré partidos en canales que se llamen igual."
             else -> "La guía de \"${p.name.trim()}\" no trae partidos, y en tus otras listas no encontré partidos en canales que se llamen igual."
         }
-        return if (from2 != null) build(hits + borrowed + events) else own
+        return (if (from2 != null) liveOnly(build(hits + borrowed + events + web), webDay) else own)
     }
+
+    /** La página trae partidos para este rango (si no, no se puede saber qué es repetición) */
+    private fun webCovers(from: Long, to: Long) = com.danilo.fluxiptv.data.WebAgenda.cached(getApplication())
+        .count { it.start in from..to || (it.start < from && it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > from) } >= 5
+
+    private val liveMarkRx = Regex("(?i)(\\(l\\)|\\ben vivo\\b|\\blive\\b|\\ben directo\\b|\\bvivo\\b)")
+
+    /**
+     * Solo en vivo: la guía repite mucho fútbol (el partido de la mañana a la noche, el de ayer). Si
+     * la página trae los partidos del día, un partido de fútbol de la guía que no está en ella (o
+     * está a otra hora) es repetición. Quedan los canales-evento y lo que la guía marca "en vivo".
+     */
+    private fun liveOnly(items: List<com.danilo.fluxiptv.data.AgendaItem>, webDay: Boolean): List<com.danilo.fluxiptv.data.AgendaItem> {
+        if (!webDay) return items
+        // todos los partidos de la página, también los que van por canales que la lista no tiene
+        val page = com.danilo.fluxiptv.data.WebAgenda.cached(getApplication()).map { "${it.home} vs ${it.away}" to it.start }
+        return items.filter { a ->
+            if (a.isWeb || a.isEvent || a.sport != com.danilo.fluxiptv.data.Sport.FUTBOL) return@filter true
+            val same = page.filter { (t, _) -> com.danilo.fluxiptv.data.Agenda.sameTeams(t, a.title) }
+            when {
+                // el partido de la página a la misma hora: es el en vivo
+                same.any { (_, st) -> kotlin.math.abs(st - a.start) <= 30 * 60_000L } -> true
+                // el partido de la página a otra hora: repetición (aunque la guía diga "En Vivo")
+                same.isNotEmpty() -> false
+                // no está en la página: solo si la guía lo marca en vivo
+                else -> liveMarkRx.containsMatchIn(a.title)
+            }
+        }
+    }
+
+    /** Sube cuando llegan partidos nuevos de la página: la agenda abierta se vuelve a armar */
+    val webAgendaVersion = MutableStateFlow(0)
+
+    private fun refreshWebAgenda() {
+        val ctx = getApplication<android.app.Application>()
+        if (!com.danilo.fluxiptv.data.WebAgenda.isStale(ctx)) return
+        viewModelScope.launch {
+            if (com.danilo.fluxiptv.data.WebAgenda.refresh(ctx)) { webAgendaVersion.value++; refreshTeam() }
+        }
+    }
+
+    @Volatile private var webIndex: Triple<Long, Int, HashMap<String, MutableList<Stream>>>? = null
+
+    /**
+     * Partidos de la página pasados a los canales de esta lista: "ESPN 4" calza con "ESPN 4 HD" o
+     * "ESPN 4 CL *FHD", nunca con "ESPN 2". Si la lista trae el mismo canal de varios países, se
+     * prefiere el de Chile (la página es de Chile y cada país pasa partidos distintos).
+     */
+    private fun webHits(p: Playlist, streams: List<Stream>, names: Map<String, String>, from: Long, to: Long): List<com.danilo.fluxiptv.data.ProgramHit> {
+        val matches = com.danilo.fluxiptv.data.WebAgenda.cached(getApplication())
+            .filter { it.start < to && it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > from }
+        if (matches.isEmpty()) return emptyList()
+        // índice de nombres: se arma una vez por lista (son miles de canales)
+        val byKey = webIndex?.takeIf { it.first == p.id && it.second == streams.size }?.third
+            ?: HashMap<String, MutableList<Stream>>().also { m ->
+                streams.forEach { s -> webKey(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
+                webIndex = Triple(p.id, streams.size, m)
+            }
+        val found = HashMap<String, List<Stream>>()
+        fun streamsFor(ch: String) = found.getOrPut(ch) {
+            val all = webKey(ch)?.let { byKey[it] }.orEmpty()
+            val chile = all.filter { s -> chileRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) || chileRx.containsMatchIn(names[s.categoryId].orEmpty()) }
+            val plain = all.filter { s -> !countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) }
+            // de Chile y los que no dicen país; si no hay, cualquiera. Mejor calidad primero, máx. 3
+            (chile + plain).distinct().ifEmpty { all }.sortedWith(compareByDescending<Stream> { it in chile }
+                .thenByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) }).take(3)
+        }
+        val out = ArrayList<com.danilo.fluxiptv.data.ProgramHit>()
+        for (m in matches) {
+            val title = "${m.home} vs ${m.away}"
+            for (ch in com.danilo.fluxiptv.data.WebAgenda.tvChannels(m)) for (s in streamsFor(ch)) {
+                out += com.danilo.fluxiptv.data.ProgramHit(
+                    Program(playlistId = p.id, channelEpgId = WEB_EPG, start = m.start, stop = m.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN,
+                        title = title, desc = m.competition, gen = 0),
+                    sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+                )
+            }
+        }
+        return out.distinctBy { it.program.title + it.program.start + it.sStreamId }
+    }
+    private val chileRx = Regex("(?i)(^\\W*(CL|CHI)\\b|\\b(CL|CHI)\\W*$|chile)")
+    // país al principio o al final del nombre: "CL ESPN 4", "ESPN 4 CL", "ESPN 5 SUR"
+    private val countryAnyRx = Regex("^(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|LA|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE)\\s+|\\s+(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE|CHILE|ARGENTINA|MEXICO|COLOMBIA)$")
+    /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
+    private val dsportsRx = Regex("^(DIRECTV SPORTS?|D ?SPORTS?)\\b")
+    private fun webKey(name: String): String? {
+        var b = com.danilo.fluxiptv.player.Variants.base(name.replace("+", " PLUS ")).replace("/", " ")
+        repeat(2) { b = b.replace(countryAnyRx, "").trim() }
+        // DSports se escribe de mil formas: "DSPORT", "D SPORTS", "DIRECTV SPORTS"
+        b = b.replace(dsportsRx, "DSPORT")
+        // "DSports (610)" de la página es el 1: en las listas sale "D.SPORTS 1"
+        if (b == "DSPORT") b = "DSPORT 1"
+        return b.replace(Regex("\\s+"), " ").takeIf { it.length >= 2 }
+    }
+    private val WEB_EPG = com.danilo.fluxiptv.data.Agenda.WEB_EPG
 
     /** Aviso bajo la agenda cuando la lista no tiene guía propia (o se usa la de otra lista) */
     val agendaNote = MutableStateFlow<String?>(null)
@@ -518,11 +620,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hits = find(p.id).ifEmpty { borrowHits(p, streams) { q, _ -> find(q) }.first }
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end), names, blocked)
+            liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end) +
+                webHits(p, streams, names, now, end), names, blocked), webCovers(now, end))
         }
     }
 
     private fun refreshTeam() {
+        refreshWebAgenda()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val teams = myTeamList()
             val p = active.value
