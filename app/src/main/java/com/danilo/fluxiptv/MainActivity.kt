@@ -40,6 +40,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Algunos inicios de TV (Xiaomi) abren OTRA pantalla principal encima si la app ya estaba
+        // abierta; con "abrir en el último canal" se sumaba además otro reproductor, y se apilaban
+        // (medido: 6 pantallas, 3 reproductores vivos). Si ya hay app abierta, se vuelve a ella tal cual.
+        if (!isTaskRoot && intent?.action == android.content.Intent.ACTION_MAIN &&
+            (intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) || intent.hasCategory(android.content.Intent.CATEGORY_LEANBACK_LAUNCHER))
+        ) { finish(); return }
         setContent { FluxTheme { AppRoot(vm) } }
         openSectionFrom(intent)
         // "Abrir en el último canal": solo al abrir la app (no al volver del reproductor ni al rotar)

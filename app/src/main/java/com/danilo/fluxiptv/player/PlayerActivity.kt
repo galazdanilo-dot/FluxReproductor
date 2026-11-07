@@ -346,6 +346,10 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // un solo reproductor vivo: si quedó otro abajo en la pila (se abrió la app de nuevo desde el
+        // inicio de la TV, una tarjeta, el celular…), se cierra y suelta su conexión y su memoria
+        liveInstance?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()
+        liveInstance = java.lang.ref.WeakReference(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
 
@@ -1086,6 +1090,8 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             while (isActive) {
                 delay(1000)
+                // detenido en el fondo (Home, otra pantalla encima): no vigilar ni reconectar nada
+                if (!inForeground && castTarget == null) continue
                 checkSleep()
                 if (statsOn) updateStats()
                 if (showBanner) updateSignal()
@@ -1957,6 +1963,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** El reproductor abierto (para no tener dos a la vez) */
+        private var liveInstance: java.lang.ref.WeakReference<PlayerActivity>? = null
+
         /** Hay un canal en pantalla: la revisión de canales caídos espera (cuentas de 1 conexión) */
         @Volatile var playing = false
         private const val MAX_ATTEMPTS = 15

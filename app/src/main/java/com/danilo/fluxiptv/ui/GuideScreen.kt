@@ -1,5 +1,7 @@
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -143,6 +145,7 @@ fun GuideScreen(vm: MainViewModel) {
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun GuideGrid(
     vm: MainViewModel,
@@ -180,7 +183,19 @@ private fun GuideGrid(
             streams.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No hay canales aquí", color = FluxColors.TextDim)
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navInset())) {
+            // → al final de una fila (canal sin programación, o el último programa) no sale de la Guía:
+            // antes saltaba a la barra de arriba y cada → cambiaba de sección
+            else -> LazyColumn(
+                Modifier.fillMaxSize()
+                    .focusProperties {
+                        exit = { dir ->
+                            if (dir == androidx.compose.ui.focus.FocusDirection.Right) androidx.compose.ui.focus.FocusRequester.Cancel
+                            else androidx.compose.ui.focus.FocusRequester.Default
+                        }
+                    }
+                    .focusGroup(),
+                contentPadding = PaddingValues(bottom = navInset()),
+            ) {
                 items(streams, key = { it.streamId }, contentType = { 0 }) { s ->
                     GuideRow(
                         vm, s, start, end, now, perMin, chanW, hScroll,

@@ -17,7 +17,9 @@ class DeepLinkActivity : Activity() {
         if (uri?.authority == "play" && pid != null && sid != null && cat != null) {
             startActivity(PlayerActivity.intentFor(this, pid, Kind.LIVE, cat, sid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // si la app ya está abierta, vuelve a su pantalla principal (sin apilar otra)
+            startActivity(Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
         finish()
     }

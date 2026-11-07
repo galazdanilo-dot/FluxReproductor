@@ -1,5 +1,8 @@
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,6 +72,7 @@ fun SearchScreen(vm: MainViewModel) {
     }
     val voiceReq by vm.voiceRequest.collectAsState()
     androidx.compose.runtime.LaunchedEffect(voiceReq) { if (voiceReq > 0) startVoice() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
         OutlinedTextField(
             value = q, onValueChange = { vm.query.value = it }, singleLine = true,
@@ -77,7 +81,19 @@ fun SearchScreen(vm: MainViewModel) {
                 TvIconButton(onClick = startVoice) { Icon(Icons.Default.Mic, "Buscar por voz", tint = FluxColors.Accent) }
             },
             placeholder = { Text(if (tab == 0) "Buscar canales, películas o series" else "Buscar en la guía: equipo, programa…") },
-            modifier = Modifier.fillMaxWidth(),
+            // con el control remoto, ↓ baja a los resultados y ↑ sube a la barra (el campo de texto se
+            // quedaba con las flechas: solo movían el cursor y no se podía salir)
+            modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                val dir = when (e.key) {
+                    androidx.compose.ui.input.key.Key.DirectionDown -> androidx.compose.ui.focus.FocusDirection.Down
+                    androidx.compose.ui.input.key.Key.DirectionUp -> androidx.compose.ui.focus.FocusDirection.Up
+                    else -> null
+                }
+                if (dir != null) {
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) focusManager.moveFocus(dir)
+                    true
+                } else false
+            },
             shape = RoundedCornerShape(18.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = FluxColors.Accent, unfocusedBorderColor = FluxColors.GlassBorder,
