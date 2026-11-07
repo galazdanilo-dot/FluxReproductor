@@ -381,7 +381,14 @@ class Repository(
         try {
             val p = resolvePlaylist(p0, s.streamId)
             // listas M3U: cada película trae su enlace directo (no hay panel al que preguntar)
-            if (p.type != PlaylistType.XTREAM) return@withContext s.url?.takeIf { s.kind == Kind.MOVIE }?.let { VideoProbe.size(it, ua(p)) }
+            if (p.type != PlaylistType.XTREAM) {
+                val url = when (s.kind) {
+                    Kind.MOVIE -> s.url
+                    Kind.SERIES -> db.library().episodesOf(p0.id, s.streamId).firstOrNull()?.url   // serie M3U: su 1er episodio
+                    else -> null
+                }
+                return@withContext url?.let { VideoProbe.size(it, ua(p)) }
+            }
             val id = if (p0.type == PlaylistType.MASTER) splitMasterId(s.streamId)?.second ?: s.streamId else s.streamId
             val url = if (s.kind == Kind.SERIES) {
                 val ep = seriesInfo(p0, s.streamId).seasons.values.firstOrNull()?.firstOrNull() ?: return@withContext null

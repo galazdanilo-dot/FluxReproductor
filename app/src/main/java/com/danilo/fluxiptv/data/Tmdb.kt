@@ -25,6 +25,8 @@ object Tmdb {
         val cast: List<String>,
         val trailerKey: String?,
         val runtime: Int?,
+        /** id de TMDB (para pedir las temporadas de una serie); null en lo guardado por versiones viejas */
+        val tmdbId: Long? = null,
     )
 
     private const val IMG = "https://image.tmdb.org/t/p/"
@@ -92,6 +94,7 @@ object Tmdb {
                 backdrop = d.optString("backdrop_path").ifBlank { null }?.let { IMG + "w1280" + it },
                 genres = genres, cast = cast, trailerKey = trailer,
                 runtime = runtime?.takeIf { it > 0 },
+                tmdbId = id,
             )
             mem[cacheKey] = meta
             sp.edit().putString(cacheKey, toCache(meta)).apply()
@@ -195,6 +198,53 @@ object Tmdb {
         }
     }
 
+    data class EpMeta(val name: String?, val overview: String?, val still: String?)
+
+    private val tvIds = ConcurrentHashMap<String, Long>()
+    private val seasonMem = ConcurrentHashMap<String, Map<Int, EpMeta>>()
+
+    /**
+     * Nombres, sinopsis e imagen de los episodios de una temporada (para series de listas M3U, que
+     * solo traen "S01E02"). Una consulta por temporada, guardada en memoria y en disco.
+     */
+    suspend fun season(ctx: Context, rawName: String, season: Int): Map<Int, EpMeta>? = withContext(Dispatchers.IO) {
+        val apiKey = key
+        if (apiKey.isBlank()) return@withContext null
+        val k = "$rawName|$season"
+        seasonMem[k]?.let { return@withContext it }
+        val sp = ctx.getSharedPreferences("tmdbseason", Context.MODE_PRIVATE)
+        fun parse(j: String): Map<Int, EpMeta>? = try {
+            val arr = org.json.JSONArray(j)
+            (0 until arr.length()).associate { i ->
+                val o = arr.getJSONObject(i)
+                o.getInt("n") to EpMeta(o.optString("t").ifBlank { null }, o.optString("o").ifBlank { null }, o.optString("s").ifBlank { null })
+            }
+        } catch (_: Exception) { null }
+        sp.getString(k, null)?.let { j -> parse(j)?.let { seasonMem[k] = it; return@withContext it } }
+        try {
+            val id = mem["tv:$rawName"]?.tmdbId ?: tvIds[rawName] ?: run {
+                val (name, year) = cleanName(rawName)
+                val yearParam = if (year == null) "" else "&first_air_date_year=$year"
+                get(apiKey, "search/tv?query=${URLEncoder.encode(name, "UTF-8")}&language=es-ES$yearParam")
+                    .optJSONArray("results")?.optJSONObject(0)?.optLong("id")?.takeIf { it > 0 }
+            } ?: return@withContext null
+            tvIds[rawName] = id
+            val eps = get(apiKey, "tv/$id/season/$season?language=es-ES").optJSONArray("episodes") ?: return@withContext null
+            val out = org.json.JSONArray()
+            val map = (0 until eps.length()).associate { i ->
+                val o = eps.getJSONObject(i)
+                val n = o.optInt("episode_number")
+                val still = o.optString("still_path").ifBlank { null }?.let { IMG + "w300" + it }
+                out.put(JSONObject().put("n", n).put("t", o.optString("name")).put("o", o.optString("overview")).put("s", still ?: ""))
+                n to EpMeta(o.optString("name").ifBlank { null }, o.optString("overview").ifBlank { null }, still)
+            }
+            seasonMem[k] = map
+            sp.edit().putString(k, out.toString()).apply()
+            map
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { null }
+    }
+
     /** Prueba la clave; devuelve null si funciona o el error */
     suspend fun test(apiKey: String): String? = withContext(Dispatchers.IO) {
         try { get(apiKey, "configuration?x=1"); null } catch (e: Exception) { e.message ?: "No se pudo conectar" }
@@ -203,7 +253,7 @@ object Tmdb {
     private fun toCache(m: Meta): String = JSONObject().apply {
         put("t", m.title); put("y", m.year); put("o", m.overview); put("r", m.rating ?: 0.0)
         put("p", m.poster); put("b", m.backdrop); put("g", m.genres.joinToString("|")); put("c", m.cast.joinToString("|"))
-        put("k", m.trailerKey); put("rt", m.runtime ?: 0)
+        put("k", m.trailerKey); put("rt", m.runtime ?: 0); put("id", m.tmdbId ?: 0L)
     }.toString()
 
     private fun parseCached(j: String): Meta? = try {
@@ -213,6 +263,7 @@ object Tmdb {
             o.optDouble("r").takeIf { it > 0 }, o.optString("p").ifBlank { null }, o.optString("b").ifBlank { null },
             o.optString("g").split('|').filter { it.isNotBlank() }, o.optString("c").split('|').filter { it.isNotBlank() },
             o.optString("k").ifBlank { null }, o.optInt("rt").takeIf { it > 0 },
+            o.optLong("id").takeIf { it > 0 },
         )
     } catch (_: Exception) { null }
 }

@@ -951,7 +951,9 @@ class PlayerActivity : ComponentActivity() {
         reconnectJob?.cancel()
         reconnectJob = lifecycleScope.launch {
             // tras varios intentos (ya probados TS y HLS): pasar a otra calidad del mismo canal
-            if (item.isLive && attempts == 6 && switchVariant("no responde")) return@launch
+            // al 3er intento (~25 s sin datos) ya se pasa a otra versión del mismo canal (OPC 1, HD…), si
+            // la hay: antes era al 6º (~50 s), y un canal caído (Canal 13 OPC 2) dejaba casi 1 min en negro
+            if (item.isLive && (attempts == 3 || attempts == 6) && switchVariant("no responde")) return@launch
             delay(wait)
             reload()
         }

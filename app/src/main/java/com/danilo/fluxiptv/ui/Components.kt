@@ -155,7 +155,9 @@ fun Logo(
 @Composable
 fun VodPoster(s: com.danilo.fluxiptv.data.Stream, modifier: Modifier = Modifier) {
     val series = s.kind == com.danilo.fluxiptv.data.Kind.SERIES
-    var own by remember(s.logo) { androidx.compose.runtime.mutableStateOf(!s.logo.isNullOrBlank()) }
+    // series de listas M3U: su imagen suele ser una escena de un episodio; primero la portada de TMDB
+    val m3u = series && s.streamId.contains("m3us:")
+    var own by remember(s.logo) { androidx.compose.runtime.mutableStateOf(!m3u && !s.logo.isNullOrBlank()) }
     val ctx = LocalContext.current
     val tmdb by androidx.compose.runtime.produceState(
         if (own) null else com.danilo.fluxiptv.data.Tmdb.posterCached(s.name, series), own, s.name,
@@ -163,6 +165,7 @@ fun VodPoster(s: com.danilo.fluxiptv.data.Stream, modifier: Modifier = Modifier)
         if (!own && value == null) {
             kotlinx.coroutines.delay(350)
             value = com.danilo.fluxiptv.data.Tmdb.poster(ctx, s.name, series)
+                ?: s.logo?.takeIf { m3u && it.isNotBlank() }   // TMDB no la tiene: la de la lista
         }
     }
     Logo(if (own) s.logo else tmdb, modifier, contentScale = ContentScale.Crop, fallback = s.name,

@@ -180,7 +180,18 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 SeriesDetailScreen(vm, seriesOpen!!)
             }
             else -> {
-                BackHandler(enabled = section != Section.HOME) { vm.section.value = Section.HOME }
+                // en Inicio, Atrás pide confirmar (otra vez antes de 2,5 s) para no salir de la app sin querer
+                // (p. ej. al cerrar un canal que aún cargaba, el segundo Atrás sacaba a la pantalla de la TV)
+                var exitArmed by remember { mutableStateOf(false) }
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                if (exitArmed) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(2_500); exitArmed = false }
+                BackHandler(enabled = section != Section.HOME || !exitArmed) {
+                    if (section != Section.HOME) vm.section.value = Section.HOME
+                    else {
+                        exitArmed = true
+                        android.widget.Toast.makeText(ctx, "Atrás otra vez para salir", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
                 MainScaffold(vm, section, active) { s ->
                     when (s) {
                         Section.HOME -> HomeScreen(vm)

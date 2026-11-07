@@ -199,6 +199,12 @@ fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
                 }
                 Spacer(Modifier.height(12.dp))
                 val eps = seasons[current].orEmpty()
+                // series de listas M3U: solo traen "S01E02"; nombre, sinopsis e imagen de cada episodio desde TMDB
+                val m3u = s.streamId.contains("m3us:")
+                val epMeta by androidx.compose.runtime.produceState<Map<Int, com.danilo.fluxiptv.data.Tmdb.EpMeta>?>(null, current, s.name) {
+                    if (m3u) value = com.danilo.fluxiptv.data.Tmdb.season(ctx, s.name, current)
+                }
+                fun title(e: XtreamApi.Episode) = epMeta?.get(e.number)?.name?.takeIf { m3u && e.title.startsWith("Episodio ") } ?: e.title
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(eps, key = { it.id }) { e ->
                         val key = "ep:${e.id}"
@@ -207,7 +213,7 @@ fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
                                 val p = active
                                 if (p != null) PlayerActivity.startQueue(
                                     ctx, p.id,
-                                    titles = eps.map { "${s.name} · T${it.season}E${it.number} ${it.title}".trim() },
+                                    titles = eps.map { "${s.name} · T${it.season}E${it.number} ${title(it)}".trim() },
                                     urls = eps.map { XtreamApi.episodeUrl(vm.repo.resolvePlaylist(p, s.streamId), it.id, it.ext) },
                                     keys = eps.map { "ep:${it.id}" },
                                     index = eps.indexOf(e),
@@ -218,17 +224,17 @@ fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
                         ) { _ ->
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box {
-                                    Logo(e.image ?: s.logo, Modifier.size(width = 128.dp, height = 72.dp), contentScale = ContentScale.Crop)
+                                    Logo(e.image ?: epMeta?.get(e.number)?.still ?: s.logo, Modifier.size(width = 128.dp, height = 72.dp), contentScale = ContentScale.Crop)
                                     Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
                                     if (key in progress) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp)
                                         .background(FluxColors.Accent))
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("${e.number}. ${e.title}", color = Color.White, fontSize = 15.sp, maxLines = 1,
+                                    Text("${e.number}. ${title(e)}", color = Color.White, fontSize = 15.sp, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)
                                     e.duration?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp) }
-                                    e.plot?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 2,
+                                    (e.plot ?: epMeta?.get(e.number)?.overview)?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis) }
                                 }
                             }
