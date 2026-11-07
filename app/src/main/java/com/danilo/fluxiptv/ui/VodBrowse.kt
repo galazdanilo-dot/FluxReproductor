@@ -608,7 +608,7 @@ private fun RowPoster(
     ) { focused ->
         Column {
             Box(Modifier.fillMaxWidth().height(168.dp).clip(shape).background(FluxColors.Surface)) {
-                Logo(s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = s.name)
+                VodPoster(s, Modifier.fillMaxSize())
                 fmtRating(s.rating)?.let {
                     Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.TopStart).padding(5.dp)

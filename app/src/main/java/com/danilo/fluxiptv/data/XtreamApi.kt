@@ -27,7 +27,7 @@ object XtreamApi {
         "${base(p)}/movie/${p.username}/${p.password}/$streamId.${ext?.ifBlank { null } ?: "mp4"}"
 
     fun episodeUrl(p: Playlist, episodeId: String, ext: String?): String =
-        "${base(p)}/series/${p.username}/${p.password}/$episodeId.${ext?.ifBlank { null } ?: "mp4"}"
+        if (episodeId.startsWith("http")) episodeId else "${base(p)}/series/${p.username}/${p.password}/$episodeId.${ext?.ifBlank { null } ?: "mp4"}"
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 

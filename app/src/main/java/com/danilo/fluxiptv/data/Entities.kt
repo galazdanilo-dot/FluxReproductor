@@ -9,6 +9,8 @@ object Kind {
     const val LIVE = "live"
     const val MOVIE = "movie"
     const val SERIES = "series"
+    /** Episodio de una serie armada desde una lista M3U (categoryId = id de su serie; ext = "temporada:episodio") */
+    const val EPISODE = "episode"
 }
 
 object PlaylistType {

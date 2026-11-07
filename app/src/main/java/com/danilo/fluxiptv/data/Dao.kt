@@ -117,11 +117,15 @@ interface LibraryDao {
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind AND streamId IN (:ids)")
     fun observeByIds(p: Long, kind: String, ids: List<String>): Flow<List<Stream>>
 
-    @Query("SELECT * FROM streams WHERE playlistId = :p AND name LIKE '%' || :q || '%' ORDER BY kind, sortOrder LIMIT 300")
+    @Query("SELECT * FROM streams WHERE playlistId = :p AND kind != 'episode' AND name LIKE '%' || :q || '%' ORDER BY kind, sortOrder LIMIT 300")
     suspend fun search(p: Long, q: String): List<Stream>
 
     @Query("SELECT DISTINCT epgId FROM streams WHERE playlistId = :p AND kind = 'live' AND epgId IS NOT NULL AND epgId <> ''")
     suspend fun epgIds(p: Long): List<String>
+
+    /** Episodios de una serie armada desde una lista M3U */
+    @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = 'episode' AND categoryId = :seriesId ORDER BY sortOrder")
+    suspend fun episodesOf(p: Long, seriesId: String): List<Stream>
 
     @Query("SELECT COUNT(*) FROM streams WHERE playlistId = :p")
     suspend fun countStreams(p: Long): Int

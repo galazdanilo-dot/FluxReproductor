@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Playlist::class, Category::class, Stream::class, Favorite::class, Program::class, WatchProgress::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -19,6 +19,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun progress(): ProgressDao
 
     companion object {
+        /** v6: las series de las listas M3U se arman (antes eran películas sueltas): esas listas se releen */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE playlists SET lastUpdated = 0 WHERE type = 'm3u'")
+            }
+        }
+
         /** v5: fecha en que se agregó cada título (fila "Recién agregados"); listas vencidas para traerla */
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -62,7 +69,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(ctx: Context): AppDatabase =
             Room.databaseBuilder(ctx, AppDatabase::class.java, "flux.db")
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration()
                 .build()
     }

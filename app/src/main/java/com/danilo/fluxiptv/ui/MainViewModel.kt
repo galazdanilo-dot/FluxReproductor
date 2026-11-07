@@ -283,6 +283,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openMovie(s: Stream) { movieOpen.value = s }
     fun closeMovie() { movieOpen.value = null }
 
+    init { viewModelScope.launch { settings.collect { com.danilo.fluxiptv.data.Tmdb.key = it.tmdbKey } } }
+
     suspend fun meta(name: String, series: Boolean): com.danilo.fluxiptv.data.Tmdb.Meta? =
         com.danilo.fluxiptv.data.Tmdb.lookup(getApplication(), settings.value.tmdbKey, name, series)
 

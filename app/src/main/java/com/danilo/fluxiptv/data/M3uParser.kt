@@ -30,6 +30,7 @@ object M3uParser {
         var pendingInfo: String? = null
         var pendingGroup: String? = null
         var pendingUa: String? = null
+        val seriesSeen = HashSet<String>()
 
         while (true) {
             val raw = br.readLine() ?: break
@@ -55,17 +56,37 @@ object M3uParser {
                     val url = line
                     val kind = when {
                         url.contains("/movie/") -> Kind.MOVIE
-                        url.contains("/series/") -> Kind.MOVIE // episodios sueltos: se tratan como VOD
+                        url.contains("/series/") -> Kind.SERIES
                         else -> Kind.LIVE
                     }
                     val kindCats = cats.getOrPut(kind) { LinkedHashMap() }
                     val catId = group.lowercase()
                     if (!kindCats.containsKey(catId)) kindCats[catId] = group
                     total++
+                    val logo = attrs["tvg-logo"]?.takeIf { it.startsWith("http") }
+                    if (kind == Kind.SERIES) {
+                        // episodio: se agrupa en su serie ("Show S01E02" -> serie "Show", temporada 1, episodio 2)
+                        val ep = episodeOf(name.trim())
+                        val show = ep.show.ifBlank { group }
+                        val seriesId = "m3us:$catId|${show.lowercase()}"
+                        if (seriesSeen.add(seriesId)) batch += Stream(
+                            playlistId = playlistId, kind = Kind.SERIES, streamId = seriesId, name = show,
+                            logo = logo, categoryId = catId, url = null, epgId = null, num = total, sortOrder = total,
+                            ext = null, plot = null, rating = null, userAgent = null, gen = gen,
+                        )
+                        batch += Stream(
+                            playlistId = playlistId, kind = Kind.EPISODE, streamId = url, name = ep.title,
+                            logo = logo, categoryId = seriesId, url = url, epgId = null, num = 0, sortOrder = total,
+                            ext = "${ep.season}:${ep.number ?: total}", plot = null, rating = null,
+                            userAgent = pendingUa ?: attrs["user-agent"], gen = gen,
+                        )
+                        if (batch.size >= batchSize) { onBatch(batch); batch = ArrayList(batchSize) }
+                        continue
+                    }
                     val chno = attrs["tvg-chno"]?.toIntOrNull()
                     batch += Stream(
                         playlistId = playlistId, kind = kind, streamId = url, name = name.trim(),
-                        logo = attrs["tvg-logo"]?.takeIf { it.startsWith("http") }, categoryId = catId, url = url,
+                        logo = logo, categoryId = catId, url = url,
                         epgId = attrs["tvg-id"]?.trim()?.lowercase()?.ifEmpty { null },
                         num = chno ?: total, sortOrder = total, ext = null, plot = null, rating = null,
                         userAgent = pendingUa ?: attrs["user-agent"], gen = gen,
@@ -80,6 +101,23 @@ object M3uParser {
             cats.mapValues { (_, m) -> m.entries.map { it.key to it.value } },
             total,
         )
+    }
+
+    data class Ep(val show: String, val season: Int, val number: Int?, val title: String)
+
+    // "Show S01E02 …", "Show - S1 E2", "Show 1x02"
+    private val RX_SE = Regex("""^(.*?)[\s._\-|:(\[]*\b[Ss](\d{1,3})[\s._-]*[Ee][Pp]?(\d{1,4})\b[\s._\-|:)\]]*(.*)$""")
+    private val RX_X = Regex("""^(.*?)[\s._\-|:]*\b(\d{1,2})[xX](\d{1,3})\b[\s._\-|:]*(.*)$""")
+
+    /** Separa el nombre de un episodio en serie, temporada, número y título */
+    fun episodeOf(name: String): Ep {
+        val m = RX_SE.find(name) ?: RX_X.find(name)
+            ?: return Ep(name, 1, null, name)
+        val show = m.groupValues[1].trim().trimEnd('-', '|', ':', '.', '(', '[').trim()
+        val season = m.groupValues[2].toInt()
+        val number = m.groupValues[3].toInt()
+        val rest = m.groupValues[4].trim()
+        return Ep(show, season, number, rest.ifBlank { "Episodio $number" })
     }
 
     private fun attrs(line: String): Map<String, String> {

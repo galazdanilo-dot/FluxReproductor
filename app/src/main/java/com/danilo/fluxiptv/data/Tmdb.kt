@@ -2,6 +2,7 @@ package com.danilo.fluxiptv.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -149,6 +150,48 @@ object Tmdb {
             // demasiadas consultas (429) u otro error: no es "sin resultados"
             if (!r.isSuccessful) throw java.io.IOException("TMDB respondió ${r.code}")
             JSONObject(r.body!!.string())
+        }
+    }
+
+    /** Clave de TMDB vigente (la pone el ViewModel), para las carátulas de las tarjetas */
+    @Volatile var key: String = ""
+
+    // carátulas para tarjetas sin imagen propia: "" = TMDB no la tiene
+    private val posterMem = ConcurrentHashMap<String, String>()
+    private val posterGate = kotlinx.coroutines.sync.Semaphore(3)
+
+    /** Carátula ya conocida (memoria), sin red */
+    fun posterCached(rawName: String, series: Boolean): String? {
+        val k = "${if (series) "tv" else "mv"}:$rawName"
+        return mem[k]?.poster ?: posterMem[k]?.ifEmpty { null }
+    }
+
+    /**
+     * Carátula de TMDB para una tarjeta cuya lista no trae imagen (o la trae rota). Solo hace la
+     * búsqueda (1 consulta, no la ficha completa), máximo 3 a la vez, y queda guardada en disco.
+     */
+    suspend fun poster(ctx: Context, rawName: String, series: Boolean): String? = withContext(Dispatchers.IO) {
+        val apiKey = key
+        if (apiKey.isBlank()) return@withContext null
+        val k = "${if (series) "tv" else "mv"}:$rawName"
+        mem[k]?.poster?.let { return@withContext it }
+        posterMem[k]?.let { return@withContext it.ifEmpty { null } }
+        val sp = ctx.getSharedPreferences("tmdbposter", Context.MODE_PRIVATE)
+        sp.getString(k, null)?.let { posterMem[k] = it; return@withContext it.ifEmpty { null } }
+        posterGate.withPermit {
+            posterMem[k]?.let { return@withContext it.ifEmpty { null } }
+            try {
+                val (name, year) = cleanName(rawName)
+                val type = if (series) "tv" else "movie"
+                val yearParam = if (year == null) "" else if (series) "&first_air_date_year=$year" else "&year=$year"
+                val first = get(apiKey, "search/$type?query=${URLEncoder.encode(name, "UTF-8")}&language=es-ES$yearParam")
+                    .optJSONArray("results")?.optJSONObject(0)
+                val url = first?.optString("poster_path")?.ifBlank { null }?.let { IMG + "w342" + it } ?: ""
+                posterMem[k] = url
+                sp.edit().putString(k, url).apply()
+                url.ifEmpty { null }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (_: Exception) { null }   // sin internet / límite de consultas: se reintenta otro día
         }
     }
 

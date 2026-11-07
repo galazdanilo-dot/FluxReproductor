@@ -132,7 +132,7 @@ internal fun PosterCard(
     ) { _ ->
         // carátula con el título sobre un degradado, estilo streaming
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).glass(shape)) {
-            Logo(s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = s.name)
+            VodPoster(s, Modifier.fillMaxSize())
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF005060A))))

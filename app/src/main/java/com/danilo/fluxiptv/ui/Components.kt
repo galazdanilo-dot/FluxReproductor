@@ -107,7 +107,10 @@ fun FocusBox(
 }
 
 @Composable
-fun Logo(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, fallback: String = "") {
+fun Logo(
+    url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, fallback: String = "",
+    onBroken: (() -> Unit)? = null,
+) {
     // logos de canales (Fit): todos en la misma tarjeta, con aire alrededor; los oscuros con fondo
     // transparente (se perdían sobre el fondo de la app) van sobre una tarjeta clara
     val tile = contentScale == ContentScale.Fit
@@ -132,7 +135,7 @@ fun Logo(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale
                 contentDescription = null,
                 contentScale = contentScale,
                 modifier = if (tile) Modifier.fillMaxSize(0.82f) else Modifier.fillMaxSize(),
-                onError = { if (fallback.isNotBlank()) broken = true },
+                onError = { if (fallback.isNotBlank()) broken = true; onBroken?.invoke() },
                 onSuccess = if (!tile) null else { st ->
                     if (darkLogos[url] == null) {
                         val d = runCatching { isDarkLogo(st.result.drawable) }.getOrDefault(false)
@@ -143,6 +146,27 @@ fun Logo(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale
             )
         }
     }
+}
+
+/**
+ * Carátula de película/serie. Si la lista no trae imagen (o la trae rota: vacía, 403…), se usa la
+ * de TMDB. Se pide recién si la tarjeta sigue en pantalla 350 ms (al pasar rápido no se consulta nada).
+ */
+@Composable
+fun VodPoster(s: com.danilo.fluxiptv.data.Stream, modifier: Modifier = Modifier) {
+    val series = s.kind == com.danilo.fluxiptv.data.Kind.SERIES
+    var own by remember(s.logo) { androidx.compose.runtime.mutableStateOf(!s.logo.isNullOrBlank()) }
+    val ctx = LocalContext.current
+    val tmdb by androidx.compose.runtime.produceState(
+        if (own) null else com.danilo.fluxiptv.data.Tmdb.posterCached(s.name, series), own, s.name,
+    ) {
+        if (!own && value == null) {
+            kotlinx.coroutines.delay(350)
+            value = com.danilo.fluxiptv.data.Tmdb.poster(ctx, s.name, series)
+        }
+    }
+    Logo(if (own) s.logo else tmdb, modifier, contentScale = ContentScale.Crop, fallback = s.name,
+        onBroken = if (own) ({ own = false }) else null)
 }
 
 /** Fondo claro para logos oscuros */

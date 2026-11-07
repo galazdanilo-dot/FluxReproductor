@@ -293,7 +293,7 @@ class Repository(
             result.categories.forEach { (kind, list) ->
                 db.library().insertCategories(list.mapIndexed { i, (id, name) -> Category(p.id, kind, id, name, i, gen) })
             }
-            listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES).forEach { kind ->
+            listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES, Kind.EPISODE).forEach { kind ->
                 db.library().deleteStaleStreams(p.id, kind, gen)
                 db.library().deleteStaleCategories(p.id, kind, gen)
             }
@@ -336,9 +336,21 @@ class Repository(
         val p = resolvePlaylist(p0, seriesId0)
         val seriesId = if (p0.type == PlaylistType.MASTER) splitMasterId(seriesId0)?.second ?: seriesId0 else seriesId0
         val key = "${p.id}:$seriesId"
+        // serie armada desde una lista M3U: los episodios están guardados en la tele
+        if (seriesId.startsWith("m3us:")) return@withContext seriesCache[key] ?: m3uSeries(p0.id, seriesId0).also { seriesCache[key] = it }
         seriesCache[key] ?: Net.get(XtreamApi.apiUrl(p, "get_series_info", "&series_id=$seriesId"), ua(p)).use { r ->
             XtreamApi.readSeriesInfo(XtreamApi.reader(r.body!!.byteStream()))
         }.also { seriesCache[key] = it }
+    }
+
+    private suspend fun m3uSeries(pid: Long, seriesId: String): XtreamApi.SeriesInfo {
+        val eps = db.library().episodesOf(pid, seriesId)
+        val seasons = eps.map { e ->
+            val (season, number) = e.ext.orEmpty().split(':').let { (it.getOrNull(0)?.toIntOrNull() ?: 1) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+            // id = el enlace del episodio (ver episodeUrl)
+            XtreamApi.Episode(e.url ?: e.streamId, season, number, e.name, null, null, null, null)
+        }.groupBy { it.season }.toSortedMap().mapValues { (_, l) -> l.sortedBy { it.number } }
+        return XtreamApi.SeriesInfo(plot = null, cover = eps.firstOrNull()?.logo, seasons = seasons)
     }
 
     /**
