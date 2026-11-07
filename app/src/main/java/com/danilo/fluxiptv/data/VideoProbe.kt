@@ -37,11 +37,30 @@ object VideoProbe {
         if (head.size >= 4 && head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() && head[2] == 0xDF.toByte() && head[3] == 0xA3.toByte())
             return mkv(head)
         mp4(head)?.let { return it }
-        // MP4 con el índice al final del archivo
-        if (total > head.size && head.size >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) in MP4_START) {
-            val from = maxOf(0L, total - 2L * 1024 * 1024)
-            val (tail, _) = fetch(url, ua, "bytes=$from-${total - 1}") ?: return null
-            return mp4(tail)
+        // MP4 con el índice ("moov") después del video: se recorren las cajas de primer nivel (cada una
+        // dice su tamaño) hasta llegar al índice, y se lee solo su comienzo. Antes se pedían los últimos
+        // 2 MB, pero en películas largas el índice ocupa más y su comienzo (donde va el tamaño) quedaba fuera.
+        if (head.size >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) in MP4_START) return mp4Moov(url, ua, head, total)
+        return null
+    }
+
+    private fun mp4Moov(url: String, ua: String, head: ByteArray, total: Long): Pair<Int, Int>? {
+        var off = 0L
+        repeat(12) {
+            val h: ByteArray = if (off + 16 <= head.size) head.copyOfRange(off.toInt(), off.toInt() + 16)
+                else fetch(url, ua, "bytes=$off-${off + 15}")?.first ?: return null
+            if (h.size < 8) return null
+            var size = u32(h, 0)
+            val type = String(h, 4, 4, Charsets.ISO_8859_1)
+            if (size == 1L && h.size >= 16) size = (u32(h, 8) shl 32) or u32(h, 12)     // tamaño de 64 bits
+            else if (size == 0L) size = if (total > 0) total - off else return null   // hasta el final
+            if (type == "moov") {
+                val (m, _) = fetch(url, ua, "bytes=$off-${off + minOf(size, 1024L * 1024) - 1}") ?: return null
+                return mp4(m)
+            }
+            if (size < 8) return null
+            off += size
+            if (total in 1..off) return null
         }
         return null
     }
