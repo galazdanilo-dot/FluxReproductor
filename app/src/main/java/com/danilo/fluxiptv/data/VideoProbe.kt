@@ -65,6 +65,24 @@ object VideoProbe {
         return null
     }
 
+    /**
+     * ¿El servidor responde una página web (o un error) en vez del video? Pasa con episodios/películas
+     * que el proveedor ya no tiene: el reproductor no los reconoce y reintentar formatos no sirve.
+     */
+    suspend fun isNotVideo(url: String, ua: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url(url).header("User-Agent", ua).header("Range", "bytes=0-511").build()
+            client.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return@withContext r.code in 400..499
+                val type = r.header("Content-Type").orEmpty().lowercase()
+                if ("html" in type || type.startsWith("text/") || "json" in type) return@withContext true
+                val head = r.body?.byteStream()?.let { s -> ByteArray(64).let { b -> b.copyOf(maxOf(0, s.read(b))) } } ?: return@withContext false
+                String(head, Charsets.ISO_8859_1).trimStart().let { it.startsWith("<") || it.startsWith("{") }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { false }   // sin respuesta: puede ser la red; se sigue reintentando
+    }
+
     /** Descarga un tramo; devuelve los bytes y el tamaño total del archivo (-1 si no se sabe) */
     private fun fetch(url: String, ua: String, range: String): Pair<ByteArray, Long>? {
         val req = Request.Builder().url(url).header("User-Agent", ua).header("Range", range).build()

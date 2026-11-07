@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -170,6 +171,21 @@ fun VodPoster(s: com.danilo.fluxiptv.data.Stream, modifier: Modifier = Modifier)
     }
     Logo(if (own) s.logo else tmdb, modifier, contentScale = ContentScale.Crop, fallback = s.name,
         onBroken = if (own) ({ own = false }) else null)
+}
+
+/** Barra de "Continuar viendo": lo que llevas (color) sobre lo que falta (gris), bien visible */
+@Composable
+fun WatchBar(fraction: Float, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0.04f, 1f)).background(FluxColors.Accent))
+    }
+}
+
+/** Marca de ya visto */
+@Composable
+fun WatchedBadge(modifier: Modifier = Modifier) {
+    Text("✓ Visto", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.background(Color(0xE6239B56), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 /** Fondo claro para logos oscuros */

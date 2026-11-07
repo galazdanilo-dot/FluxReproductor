@@ -326,6 +326,8 @@ class PlayerActivity : ComponentActivity() {
     private var liveFormat = LiveFormat.TS
     private var attempts = 0
     private var reconnectJob: Job? = null
+    /** ya se revisó si el servidor manda una página en vez del video (una vez por título) */
+    private var notVideoChecked = false
     private var bannerJob: Job? = null
     private var numberJob: Job? = null
     private var stallSeconds = 0
@@ -591,6 +593,7 @@ class PlayerActivity : ComponentActivity() {
     internal fun play(newIndex: Int, resetFallback: Boolean = true) {
         val item = items.getOrNull(newIndex) ?: return
         damagedFixAt = 0L
+        notVideoChecked = false
         if (newIndex != index) lastChannelIndex = index
         saveProgress()
         index = newIndex
@@ -816,7 +819,11 @@ class PlayerActivity : ComponentActivity() {
                     if (item.isLive) scheduleReconnect("La transmisión se cortó")
                     else {
                         rememberNextEpisode()
-                        item.progressKey?.let { k -> lifecycleScope.launch { app.repo.progress.delete(playlist.id, k) } }
+                        // terminado: queda guardado como visto (marca "Visto" en la lista de episodios)
+                        item.progressKey?.let { k ->
+                            val d = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 1L
+                            lifecycleScope.launch { app.repo.progress.save(WatchProgress(playlist.id, k, item.title, d, d, System.currentTimeMillis())) }
+                        }
                         if (index < items.size - 1 && item.stream == null && !nextEpCancelled) play(index + 1) // siguiente episodio
                     }
                 }
@@ -841,6 +848,19 @@ class PlayerActivity : ComponentActivity() {
                 error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
                     error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
                     error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED -> {
+                    // película/episodio: si el servidor manda una página web en vez del video, el proveedor
+                    // no lo tiene; se avisa al tiro en vez de quedar ~1 min "Probando otro formato…"
+                    if (!item.isLive && !notVideoChecked) {
+                        notVideoChecked = true
+                        val url = urlFor(item)
+                        val ua = app.repo.userAgentFor(playlist, item.stream)
+                        lifecycleScope.launch {
+                            if (com.danilo.fluxiptv.data.VideoProbe.isNotVideo(url, ua) && current === item) {
+                                fail("Este video no está disponible en el proveedor (su servidor responde una página en vez del video). Prueba otro episodio o más tarde.")
+                            } else onPlayerError(error)
+                        }
+                        return
+                    }
                     hint = when (hint) {
                         StreamHint.AUTO -> StreamHint.HLS
                         StreamHint.HLS -> StreamHint.PROGRESSIVE

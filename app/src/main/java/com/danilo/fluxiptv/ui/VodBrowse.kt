@@ -250,7 +250,7 @@ fun VodBrowse(
     b: MainViewModel.Browse,
     isSeries: Boolean,
     favIds: Set<String>,
-    progress: Set<String>,
+    progress: Map<String, Float>,
     onOpen: (Stream) -> Unit,
     onFav: (Stream) -> Unit,
 ) {
@@ -309,9 +309,16 @@ fun VodBrowse(
     }
     // título con foco y el primero cargado: los lee SOLO la portada (VodHeroArea). Si los leyera esta
     // pantalla, cada flecha volvía a armar todas las filas y sus pósters (150 ms por flecha en la TCL)
-    val focusState = remember { mutableStateOf<VodFocus?>(null) }
+    // dónde quedaste (fila y título de cada fila): al abrir una película o serie esta pantalla se
+    // cierra; al volver con Atrás se retoma ahí mismo (antes volvía siempre a Tendencias)
+    val mem = remember(pid, b.kind) { browseMemory.getOrPut("$pid:${b.kind}") { BrowseMemory() } }
+    val returning = remember(pid, b.kind) { mem.returning.also { mem.returning = false } }
+    val open: (Stream) -> Unit = remember(onOpen, mem) { { s -> mem.returning = true; onOpen(s) } }
+    val focusState = remember { mutableStateOf<VodFocus?>(if (returning) mem.focus else null) }
     val firstLoadedState = remember { mutableStateOf<VodFocus?>(null) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+        initialFirstVisibleItemIndex = if (returning) mem.row.coerceAtLeast(0) else 0,
+    )
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val favOffset = if (favs.isNotEmpty()) 1 else 0
     val rowCount = rowCats.size + favOffset
@@ -319,10 +326,10 @@ fun VodBrowse(
     // ↑/↓ entre filas los maneja la pantalla: así nunca salta a la barra de arriba por estar la
     // fila anterior fuera de la vista. Cada fila recuerda en qué póster quedaste.
     var focusedRow by remember { mutableStateOf(-1) }
-    var pendingRow by remember { mutableStateOf(-1) }      // fila que debe tomar el foco
+    var pendingRow by remember { mutableStateOf(if (returning) mem.row else -1) }      // fila que debe tomar el foco
     var pendingDir by remember { mutableStateOf(0) }       // -1 subiendo, +1 bajando (para saltar filas vacías)
     // en qué póster quedó cada fila (mapa simple: se lee recién cuando la fila recibe el foco)
-    val lastIdx = remember { HashMap<Int, Int>() }
+    val lastIdx = remember(mem) { if (!returning) mem.lastIdx.clear(); mem.lastIdx }
 
     // al entrar a una fila, la lista se acomoda para mostrarla ENTERA (con su nombre arriba).
     // Una función por fila, siempre la misma: así las filas no se rearman por recibir una nueva.
@@ -332,6 +339,7 @@ fun VodBrowse(
             focusState.value = VodFocus(s, i, l.size, l)
             focusedRow = row
             lastIdx[row] = i
+            mem.row = row; mem.focus = focusState.value
             if (listState.firstVisibleItemIndex != row || listState.firstVisibleItemScrollOffset != 0) {
                 scope.launch { listState.animateScrollToItem(row) }
             }
@@ -372,7 +380,7 @@ fun VodBrowse(
             state = listState, contentPadding = PaddingValues(bottom = navInset() + 200.dp),
         ) {
             if (favs.isNotEmpty()) item(key = "__fav") {
-                VodRow("Favoritos", favs, favIds, progress, onOpen, onFav, rowFocus(0),
+                VodRow("Favoritos", favs, favIds, progress, open, onFav, rowFocus(0),
                     wantFocus = pendingRow == 0, focusIndex = lastIdx[0] ?: 0, onEmpty = { skipEmpty(0) }, onFocused = focusDone,
                     rowSpec = rowSpec)
             }
@@ -403,7 +411,7 @@ fun VodBrowse(
                     if (firstLoadedState.value == null && !l.isNullOrEmpty()) firstLoadedState.value = VodFocus(l.first(), 0, l.size, l)
                 }
                 val row = ci + favOffset
-                VodRow(cleanCategoryName(c.name), list, favIds, progress, onOpen, onFav, rowFocus(row),
+                VodRow(cleanCategoryName(c.name), list, favIds, progress, open, onFav, rowFocus(row),
                     wantFocus = pendingRow == row, focusIndex = lastIdx[row] ?: 0, onEmpty = { skipEmpty(row) }, onFocused = focusDone,
                     rowSpec = rowSpec)
             }
@@ -411,6 +419,16 @@ fun VodBrowse(
         }
     }
 }
+
+/** Dónde quedaste en Películas/Series de cada lista (vive mientras la app está abierta) */
+private class BrowseMemory {
+    var row = -1
+    var focus: VodFocus? = null
+    val lastIdx = HashMap<Int, Int>()
+    /** se abrió un título desde aquí: al volver, retomar la posición */
+    var returning = false
+}
+private val browseMemory = HashMap<String, BrowseMemory>()
 
 /** La portada: cambia cuando te detienes en un título (no en cada uno que pasa) */
 @Composable
@@ -451,7 +469,7 @@ private fun VodRow(
     title: String,
     list: List<Stream>?,
     favIds: Set<String>,
-    progress: Set<String>,
+    progress: Map<String, Float>,
     onOpen: (Stream) -> Unit,
     onFav: (Stream) -> Unit,
     onFocus: (Stream, Int, List<Stream>) -> Unit,
@@ -504,7 +522,7 @@ private fun VodRow(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 itemsIndexed(list, key = { _, s -> s.streamId }, contentType = { _, _ -> 0 }) { i, s ->
-                    RowPoster(s, s.streamId in favIds, "${s.kind}:${s.streamId}" in progress, onOpen, onFav,
+                    RowPoster(s, s.streamId in favIds, progress["${s.kind}:${s.streamId}"], onOpen, onFav,
                         onFocus = { onFocus(s, i, list) },
                         modifier = if (i == idx) Modifier.focusRequester(target) else Modifier)
                 }
@@ -597,7 +615,7 @@ private fun HeroLine(label: String, value: String) {
 /** Póster de las filas: la imagen limpia (sin texto encima) y el título debajo */
 @Composable
 private fun RowPoster(
-    s: Stream, fav: Boolean, inProgress: Boolean, onOpen: (Stream) -> Unit, onFav: (Stream) -> Unit,
+    s: Stream, fav: Boolean, progress: Float?, onOpen: (Stream) -> Unit, onFav: (Stream) -> Unit,
     onFocus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -616,7 +634,8 @@ private fun RowPoster(
                 }
                 if (fav) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Star, "Favorito",
                     tint = FluxColors.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).width(16.dp).height(16.dp))
-                if (inProgress) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(FluxColors.Accent))
+                if (progress == 1f) WatchedBadge(Modifier.align(Alignment.BottomEnd).padding(5.dp))
+                else if (progress != null) WatchBar(progress, Modifier.align(Alignment.BottomStart))
             }
             Text(
                 s.name, color = if (focused) Color.White else FluxColors.TextSoft, fontSize = 13.sp, maxLines = 1,

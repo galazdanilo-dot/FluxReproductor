@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -158,7 +159,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val info = store.resume(p.id, wp.key) ?: return@mapNotNull null
                 if (store.parentalOn() && store.adultFilter() && store.isAdultName(wp.title)) return@mapNotNull null
                 // ocultar lo que ya está casi terminado
-                if (wp.durationMs > 0 && wp.positionMs > wp.durationMs * 0.95) null else ContinueItem(wp, info)
+                if (wp.durationMs > 0 && wp.positionMs > wp.durationMs * 0.9) null else ContinueItem(wp, info)
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -365,9 +366,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val movies = Browse(Kind.MOVIE)
     val series = Browse(Kind.SERIES)
 
-    val progressKeys: StateFlow<Set<String>> = combine(active, store.profileFlow) { p, _ -> p }.flatMapLatest { p ->
-        if (p == null) flowOf(emptyList()) else repo.progress.observeKeys(p.id)
-    }.map { keys -> keys.mapNotNull { store.unscoped(it) }.toHashSet() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    /** Avance de cada película/episodio (0..1); 1 = visto (llegó al 90 %, los créditos) */
+    val progressFrac: StateFlow<Map<String, Float>> = combine(active, store.profileFlow) { p, _ -> p }.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList()) else repo.progress.observeFractions(p.id)
+    }.map { rows ->
+        val m = HashMap<String, Float>(rows.size * 2)
+        for (r in rows) {
+            val k = store.unscoped(r.key) ?: continue   // de otro perfil
+            val f = if (r.durationMs > 0) (r.positionMs.toFloat() / r.durationMs).coerceIn(0f, 1f) else 0.05f
+            m[k] = if (f >= 0.9f) 1f else f
+        }
+        m as Map<String, Float>
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** Empezados y sin terminar ("Continuar") */
+    val progressKeys: StateFlow<Set<String>> = progressFrac.map { m -> m.filterValues { it < 1f }.keys }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     // ------------------------------------------------------------------ EPG
     val nowPlaying = MutableStateFlow<Map<String, Program>>(emptyMap())

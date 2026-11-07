@@ -282,12 +282,20 @@ interface ProgressDao {
     @Query("SELECT `key` FROM progress WHERE playlistId = :p")
     fun observeKeys(p: Long): Flow<List<String>>
 
-    @Query("SELECT * FROM progress WHERE playlistId = :p ORDER BY updatedAt DESC LIMIT 60")
+    /** Avance de todo lo empezado o visto (para las barras y la marca "Visto") */
+    @Query("SELECT `key`, positionMs, durationMs FROM progress WHERE playlistId = :p")
+    fun observeFractions(p: Long): Flow<List<KeyPos>>
+
+    // los ya terminados (90 %) se guardan como "vistos" pero no van en "Continuar viendo"
+    @Query("SELECT * FROM progress WHERE playlistId = :p AND (durationMs = 0 OR positionMs < durationMs * 0.9) ORDER BY updatedAt DESC LIMIT 60")
     fun observeRecent(p: Long): Flow<List<WatchProgress>>
 
     @Query("DELETE FROM progress WHERE playlistId = :p")
     suspend fun deleteAll(p: Long)
 }
+
+/** Avance de un título (consulta liviana) */
+data class KeyPos(val key: String, val positionMs: Long, val durationMs: Long)
 
 /** id y nombre de un título (consulta liviana) */
 data class StreamName(val streamId: String, val name: String)

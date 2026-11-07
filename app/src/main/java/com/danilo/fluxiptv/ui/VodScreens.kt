@@ -61,7 +61,7 @@ import com.danilo.fluxiptv.player.PlayerActivity
 @Composable
 fun VodScreen(vm: MainViewModel, b: MainViewModel.Browse, isSeries: Boolean) {
     val favIds by b.favIds.collectAsState()
-    val progress by vm.progressKeys.collectAsState()
+    val progress by vm.progressFrac.collectAsState()
     val ctx = LocalContext.current
     val onOpen: (Stream) -> Unit = { s ->
         if (isSeries) vm.openSeries(s) else vm.openMovie(s)
@@ -94,7 +94,7 @@ fun VodScreen(vm: MainViewModel, b: MainViewModel.Browse, isSeries: Boolean) {
 fun PosterGrid(
     streams: List<Stream>?,
     favIds: Set<String>,
-    progress: Set<String>,
+    progress: Map<String, Float>,
     onOpen: (Stream) -> Unit,
     onFav: (Stream) -> Unit,
     modifier: Modifier,
@@ -113,7 +113,7 @@ fun PosterGrid(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(streams, key = { it.streamId }, contentType = { 0 }) { s ->
-                    PosterCard(s, s.streamId in favIds, "${s.kind}:${s.streamId}" in progress, onOpen, onFav, onFocus)
+                    PosterCard(s, s.streamId in favIds, progress["${s.kind}:${s.streamId}"], onOpen, onFav, onFocus)
                 }
             }
         }
@@ -122,9 +122,10 @@ fun PosterGrid(
 
 @Composable
 internal fun PosterCard(
-    s: Stream, fav: Boolean, inProgress: Boolean, onOpen: (Stream) -> Unit, onFav: (Stream) -> Unit,
+    s: Stream, fav: Boolean, progress: Float?, onOpen: (Stream) -> Unit, onFav: (Stream) -> Unit,
     onFocus: ((Stream) -> Unit)? = null,
 ) {
+    val inProgress = progress != null && progress < 1f
     val shape = RoundedCornerShape(16.dp)
     FocusBox(
         onClick = { onOpen(s) }, onLongClick = { onFav(s) }, scaleOnFocus = 1.06f, shape = shape,
@@ -149,7 +150,8 @@ internal fun PosterCard(
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                         .background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
-            if (inProgress) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(FluxBrush.accentH))
+            if (progress == 1f) WatchedBadge(Modifier.align(Alignment.TopEnd).padding(top = if (fav) 28.dp else 6.dp, end = 6.dp))
+            else if (inProgress) WatchBar(progress!!, Modifier.align(Alignment.BottomStart))
         }
     }
 }
@@ -158,7 +160,7 @@ internal fun PosterCard(
 fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
     val ui by vm.seriesUi.collectAsState()
     val active by vm.active.collectAsState()
-    val progress by vm.progressKeys.collectAsState()
+    val progress by vm.progressFrac.collectAsState()
     val ctx = LocalContext.current
     var season by remember(s.streamId) { mutableIntStateOf(-1) }
     val meta by androidx.compose.runtime.produceState(com.danilo.fluxiptv.data.Tmdb.cached(s.name, true), s.name) {
@@ -193,7 +195,17 @@ fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
             is SeriesUi.Ready -> {
                 val seasons = u.info.seasons
                 if (seasons.isEmpty()) { Text("Esta serie no tiene episodios", color = FluxColors.TextDim); return@Column }
-                val current = if (season in seasons.keys) season else seasons.keys.first()
+                // al abrir: la temporada y el episodio que tocan (el que vas viendo, o el siguiente al último visto)
+                val next = remember(seasons, progress.size) {
+                    val all = seasons.values.flatten()
+                    val last = all.indexOfLast { progress["ep:${it.id}"] != null }
+                    when {
+                        last < 0 -> all.firstOrNull()
+                        progress["ep:${all[last].id}"] == 1f -> all.getOrNull(last + 1) ?: all[last]
+                        else -> all[last]
+                    }
+                }
+                val current = if (season in seasons.keys) season else next?.season ?: seasons.keys.first()
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(seasons.keys.toList()) { n -> Chip("Temporada $n", n == current) { season = n } }
                 }
@@ -205,7 +217,10 @@ fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
                     if (m3u) value = com.danilo.fluxiptv.data.Tmdb.season(ctx, s.name, current)
                 }
                 fun title(e: XtreamApi.Episode) = epMeta?.get(e.number)?.name?.takeIf { m3u && e.title.startsWith("Episodio ") } ?: e.title
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val epList = remember(current) {
+                    androidx.compose.foundation.lazy.LazyListState(firstVisibleItemIndex = eps.indexOf(next).coerceAtLeast(0))
+                }
+                LazyColumn(state = epList, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(eps, key = { it.id }) { e ->
                         val key = "ep:${e.id}"
                         FocusBox(
@@ -223,17 +238,27 @@ fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
                             modifier = Modifier.fillMaxWidth(),
                         ) { _ ->
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box {
-                                    Logo(e.image ?: epMeta?.get(e.number)?.still ?: s.logo, Modifier.size(width = 128.dp, height = 72.dp), contentScale = ContentScale.Crop)
+                                // tamaño fijo: si no, la barra de avance (ancho completo) estiraba la miniatura a todo
+                                // el ancho, el texto quedaba sin espacio (una letra por línea) y la fila salía gigante y vacía
+                                Box(Modifier.size(width = 128.dp, height = 72.dp).clip(RoundedCornerShape(8.dp))) {
+                                    Logo(e.image ?: epMeta?.get(e.number)?.still ?: s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center))
-                                    if (key in progress) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp)
-                                        .background(FluxColors.Accent))
+                                    val f = progress[key]
+                                    // visto: imagen atenuada con ✓; a medias: barra con lo que llevas
+                                    if (f == 1f) Box(Modifier.matchParentSize().background(Color(0x99000000)))
+                                    if (f == 1f) WatchedBadge(Modifier.align(Alignment.TopEnd).padding(4.dp))
+                                    else if (f != null) WatchBar(f, Modifier.align(Alignment.BottomStart))
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("${e.number}. ${title(e)}", color = Color.White, fontSize = 15.sp, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis)
-                                    e.duration?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp) }
+                                    Text("${e.number}. ${title(e)}", color = if (progress[key] == 1f) FluxColors.TextDim else Color.White,
+                                        fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    progress[key]?.let { f ->
+                                        Text(if (f == 1f) "✓ Visto" else "▶ Vas en el ${(f * 100).toInt().coerceAtLeast(1)} %  ·  OK para seguir",
+                                            color = if (f == 1f) FluxColors.Good else FluxColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    // "00:00:00" (el panel no la sabe): no se muestra
+                                    e.duration?.takeIf { d -> d.any { it in '1'..'9' } }?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp) }
                                     (e.plot ?: epMeta?.get(e.number)?.overview)?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis) }
                                 }
@@ -253,7 +278,7 @@ fun FavoritesScreen(vm: MainViewModel) {
     val movieFav by vm.movies.favorites.collectAsState()
     val seriesFav by vm.series.favorites.collectAsState()
     val now by vm.nowPlaying.collectAsState()
-    val progress by vm.progressKeys.collectAsState()
+    val progress by vm.progressFrac.collectAsState()
     val ctx = LocalContext.current
     val onFav: (Stream) -> Unit = { s -> vm.toggleFavorite(s) { } }
 
