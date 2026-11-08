@@ -1040,9 +1040,15 @@ class PlayerActivity : ComponentActivity() {
         // se alarga igual, el timeout de lectura (8 s) reconecta solo.
         // con poca reserva se reconecta antes: ESPN AR calla 4-5 s al rato de abrir, con 3 s guardados se
         // cortaba antes de los 3 s de silencio; y al reconectar el servidor manda una ráfaga (medido: 7-11 Mbps)
+        // Medido en la Mi Box y la TCL (ESPN CL, 1.18): el servidor calla ~5 s y después manda una ráfaga con lo
+        // atrasado. Reconectar antes perdía eso (empalme "0 KB repetidos": la conexión nueva parte en el vivo) y
+        // cada vez la reserva bajaba lo que duró el silencio: 8 reconexiones la llevaron de 9 s a 1 s y el canal
+        // se cortó ~10 s. Sin reconectar, la ráfaga la rellena (TCL: 4 min sin cortes, ~13 s). Por eso solo se
+        // reconecta si el silencio se alarga (6 s, antes del timeout de 8 s) o si llegan datos pero más lento
+        // que el video (no durante un silencio).
         val silence = now - ds.lastDataAt
-        val mute = p.isLoading && ((silence >= 3_000 && ahead < 6_000) || (silence >= 2_000 && ahead < 3_500))
-        val draining = p.isPlaying && aheadHistory.size == 8 && aheadHistory.first() - ahead >= 3_000 && ahead < cushion
+        val mute = p.isLoading && silence >= 6_000
+        val draining = p.isPlaying && silence < 1_500 && aheadHistory.size == 8 && aheadHistory.first() - ahead >= 3_000 && ahead < cushion
         val wait = if (mute) 10_000L else 45_000L
         if ((mute || draining) && now - lastKick > wait && ds.kick()) {
             lastKick = now
