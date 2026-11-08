@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.danilo.fluxiptv.ui
 
 import androidx.compose.foundation.background
@@ -33,6 +35,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,30 +64,56 @@ fun HomeScreen(vm: MainViewModel) {
     val most by vm.mostWatched.collectAsState()
     val sync by vm.sync.collectAsState()
     val todayMatches by produceState<List<com.danilo.fluxiptv.data.AgendaItem>>(emptyList(), active?.id, sync.epgRunning) {
-        value = vm.agenda(0).filter { it.isMatch }.take(12)
+        // primero se quitan los que ya terminaron (si no, los de la tarde ocupaban la fila y los de la noche no salían)
+        // se rehace cada 20 min para que entren los que van empezando
+        while (true) {
+            val t = System.currentTimeMillis()
+            value = vm.agenda(0).filter { it.isMatch && it.stop > t }.take(15)
+            kotlinx.coroutines.delay(20 * 60_000L)
+        }
     }
     val recTick by com.danilo.fluxiptv.data.Recorder.changes.collectAsState()
     val recFiles = androidx.compose.runtime.remember(recTick) { com.danilo.fluxiptv.data.Recorder.recordings(ctx).take(10) }
     val recActive by com.danilo.fluxiptv.data.Recorder.active.collectAsState()
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val teamAll by vm.teamMatches.collectAsState()
     // la lista se arma cada 30 min: los partidos que ya terminaron se quitan solos cada minuto
     val minute by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() } }
     val team = androidx.compose.runtime.remember(teamAll, minute) { teamAll.filter { it.stop > minute } }
     var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.danilo.fluxiptv.data.AgendaItem?>(null) }
     teamDetail?.let { m -> MatchDialog(vm, m) { teamDetail = null } }
+    // partido: abre el mejor canal (Chile, FHD…), como en la Agenda; si no se encuentra, el detalle
+    val playMatch: (com.danilo.fluxiptv.data.AgendaItem) -> Unit = { m ->
+        val best = bestChannel(m)
+        scope.launch {
+            val st = vm.repo.library.listByIds(best.program.playlistId, com.danilo.fluxiptv.data.Kind.LIVE, listOf(best.sStreamId)).firstOrNull()
+            if (st != null) PlayerActivity.startStream(ctx, st, st.categoryId) else teamDetail = m
+        }
+    }
     val storeTick by vm.store.changes.collectAsState()
     val nextEp = androidx.compose.runtime.remember(storeTick, active?.id) { active?.id?.let { vm.store.nextEp(it) } }
 
     val empty = cont.isEmpty() && favs.isEmpty() && recents.isEmpty() && sports.isEmpty() && movieFavs.isEmpty() && seriesFavs.isEmpty()
 
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     // al llegar a la portada se ve entera (si no, el foco en un botón la dejaba cortada bajo la barra)
     // (con una pausa: el desplazamiento propio del foco llega después y la volvía a cortar)
     val heroTop = Modifier.onFocusChanged {
         if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(180); listState.animateScrollToItem(0) }
     }
+    // la portada llega un poco después que el resto (canales recientes): si se estaba al principio, se
+    // muestra (si no, quedaba arriba, fuera de la pantalla, y se veía "Tu equipo" primero)
+    val hasHero = recents.isNotEmpty() || team.any { it.start - minute < 3 * 3_600_000L } || cont.isNotEmpty()
+    androidx.compose.runtime.LaunchedEffect(hasHero) {
+        if (hasHero && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val colSpec = androidx.compose.runtime.remember(density) { MarginBringIntoView(with(density) { 56.dp.toPx() }) }
+    val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides colSpec, LocalRowSpec provides rowSpec,
+    ) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
@@ -96,10 +126,7 @@ fun HomeScreen(vm: MainViewModel) {
         val teamSoon = team.firstOrNull { it.start - minute < 3 * 3_600_000L }
         if (teamSoon != null) {
             item(key = "hero", contentType = "hero") {
-                TeamHero(teamSoon, heroTop, onWatch = {
-                    val h = teamSoon.channels.first()
-                    active?.id?.let { pid -> ctx.startActivity(PlayerActivity.intentFor(ctx, pid, com.danilo.fluxiptv.data.Kind.LIVE, h.sCategoryId, h.sStreamId)) }
-                }, onDetail = { teamDetail = teamSoon })
+                TeamHero(teamSoon, heroTop, onWatch = { playMatch(teamSoon) }, onDetail = { teamDetail = teamSoon })
             }
         } else if (lastLive != null) {
             item(key = "hero", contentType = "hero") {
@@ -128,15 +155,11 @@ fun HomeScreen(vm: MainViewModel) {
                     val m = team[i]
                     val t = System.currentTimeMillis()
                     val live = m.start <= t && m.stop > t
-                    val h = m.channels.first()
+                    val h = bestChannel(m)
                     val shape = RoundedCornerShape(18.dp)
                     FocusBox(
-                        onClick = {
-                            val pid = active?.id
-                            // en vivo: directo al canal; si no, el detalle (otros canales, recordatorio, grabar)
-                            if (live && pid != null) ctx.startActivity(PlayerActivity.intentFor(ctx, pid, com.danilo.fluxiptv.data.Kind.LIVE, h.sCategoryId, h.sStreamId))
-                            else teamDetail = m
-                        },
+                        // en vivo: directo al mejor canal; si no, el detalle (otros canales, aviso, grabar)
+                        onClick = { if (live) playMatch(m) else teamDetail = m },
                         shape = shape, scaleOnFocus = 1.05f,
                         modifier = Modifier.width(260.dp).height(118.dp)
                             .background(FluxColors.Surface, shape)
@@ -199,13 +222,14 @@ fun HomeScreen(vm: MainViewModel) {
                 items(contRow, key = { "c_" + it.progress.key }, contentType = { "cont" }) { c -> ContinueCard(c) { resume(ctx, active?.id, c) } }
             }
         }
-        if (todayMatches.isNotEmpty()) item(key = "matches") {
-            HomeRow("Partidos de hoy", "abre la agenda deportiva") {
-                items(todayMatches.size, key = { "pm_$it" }) { i -> val m = todayMatches[i]
+        val todayLeft = todayMatches.filter { it.stop > minute }
+        if (todayLeft.isNotEmpty()) item(key = "matches") {
+            HomeRow("Partidos de hoy", "OK: ver en vivo · los que vienen: canales y aviso") {
+                items(todayLeft.size, key = { "pm_$it" }) { i -> val m = todayLeft[i]
                     val t = System.currentTimeMillis()
                     val live = m.start <= t && m.stop > t
                     val shape = RoundedCornerShape(16.dp)
-                    FocusBox(onClick = { vm.section.value = Section.AGENDA }, shape = shape, modifier = Modifier.width(220.dp).height(104.dp).glass(shape)) { _ ->
+                    FocusBox(onClick = { if (live) playMatch(m) else teamDetail = m }, shape = shape, modifier = Modifier.width(220.dp).height(104.dp).glass(shape)) { _ ->
                         Column(Modifier.padding(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(hhmm(m.start), color = FluxColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -213,8 +237,15 @@ fun HomeScreen(vm: MainViewModel) {
                                 if (live) LiveBadge()
                             }
                             Text(m.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(m.channels.first().sName, color = FluxColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(bestChannel(m).sName, color = FluxColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                    }
+                }
+                item(key = "pm_all") {
+                    val shape = RoundedCornerShape(16.dp)
+                    FocusBox(onClick = { vm.section.value = Section.AGENDA }, shape = shape, modifier = Modifier.width(150.dp).height(104.dp).glass(shape)) { _ ->
+                        Text("Ver toda la agenda ›", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.Center).padding(10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -279,6 +310,28 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
     }
+    }
+}
+
+/** El comportamiento normal de las filas horizontales (la lista vertical usa [MarginBringIntoView]) */
+private val LocalRowSpec = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.gestures.BringIntoViewSpec?> { null }
+
+/**
+ * La lista de Inicio se mueve solo lo justo para mostrar lo que tiene el foco (con [margin] para que se vea el
+ * título de la fila). En la TV, por defecto la llevaba hacia el centro: al pasar entre "Ver ahora", "Guía" y
+ * "Favorito" la portada bajaba y volvía a subir.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class MarginBringIntoView(private val margin: Float) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val lead = offset - margin
+        val trail = offset + size + margin
+        return when {
+            lead >= 0 && trail <= containerSize -> 0f
+            size + 2 * margin > containerSize || lead < 0 -> lead
+            else -> trail - containerSize
+        }
+    }
 }
 
 private fun resume(ctx: android.content.Context, pid: Long?, c: MainViewModel.ContinueItem) {
@@ -294,10 +347,22 @@ private fun HomeRow(title: String, hint: String? = null, content: androidx.compo
     Column {
         SectionTitle(title, Modifier.padding(start = 18.dp, bottom = 10.dp), hint = if (isWide()) hint else null)
         // padding vertical: deja espacio para que la tarjeta con foco crezca sin cortarse
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), content = content,
-        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (LocalRowSpec.current ?: androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
+        ) {
+            LazyRow(
+                // al final de la fila ←/→ no hacen nada (antes el foco saltaba a otra fila o a la portada)
+                Modifier.focusProperties {
+                    exit = { dir ->
+                        if (dir == androidx.compose.ui.focus.FocusDirection.Left || dir == androidx.compose.ui.focus.FocusDirection.Right)
+                            androidx.compose.ui.focus.FocusRequester.Cancel
+                        else androidx.compose.ui.focus.FocusRequester.Default
+                    }
+                }.focusGroup(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), content = content,
+            )
+        }
     }
 }
 
@@ -387,7 +452,7 @@ private fun LiveHero(vm: MainViewModel, s: Stream, isFav: Boolean, modifier: Mod
         Spacer(Modifier.height(18.dp))
         Row {
             TvButton(onClick = onPlay) { Text("▶  Ver ahora", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
-            TvButton(onClick = { vm.section.value = Section.GUIDE }) { Text("Guía", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
+            TvButton(onClick = { vm.live.select(VirtualCat.RECENT); vm.section.value = Section.GUIDE }) { Text("Guía", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
             TvButton(onClick = { vm.toggleFavorite(s) { fav = it } }) { Text(if (fav) "★ Favorito" else "☆ Favorito", fontFamily = FluxFonts.Display, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
@@ -399,7 +464,7 @@ private fun TeamHero(m: com.danilo.fluxiptv.data.AgendaItem, modifier: Modifier,
     val wide = isWide()
     val t = System.currentTimeMillis()
     val live = m.start <= t && m.stop > t
-    val h = m.channels.first()
+    val h = bestChannel(m)
     HeroFrame(h.sLogo, h.sName, modifier = modifier, right = {
         Logo(h.sLogo, Modifier.size(width = 220.dp, height = 136.dp), fallback = h.sName)
         Spacer(Modifier.height(12.dp))

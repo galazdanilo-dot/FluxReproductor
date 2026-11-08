@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
         if (!isTaskRoot && intent?.action == android.content.Intent.ACTION_MAIN &&
             (intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) || intent.hasCategory(android.content.Intent.CATEGORY_LEANBACK_LAUNCHER))
         ) { finish(); return }
+        com.danilo.fluxiptv.player.preferNormalRate(this)   // TVs que quedan a 48 Hz (TCL)
         setContent { FluxTheme { AppRoot(vm) } }
         openSectionFrom(intent)
         // "Abrir en el último canal": solo al abrir la app (no al volver del reproductor ni al rotar)

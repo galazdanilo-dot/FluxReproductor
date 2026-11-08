@@ -272,6 +272,23 @@ class PlayerActivity : ComponentActivity() {
 
     // ---- ajuste automático de cuadros
     internal var afr: FrameRateMatcher? = null
+    /** frecuencia que Flux le pide a la TV en vivo (0 = no pide nada) y cuándo la pidió */
+    private var liveRateHz = 0f
+    private var liveRateVotedAt = 0L
+
+    /** Pide [liveRateHz] a la TV sobre la superficie del video (se repite cada 5 s: ExoPlayer puede borrarla) */
+    private fun voteLiveRate() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val surface = (playerView.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface ?: return
+        if (!surface.isValid) return
+        runCatching { surface.setFrameRate(liveRateHz, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) }
+        liveRateVotedAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    /** Frecuencia actual de la pantalla, para la info del canal */
+    @Suppress("DEPRECATION")
+    private fun screenHz(): Float =
+        ((if (android.os.Build.VERSION.SDK_INT >= 30) display else null) ?: windowManager.defaultDisplay).refreshRate
     private var afrLabel = ""
 
     // ---- series: siguiente episodio y saltar intro
@@ -295,9 +312,60 @@ class PlayerActivity : ComponentActivity() {
 
     internal fun dismissKickoff() { kickoffJob?.cancel(); kickoff = null }
 
+    /** Título del aviso cuando es un gol ("⚽ ¡Gol de Colo Colo!"); null = aviso de inicio de partido */
+    internal var kickoffHeader by mutableStateOf<String?>(null)
+    private var goalJob: Job? = null
+    /** último marcador visto de cada partido (id de ESPN) */
+    private val goalScores = HashMap<String, Pair<Int, Int>>()
+
+    /**
+     * Goles de tus equipos y de los partidos con aviso, mientras ves otro canal o una película. Solo
+     * consulta ESPN (fútbol, ~90 KB) si hay uno de esos partidos en juego: cada 1 min; si no, nada.
+     */
+    private fun startGoalWatch() {
+        goalJob?.cancel()
+        goalJob = lifecycleScope.launch {
+            while (isActive) {
+                val wait = try { checkGoals() } catch (_: Exception) { 120_000L }
+                delay(wait)
+            }
+        }
+    }
+
+    private suspend fun checkGoals(): Long {
+        val now = System.currentTimeMillis()
+        val rems = com.danilo.fluxiptv.data.Reminders.recent(this, 150 * 60_000L).filter { it.start <= now + 5 * 60_000L }
+        val teams = com.danilo.fluxiptv.data.MyTeam.parse(app.prefs.current.myTeams)
+        if (rems.isEmpty() && teams.isEmpty()) return 120_000L
+        // sin aviso pendiente: basta revisar cada 5 min si empezó un partido de tu equipo
+        com.danilo.fluxiptv.data.LiveScores.refresh(if (rems.isEmpty()) 290_000L else 55_000L, com.danilo.fluxiptv.data.Sport.FUTBOL)
+        val games = com.danilo.fluxiptv.data.LiveScores.cached().filter { it.sport == com.danilo.fluxiptv.data.Sport.FUTBOL && it.live }
+        var anyLive = false
+        for (g in games) {
+            val t = g.a.joinToString(" ") + " vs " + g.b.joinToString(" ")
+            val r = rems.firstOrNull { kotlin.math.abs(g.start - it.start) <= 90 * 60_000L && com.danilo.fluxiptv.data.Agenda.sameTeams(t, it.title) }
+            val mine = teams.isNotEmpty() && com.danilo.fluxiptv.data.MyTeam.matches("${g.a.first()} vs ${g.b.first()}", teams)
+            if (r == null && !mine) continue
+            anyLive = true
+            val sa = g.scoreA?.toIntOrNull() ?: continue
+            val sb = g.scoreB?.toIntOrNull() ?: continue
+            val prev = goalScores.put(g.id, sa to sb) ?: continue   // la primera vez solo se anota
+            if (sa + sb <= prev.first + prev.second) continue          // gol anulado o sin cambios
+            val scorer = if (sa > prev.first) g.a.first() else g.b.first()
+            val line = "${g.a.first()} $sa-$sb ${g.b.first()}" + (g.detail.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            // sin aviso no se sabe en qué canal va: el cartel solo informa
+            val target = r ?: com.danilo.fluxiptv.data.Reminder(playlist.id, "", "", g.start, line, "", 0)
+            if (target.streamId.isNotEmpty() && target.pid == playlist.id && target.streamId == current?.stream?.streamId) continue // ya lo está viendo
+            kickoffHeader = "⚽ ¡Gol de $scorer!"
+            showKickoff(target.copy(title = line))
+        }
+        return if (anyLive) 60_000L else if (rems.isEmpty()) 300_000L else 120_000L
+    }
+
     internal fun watchKickoff() {
         val r = kickoff ?: return
         dismissKickoff()
+        if (r.streamId.isEmpty()) return   // aviso de gol sin canal conocido
         val i = if (r.pid == playlist.id) items.indexOfFirst { it.stream?.streamId == r.streamId } else -1
         if (i >= 0) play(i)
         else startActivity(intentFor(this, r.pid, Kind.LIVE, r.categoryId, r.streamId)) // singleTop: llega a onNewIntent
@@ -335,7 +403,9 @@ class PlayerActivity : ComponentActivity() {
     private var inForeground = false
     private var noDataSeconds = 0          // segundos cargando sin que llegue ni un byte nuevo
     private var lastBuffered = -1L
-    private var lastChannelIndex = -1
+    /** canal anterior, de cualquier categoría (flecha derecha dos veces / "Anterior") */
+    internal var prevStream by mutableStateOf<Stream?>(null)
+    private var prevPid = -1L
     private var inErrorState = false
     private var connectedAt = 0L          // momento en que se pidió el stream (para medir atraso en TS)
     private var lastAutoJump = 0L
@@ -353,6 +423,7 @@ class PlayerActivity : ComponentActivity() {
         liveInstance?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()
         liveInstance = java.lang.ref.WeakReference(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        preferNormalRate(this)   // TVs que quedan a 48 Hz (TCL): el AFR puede cambiarla después
         hideSystemUi()
 
         playerView = PlayerView(this).apply {
@@ -402,7 +473,7 @@ class PlayerActivity : ComponentActivity() {
         })
 
         liveFormat = app.prefs.current.liveFormat
-        lifecycleScope.launch { loadItems(intent) }
+        lifecycleScope.launch { loadItems(intent); initPrev() }
         registerNetworkCallback()
         startWatchdog()
         // restos de una pausa anterior (si la app se cerró de golpe)
@@ -522,7 +593,6 @@ class PlayerActivity : ComponentActivity() {
         playingCat = listCat
         items = newItems
         play(i)
-        lastChannelIndex = -1   // el "último canal" era de otra lista
     }
 
     // ------------------------------------------------------------------ reproducción
@@ -559,7 +629,8 @@ class PlayerActivity : ComponentActivity() {
             ) { this@PlayerActivity.droppedFrames += droppedFrames }
         })
         // cada cuadro que se dibuja: detector de imagen congelada + ajuste automático de cuadros (50/60 Hz)
-        if (app.prefs.current.afr && afr == null) afr = FrameRateMatcher(this) { label -> afrLabel = label }
+        if (app.prefs.current.afr && afr == null) afr = FrameRateMatcher(this, isLive = { current?.isLive == true },
+            onRate = { hz -> if (current?.isLive == true) { liveRateHz = hz; voteLiveRate() } }) { label -> afrLabel = label }
         p.setVideoFrameMetadataListener { pts, rel, fmt, mf ->
             lastFrameAt = android.os.SystemClock.elapsedRealtime()
             framesDrawn.incrementAndGet()
@@ -594,10 +665,14 @@ class PlayerActivity : ComponentActivity() {
         val item = items.getOrNull(newIndex) ?: return
         damagedFixAt = 0L
         notVideoChecked = false
-        if (newIndex != index) lastChannelIndex = index
+        current?.let { old ->
+            val os = old.stream
+            if (!variantSwitch && old.isLive && os != null && os.streamId != item.stream?.streamId) { prevStream = os; prevPid = playlist.id }
+        }
         saveProgress()
         index = newIndex
-        stallTimes.clear(); wasReady = false; aheadHistory.clear(); lastKick = 0L
+        stallTimes.clear(); wasReady = false; aheadHistory.clear(); lastKick = 0L; ahead30.clear()
+        if (!variantSwitch) lightAt = 0L
         qualityTags = emptyList(); signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
         if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
         if (resetFallback) {
@@ -617,6 +692,16 @@ class PlayerActivity : ComponentActivity() {
         if (item.isLive && speed != 1f) { speed = 1f; player?.setPlaybackSpeed(1f) }
         stopTimeshift()
         afr?.reset()
+        // en vivo ExoPlayer no le "vota" a la TV una frecuencia con el dato del canal: suele venir mal (ESPN CL
+        // decía 24 cuadros y la TCL quedaba a 48 Hz: tirones, "cámara lenta" y audio atrasado). En vivo vota
+        // Flux: 60 Hz, o 50 Hz si el AFR mide un canal a 25/50 cuadros. Películas y series: lo de siempre.
+        player?.setVideoChangeFrameRateStrategy(
+            if (item.isLive) androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            else androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS,
+        )
+        liveRateHz = if (item.isLive) 60f else 0f
+        liveRateVotedAt = 0L
+        voteLiveRate()
         status = null; fatalError = null; inErrorState = false; stallSeconds = 0; noDataSeconds = 0; lastBuffered = -1
 
         // enviando a la TV: el cambio de canal va solo a la TV, el celular no reproduce
@@ -779,13 +864,44 @@ class PlayerActivity : ComponentActivity() {
     internal fun srcPlaylist(item: PlayItem): Playlist =
         item.stream?.let { app.repo.resolvePlaylist(playlist, it.streamId) } ?: playlist
 
+    /**
+     * Vuelve al canal anterior aunque sea de otra categoría (o el que se abrió desde la Agenda): si no
+     * está en la lista actual, se carga su categoría y se sigue cambiando de canal dentro de ella.
+     */
     internal fun lastChannel() {
-        if (lastChannelIndex in items.indices) play(lastChannelIndex)
-        else { status = "Aún no hay canal anterior"; lifecycleScope.launch { delay(1500); if (status == "Aún no hay canal anterior") status = null } }
+        val s = prevStream?.takeIf { it.streamId != current?.stream?.streamId }
+        if (s == null) {
+            status = "Aún no hay canal anterior"
+            lifecycleScope.launch { delay(1500); if (status == "Aún no hay canal anterior") status = null }
+            return
+        }
+        if (prevPid > 0 && prevPid != playlist.id) {
+            startActivity(intentFor(this, prevPid, Kind.LIVE, s.categoryId, s.streamId)); return
+        }
+        val i = items.indexOfFirst { it.stream?.streamId == s.streamId }
+        if (i >= 0) { play(i); showBannerFor(4500); return }
+        lifecycleScope.launch {
+            val list = try { streamsFor(playlist.id, Kind.LIVE, s.categoryId) } catch (_: Exception) { emptyList() }
+            val newItems = list.map { toItem(it) }
+            val j = newItems.indexOfFirst { it.stream?.streamId == s.streamId }
+            playingCat = s.categoryId
+            if (j >= 0) { items = newItems; play(j) } else { items = newItems + toItem(s); play(newItems.size) }
+            showBannerFor(4500)
+        }
+    }
+
+    /** Al abrir el reproductor: el canal anterior es el último visto antes de este (de "Recientes") */
+    private suspend fun initPrev() {
+        if (prevStream != null || current?.isLive != true) return
+        val cur = current?.stream?.streamId ?: return
+        val pid = playlist.id
+        val sid = app.userStore.recents(pid).firstOrNull { it != cur } ?: return
+        val st = try { app.repo.library.listByIds(pid, Kind.LIVE, listOf(sid)).firstOrNull() } catch (_: Exception) { null } ?: return
+        if (prevStream == null) { prevStream = st; prevPid = pid }
     }
 
     /** Nombre del canal anterior (para el banner y el menú). */
-    internal val lastChannelName: String? get() = items.getOrNull(lastChannelIndex)?.title?.takeIf { lastChannelIndex != index }
+    internal val lastChannelName: String? get() = prevStream?.takeIf { it.streamId != current?.stream?.streamId }?.name
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
@@ -896,30 +1012,11 @@ class PlayerActivity : ComponentActivity() {
         ts == null && p.isCurrentMediaItemLive && p.isCurrentMediaItemDynamic && dataSource?.liveTsUrl == null
 
     private fun keepLiveCushion(p: ExoPlayer) {
-        val hls = isLiveHls(p)
-        val slow = p.playbackParameters.speed < 1f
-        if (hls || ts != null || castTarget != null || !p.isPlaying) {
-            if (slow) p.setPlaybackSpeed(1f)   // (p. ej. se pasó a un canal HLS): siempre a velocidad normal
-            return
-        }
-        // sin pasarse del atraso que dispara el "volver al vivo" automático
-        val jumpAt = LiveDelay.autoJumpMs(app.prefs.current.liveDelay) - 5_000
-        // bajo la reserva mínima (8 s) un 4 % más lento, como en la 1.3. Sobre eso, un 2 % hasta 15 s
-        // (+1,2 s por minuto, casi no se nota): los servidores mandan a velocidad real y la reserva se
-        // quedaba donde llegó al abrir. Ir al 0,96 todo el rato hasta 18 s se notaba en la TV TCL.
-        val profile = playerProfile ?: wantedProfile()
-        val cushion = minOf(PlayerFactory.liveCushionMs(profile).toLong(), jumpAt)
-        val target = minOf(maxOf(15_000L, PlayerFactory.liveCushionMs(profile).toLong()), jumpAt)
-        val ahead = p.totalBufferedDuration
-        val cur = p.playbackParameters.speed
-        val speed = when {
-            ahead < cushion - 1_500 -> 0.96f
-            cur == 0.96f && ahead < cushion -> 0.96f       // sigue al 0,96 hasta recuperar la mínima
-            ahead < target - 1_000 -> 0.98f
-            slow && ahead < target -> cur                  // margen para no ir y venir en el borde
-            else -> 1f
-        }
-        if (speed != cur) p.setPlaybackSpeed(speed)
+        // en vivo siempre a velocidad normal. Antes se iba al 0,96/0,98 para juntar reserva, pero con
+        // servidores que mandan a ráfagas la reserva no crecía (se pierde en cada silencio) y quedaba lento
+        // todo el rato: en la TV TCL se veía en cámara lenta y el audio se atrasaba. Los silencios los
+        // cubre la reconexión preventiva (guardLiveTs).
+        if (p.playbackParameters.speed != 1f && current?.isLive == true) p.setPlaybackSpeed(1f)
     }
 
     /**
@@ -950,6 +1047,42 @@ class PlayerActivity : ComponentActivity() {
         if ((mute || draining) && now - lastKick > wait && ds.kick()) {
             lastKick = now
             aheadHistory.clear()
+        }
+    }
+
+    // ---- 4K con conexión justa
+    private val ahead30 = ArrayDeque<Long>()          // reserva (ms) de cada uno de los últimos 30 s
+    private var lightAt = 0L                          // cuándo se bajó de 4K por falta de velocidad (0 = no)
+    private val no4kRetry = HashSet<String>()         // 4K que ya se volvió a probar y falló otra vez
+
+    /**
+     * 4K que no alcanza: si en 30 s la reserva no para de bajar y queda poca, se pasa a la versión FHD
+     * antes de que se corte. Si en FHD todo anda bien 15 min, se prueba el 4K de nuevo (una vez por canal).
+     */
+    private fun check4k(p: ExoPlayer) {
+        val item = current ?: return
+        if (ts != null || castTarget != null) { ahead30.clear(); return }
+        val now = android.os.SystemClock.elapsedRealtime()
+        val ahead = p.totalBufferedDuration
+        ahead30.addLast(ahead)
+        while (ahead30.size > 30) ahead30.removeFirst()
+        val name = item.stream?.name ?: return
+        if (Variants.rank(name) == 4 && p.isPlaying && now - playStartedAt > 25_000 && ahead30.size == 30 &&
+            ahead < 5_000 && ahead30.first() - ahead >= 6_000 && ahead30.zipWithNext().count { (x, y) -> y <= x } >= 20
+        ) {
+            ahead30.clear()
+            lifecycleScope.launch { if (switchVariant("conexión lenta para 4K")) lightAt = now }
+            return
+        }
+        val from = variantFrom
+        if (lightAt > 0 && from != null && Variants.rank(from.name) == 4 && from.streamId !in no4kRetry &&
+            now - lightAt > 15 * 60_000L && (lastStallAt == 0L || now - lastStallAt > 10 * 60_000L) && ahead >= 10_000
+        ) {
+            no4kRetry += from.streamId
+            lightAt = 0L
+            backToOriginal()
+            status = "La conexión mejoró: volviendo a 4K"
+            lifecycleScope.launch { delay(4000); if (status?.startsWith("La conexión mejoró") == true) status = null }
         }
     }
 
@@ -991,6 +1124,12 @@ class PlayerActivity : ComponentActivity() {
         lastStallAt = now
         stallTimes.addLast(now)
         while (stallTimes.isNotEmpty() && stallTimes.first() < now - 4 * 60_000L) stallTimes.removeFirst()
+        // en 4K, dos cortes bastan: lo que falta es velocidad, y más buffer no la da
+        if (stallTimes.size >= 2 && current?.stream?.name?.let { Variants.rank(it) } == 4) {
+            stallTimes.clear()
+            lifecycleScope.launch { if (switchVariant("cortes en 4K")) lightAt = now else escalateBuffer() }
+            return
+        }
         if (stallTimes.size < 3) return
         stallTimes.clear()
         if (!escalateBuffer()) lifecycleScope.launch { switchVariant("cortes repetidos") }
@@ -1167,7 +1306,8 @@ class PlayerActivity : ComponentActivity() {
                 checkJerky(p)
                 checkDamaged(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); logBuffer(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true && liveRateHz > 0 && android.os.SystemClock.elapsedRealtime() - liveRateVotedAt > 5_000) voteLiveRate()
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); check4k(p); logBuffer(p) } else updateEpisodeHelpers(p)
             }
         }
     }
@@ -1596,7 +1736,8 @@ class PlayerActivity : ComponentActivity() {
         val live = current?.isLive == true
 
         // aviso de partido: OK = cambiar a ese canal, Atrás = cerrar
-        if (!controllerVisible && kickoff != null && (isCenter || code == KeyEvent.KEYCODE_BACK)) {
+        // (Atrás cierra el aviso aunque estén los controles a la vista: si no, salía del reproductor)
+        if (kickoff != null && ((!controllerVisible && isCenter) || code == KeyEvent.KEYCODE_BACK)) {
             if (event.action == KeyEvent.ACTION_UP) { if (isCenter) watchKickoff() else dismissKickoff() }
             return true
         }
@@ -1866,7 +2007,8 @@ class PlayerActivity : ComponentActivity() {
             dataSource?.silentReconnects?.takeIf { it > 0 }?.let { append(" (+$it sin corte)") }
             append(" · Cuadros perdidos: $droppedFrames")
             if (fpsWindow.isNotEmpty()) append(" · Cuadros/s: ${fpsWindow.last()}")
-            if (afrLabel.isNotEmpty()) append("\n$afrLabel")
+            append("\nPantalla: ${Math.round(screenHz())} Hz")
+            if (afrLabel.isNotEmpty()) append(" · $afrLabel")
             ts?.let { append("\nPausa en vivo: %d min guardados (%.0f MB)".format(it.availableSeconds() / 60, (it.written - it.firstAvail) / 1e6)) }
             if (item?.isLive == true && item.stream?.url == null) append(" · Formato: ${formatName(liveFormat)}")
         }
@@ -1948,7 +2090,8 @@ class PlayerActivity : ComponentActivity() {
         super.onStart()
         inForeground = true
         playing = true
-        firedJob = lifecycleScope.launch { com.danilo.fluxiptv.data.Reminders.fired.collect { showKickoff(it) } }
+        firedJob = lifecycleScope.launch { com.danilo.fluxiptv.data.Reminders.fired.collect { kickoffHeader = null; showKickoff(it) } }
+        startGoalWatch()
         if (castTarget == null) player?.let {
             if (it.playbackState == Player.STATE_IDLE) { if (current?.isLive == true) reload() else it.prepare() }
             it.playWhenReady = true
@@ -1960,6 +2103,7 @@ class PlayerActivity : ComponentActivity() {
         inForeground = false
         playing = false
         firedJob?.cancel()
+        goalJob?.cancel()
         // una reconexión o cambio de canal pendiente no debe dispararse con la app de fondo
         reconnectJob?.cancel()
         zapJob?.cancel()

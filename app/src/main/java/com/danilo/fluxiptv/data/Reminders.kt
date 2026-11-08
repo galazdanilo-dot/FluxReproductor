@@ -71,6 +71,12 @@ object Reminders {
         return raw(ctx).mapNotNull { Reminder.decode(it) }.filter { it.start > limit }.sortedBy { it.start }
     }
 
+    /** Avisos de partidos que empezaron hace menos de [sinceMs] o están por empezar (para los goles) */
+    fun recent(ctx: Context, sinceMs: Long): List<Reminder> {
+        val limit = System.currentTimeMillis() - sinceMs
+        return raw(ctx).mapNotNull { Reminder.decode(it) }.filter { it.start > limit }.distinctBy { it.streamId + "|" + it.start }
+    }
+
     /** ¿Hay un aviso normal (el del botón "Recordarme") para ese programa? */
     fun has(ctx: Context, pid: Long, streamId: String, start: Long): Boolean =
         all(ctx).any { it.pid == pid && it.streamId == streamId && it.start == start && it.lead == LEAD_MIN }

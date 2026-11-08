@@ -81,8 +81,13 @@ object PlayerFactory {
         }
         val (min, max, play) = when (profile) {
             BufferProfile.LOW -> listOf(15_000, 40_000, 1_500)
-            BufferProfile.HIGH -> listOf(40_000, 120_000, 6_000)
-            BufferProfile.MAX -> listOf(50_000, 150_000, 7_000)
+            // canales inestables: se parte con más reserva (como TiviMate). Sin reproducir más lento para
+            // juntarla (en la TV TCL se veía en cámara lenta), la reserva con que parte es la que hay: con 7 s
+            // un silencio de 5 s del servidor (ESPN CL) la dejaba en 2 s, se reconectaba y quedaba un hueco
+            // (corte de ~10 s y audio desfasado). Al conectar el servidor manda una ráfaga (~15 Mbps): son
+            // pocos segundos más de espera.
+            BufferProfile.HIGH -> listOf(40_000, 120_000, 9_000)
+            BufferProfile.MAX -> listOf(50_000, 150_000, 12_000)
             else -> listOf(25_000, 70_000, 2_500)
         }
         // arranque rápido: el canal parte apenas hay 1 s de imagen (tras un corte se sigue exigiendo el colchón).

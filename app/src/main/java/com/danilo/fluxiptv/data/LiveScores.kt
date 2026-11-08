@@ -22,6 +22,7 @@ import java.util.TimeZone
 object LiveScores {
     /** Un partido de ESPN. [a]/[b] = los dos equipos (varias formas de escribirlos) */
     data class Game(
+        val id: String,
         val a: List<String>, val b: List<String>, val scoreA: String?, val scoreB: String?,
         val start: Long, val state: String, val detail: String, val sport: Sport,
     ) {
@@ -41,19 +42,25 @@ object LiveScores {
         "sport=tennis" to Sport.TENIS,
     )
 
+    /** por fuente: cuándo se trajo y sus partidos (el aviso de gol pide solo fútbol, la agenda todo) */
+    private val byFeed = HashMap<String, Pair<Long, List<Game>>>()
     @Volatile private var games: List<Game> = emptyList()
-    @Volatile private var at = 0L
     private val lock = Mutex()
 
     /** Lo último que se trajo (no espera la red) */
     fun cached(): List<Game> = games
 
-    /** Pide los marcadores si los guardados tienen más de [maxAge] ms. Devuelve true si cambiaron. */
-    suspend fun refresh(maxAge: Long): Boolean = lock.withLock {
-        if (System.currentTimeMillis() - at < maxAge) return false
+    /**
+     * Pide los marcadores de las fuentes cuyos datos tienen más de [maxAge] ms ([only] = solo ese
+     * deporte). Devuelve true si se trajo algo.
+     */
+    suspend fun refresh(maxAge: Long, only: Sport? = null): Boolean = lock.withLock {
+        val now0 = System.currentTimeMillis()
+        val due = feeds.filter { (q, sp) -> (only == null || sp == only) && now0 - (byFeed[q]?.first ?: 0L) >= maxAge }
+        if (due.isEmpty()) return false
         val list = withContext(Dispatchers.IO) {
             coroutineScope {
-                feeds.map { (q, sport) ->
+                due.map { (q, sport) ->
                     async {
                         withTimeoutOrNull(12_000) {
                             try {
@@ -63,16 +70,21 @@ object LiveScores {
                                     .build()
                                 Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
                             } catch (_: Exception) { null }
-                        }?.let { body -> withContext(Dispatchers.Default) { parse(body, sport) } }
+                        }?.let { body -> withContext(Dispatchers.Default) { try { parse(body, sport) } catch (_: Exception) { null } } }
                     }
                 }.awaitAll()
             }
         }
-        at = System.currentTimeMillis()
-        // si todo falló (sin internet) se queda con lo anterior
-        if (list.all { it == null }) return false
-        games = list.filterNotNull().flatten()
-        true
+        val now = System.currentTimeMillis()
+        var any = false
+        due.forEachIndexed { i, (q, _) ->
+            val l = list[i]
+            // si falló (sin internet) se queda con lo anterior, y no se reintenta hasta el próximo turno
+            byFeed[q] = now to (l ?: byFeed[q]?.second.orEmpty())
+            if (l != null) any = true
+        }
+        games = byFeed.values.flatMap { it.second }
+        any
     }
 
     private fun isoFmt() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -102,7 +114,7 @@ object LiveScores {
                     val type = e.optJSONObject("fullStatus")?.optJSONObject("type")
                     val state = type?.optString("state") ?: e.optString("status")
                     out += Game(
-                        names(home), names(away), score(home), score(away), start, state,
+                        e.optString("id"), names(home), names(away), score(home), score(away), start, state,
                         type?.optString("shortDetail").orEmpty(), sport,
                     )
                 }

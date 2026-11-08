@@ -333,6 +333,13 @@ private fun TopNavBar(vm: MainViewModel, section: Section, active: Playlist?, on
         }
     }
     val tabs = listOf(Section.HOME, Section.LIVE, Section.GUIDE, Section.MOVIES, Section.SERIES, Section.AGENDA, Section.FAVORITES)
+    val tabFocus = remember { tabs.associateWith { androidx.compose.ui.focus.FocusRequester() } }
+    // si la sección cambia desde la pantalla (p. ej. "Guía" en Inicio) el botón con foco desaparece y la TV
+    // le daba el foco a la primera pestaña, que a los 0,45 s volvía a abrir Inicio: el foco va a la pestaña nueva
+    androidx.compose.runtime.LaunchedEffect(section) {
+        val r = tabFocus[section] ?: return@LaunchedEffect
+        runCatching { r.requestFocus() }
+    }
     Row(
         Modifier.fillMaxWidth()
             .background(FluxColors.Bg)
@@ -365,6 +372,7 @@ private fun TopNavBar(vm: MainViewModel, section: Section, active: Playlist?, on
                 onClick = { onSelect(s) },
                 shape = shape,
                 modifier = Modifier.padding(horizontal = 1.dp)
+                    .focusRequester(tabFocus.getValue(s))
                     .then(if (sel) Modifier.focusRequester(startFocus) else Modifier),
                 onFocus = {
                     focusJob?.cancel()

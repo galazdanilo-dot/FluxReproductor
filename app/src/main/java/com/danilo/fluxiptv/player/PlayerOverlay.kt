@@ -153,12 +153,13 @@ fun PlayerOverlay(a: PlayerActivity) {
                 Modifier.align(Alignment.TopEnd).padding(28.dp).widthIn(max = 380.dp)
                     .background(Color(0xE6101420), RoundedCornerShape(16.dp)).padding(16.dp),
             ) {
-                Text(if (r.lead > 0) "⚽ Empieza en ${r.lead} min" else "⚽ ¡Empieza ahora!", color = FluxColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(a.kickoffHeader ?: if (r.lead > 0) "⚽ Empieza en ${r.lead} min" else "⚽ ¡Empieza ahora!",
+                    color = FluxColors.Accent, fontSize = if (a.kickoffHeader != null) 18.sp else 13.sp, fontWeight = FontWeight.Bold)
                 Text(r.title, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(r.channel, color = Color(0xB3FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (r.channel.isNotEmpty()) Text(r.channel, color = Color(0xB3FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("▶ Ver ahora (OK)", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    if (r.streamId.isNotEmpty()) Text(if (a.kickoffHeader != null) "▶ Ir al partido (OK)" else "▶ Ver ahora (OK)", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.background(Color.White, RoundedCornerShape(10.dp)).clickable { a.watchKickoff() }
                             .padding(horizontal = 12.dp, vertical = 8.dp))
                     Text("Cerrar (Atrás)", color = Color.White, fontSize = 13.sp,
