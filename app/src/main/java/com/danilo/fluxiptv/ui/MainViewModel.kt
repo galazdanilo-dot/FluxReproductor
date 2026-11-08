@@ -275,6 +275,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ------------------------------------------------------------------ marcadores (ESPN)
+
+    /** Marcador de un partido de la agenda: texto ("1-0 · 44'", "Final 2-1"), o repetición (se oculta) */
+    data class ScoreTag(val text: String?, val live: Boolean, val replay: Boolean)
+
+    val scoreTags = MutableStateFlow<Map<String, ScoreTag>>(emptyMap())
+
+    fun agendaKey(m: com.danilo.fluxiptv.data.AgendaItem) = m.title + "|" + m.start
+
+    /**
+     * Trae los marcadores (si los guardados tienen más de [maxAge] ms) y los cruza con la agenda.
+     * Todo fuera de la pantalla; la agenda solo lee el mapa resultante.
+     */
+    suspend fun updateScores(items: List<com.danilo.fluxiptv.data.AgendaItem>, maxAge: Long) {
+        com.danilo.fluxiptv.data.LiveScores.refresh(maxAge)
+        val games = com.danilo.fluxiptv.data.LiveScores.cached()
+        if (games.isEmpty()) return
+        scoreTags.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { matchScores(items, games) }
+    }
+
+    private fun matchScores(
+        items: List<com.danilo.fluxiptv.data.AgendaItem>, games: List<com.danilo.fluxiptv.data.LiveScores.Game>,
+    ): Map<String, ScoreTag> {
+        val A = com.danilo.fluxiptv.data.Agenda
+        // un "título" por partido de ESPN con todas las formas de los nombres ("Los Angeles Lakers", "Lakers"…)
+        val titled = games.map { g -> g to (g.a.joinToString(" ") + " vs " + g.b.joinToString(" ")) }
+        val out = HashMap<String, ScoreTag>()
+        for (m in items) {
+            if (!m.isMatch) continue
+            val cands = titled.filter { (g, t) ->
+                (g.sport == m.sport || g.sport == com.danilo.fluxiptv.data.Sport.OTRO || m.sport == com.danilo.fluxiptv.data.Sport.OTRO) && A.sameTeams(t, m.title)
+            }
+            if (cands.isEmpty()) continue
+            // el tenis tiene horario aproximado ("no antes de"); el resto, ±30 min (canal-evento ±90)
+            val window = when { m.sport == com.danilo.fluxiptv.data.Sport.TENIS -> 4 * 3_600_000L; m.isEvent -> 90 * 60_000L; else -> 30 * 60_000L }
+            val same = cands.minByOrNull { kotlin.math.abs(it.first.start - m.start) }?.takeIf { kotlin.math.abs(it.first.start - m.start) <= window }
+            if (same == null) {
+                // el mismo partido a otra hora (más de 2 h): la guía está dando una repetición
+                val replay = m.sport != com.danilo.fluxiptv.data.Sport.TENIS && !m.isWeb && !m.isEvent &&
+                    cands.all { kotlin.math.abs(it.first.start - m.start) > 2 * 3_600_000L }
+                if (replay) out[agendaKey(m)] = ScoreTag(null, false, true)
+                continue
+            }
+            val (g, t) = same
+            val swap = A.teamsOrder(t, m.title) == -1
+            val (x, y) = if (swap) g.scoreB to g.scoreA else g.scoreA to g.scoreB
+            val score = if (x != null && y != null) "$x-$y" else null
+            val text = when {
+                g.live -> listOfNotNull(score, g.detail.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null }
+                g.done -> listOfNotNull("Final", score).joinToString(" ")
+                else -> null
+            }
+            out[agendaKey(m)] = ScoreTag(text, g.live, false)
+        }
+        return out
+    }
+
     /** Sube cuando llegan partidos nuevos de la página: la agenda abierta se vuelve a armar */
     val webAgendaVersion = MutableStateFlow(0)
 

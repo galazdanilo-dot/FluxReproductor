@@ -220,15 +220,27 @@ object Agenda {
         if (teamMemo.containsKey(t)) teamMemo[t] else teams(t).also { teamMemo[t] = it }
     }
 
-    fun sameTeams(x: String, y: String): Boolean {
-        val (a1, a2) = teamsCached(x) ?: return false
-        val (b1, b2) = teamsCached(y) ?: return false
-        fun hit(p: Set<String>, q: Set<String>) = p.any { it in q }
-        // un equipo igual y el otro igual o abreviado ("Ath. Bilbao" / "Athletic Club")
-        fun near(p: Set<String>, q: Set<String>) = hit(p, q) || p.any { a -> q.any { b -> a.startsWith(b) || b.startsWith(a) } }
-        return (hit(a1, b1) && near(a2, b2)) || (near(a1, b1) && hit(a2, b2)) ||
-            (hit(a1, b2) && near(a2, b1)) || (near(a1, b2) && hit(a2, b1))
+    fun sameTeams(x: String, y: String): Boolean = teamsOrder(x, y) != 0
+
+    /**
+     * 1 = los mismos dos equipos en el mismo orden, -1 = invertidos ("A vs B" / "B @ A"), 0 = otro partido.
+     * Basta un equipo igual y el otro igual o abreviado ("Ath. Bilbao" / "Athletic Club").
+     */
+    fun teamsOrder(x: String, y: String): Int {
+        val (a1, a2) = teamsCached(x) ?: return 0
+        val (b1, b2) = teamsCached(y) ?: return 0
+        return when {
+            (hit(a1, b1) && near(a2, b2)) || (near(a1, b1) && hit(a2, b2)) -> 1
+            (hit(a1, b2) && near(a2, b1)) || (near(a1, b2) && hit(a2, b1)) -> -1
+            else -> 0
+        }
     }
+
+    /** Uno de los equipos de [x] calza con [name] (para "Lakers" contra "Los Angeles Lakers") */
+    fun teamsOf(x: String): Pair<Set<String>, Set<String>>? = teamsCached(x)
+    fun teamWordsOf(name: String): Set<String> = teamWords(name)
+    private fun hit(p: Set<String>, q: Set<String>) = p.any { it in q }
+    fun near(p: Set<String>, q: Set<String>) = hit(p, q) || p.any { a -> q.any { b -> a.startsWith(b) || b.startsWith(a) } }
 
     /** Une el mismo partido escrito distinto en cada canal ("Colo-Colo vs U. de Chile" / "Colo Colo - Universidad de Chile") */
     private fun mergeSameMatch(items: List<AgendaItem>): List<AgendaItem> {

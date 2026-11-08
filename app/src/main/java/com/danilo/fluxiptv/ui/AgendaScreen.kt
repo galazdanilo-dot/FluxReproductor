@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -63,7 +64,19 @@ fun AgendaScreen(vm: MainViewModel) {
     val webVer by vm.webAgendaVersion.collectAsState()
     LaunchedEffect(day, active?.id, sync.epgRunning, webVer) { items = null; items = vm.agenda(day) }
     // los canales-evento cuentan como partido aunque no digan "vs" (UFC, F1, etc.)
-    val byType = items?.filter { !onlyMatches || it.isMatch || it.isEvent }
+    // marcadores de ESPN (solo hoy): cada minuto si hay partidos en juego, si no cada 5 min
+    val tags by vm.scoreTags.collectAsState()
+    LaunchedEffect(items, day) {
+        val list = items ?: return@LaunchedEffect
+        if (day != 0) return@LaunchedEffect
+        while (true) {
+            vm.updateScores(list, 55_000)
+            val anyLive = com.danilo.fluxiptv.data.LiveScores.cached().any { it.live }
+            kotlinx.coroutines.delay(if (anyLive) 60_000 else 300_000)
+        }
+    }
+    // lo que ESPN tiene a otra hora es repetición: fuera
+    val byType = items?.filter { (!onlyMatches || it.isMatch || it.isEvent) && (day != 0 || tags[vm.agendaKey(it)]?.replay != true) }
     // deportes que hay este día, para los chips (el más frecuente primero)
     val sports = remember(byType) { byType.orEmpty().groupingBy { it.sport }.eachCount().entries.sortedByDescending { it.value } }
     val shown = byType?.filter { sport == null || it.sport == sport }
@@ -73,6 +86,11 @@ fun AgendaScreen(vm: MainViewModel) {
     val teams = remember(settingsS.myTeams) { vm.myTeamList() }
     val picked = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val askNotif = rememberNotificationPermission()
+    // avisos puestos (una lectura por cambio, no una por tarjeta)
+    val remTick by Reminders.changes.collectAsState()
+    val remKeys = remember(remTick) { Reminders.all(ctx).filter { it.lead == Reminders.LEAD_MIN }.map { it.streamId + "|" + it.start }.toSet() }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -122,10 +140,31 @@ fun AgendaScreen(vm: MainViewModel) {
             else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = navInset()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val t = System.currentTimeMillis()
                 fun card(key: String, m: AgendaItem, mine: Boolean) = item(key = key) {
-                    val sid = m.channels.first().sStreamId
+                    val best = bestChannel(m)
+                    val sid = best.sStreamId
                     val live = m.start <= t && m.stop > t
-                    MatchCard(m, pickMark = if (mosaic) (if (sid in picked) "✓" else if (live) "+" else "") else null, mine = mine) {
-                        if (!mosaic) detail = m
+                    val tag = tags[vm.agendaKey(m)]
+                    MatchCard(
+                        m, pickMark = if (mosaic) (if (sid in picked) "✓" else if (live) "+" else "") else null, mine = mine,
+                        score = tag?.text, scoreLive = tag?.live == true, reminded = "$sid|${m.start}" in remKeys,
+                        onLongClick = { if (!mosaic) detail = m },
+                    ) {
+                        if (!mosaic) {
+                            if (live) {
+                                // en vivo: OK abre directo el mejor canal (mantener OK = todos los canales)
+                                scope.launch {
+                                    val st = vm.repo.library.listByIds(best.program.playlistId, Kind.LIVE, listOf(sid)).firstOrNull()
+                                    if (st != null) PlayerActivity.startStream(ctx, st, st.categoryId) else detail = m
+                                }
+                            } else {
+                                // todavía no empieza: OK pone o quita el aviso
+                                askNotif()
+                                val on = Reminders.toggle(ctx, Reminder(best.program.playlistId, sid, best.sCategoryId, m.start, m.title, best.sName))
+                                android.widget.Toast.makeText(ctx,
+                                    if (on) "🔔 Te aviso ${Reminders.LEAD_MIN} min antes: ${m.title}" else "Aviso quitado",
+                                    android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
                         else if (live) {
                             if (sid in picked) picked.remove(sid)
                             else if (picked.size < 4) picked.add(sid)
@@ -156,13 +195,34 @@ fun AgendaScreen(vm: MainViewModel) {
 }
 
 @Composable
-private fun MatchCard(m: AgendaItem, pickMark: String? = null, mine: Boolean = false, onClick: () -> Unit) {
+private fun MatchCard(
+    m: AgendaItem, pickMark: String? = null, mine: Boolean = false,
+    score: String? = null, scoreLive: Boolean = false, reminded: Boolean = false,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val t = System.currentTimeMillis()
     val live = m.start <= t && m.stop > t
     val shape = RoundedCornerShape(16.dp)
+    // mantener OK: el control repite la tecla mientras se mantiene; a la primera repetición se abre el
+    // detalle y se ignora el soltar (si no, contaría además como OK normal)
+    var longFired by remember { mutableStateOf(false) }
     FocusBox(
-        onClick = onClick, shape = shape,
-        modifier = Modifier.fillMaxWidth().glass(shape)
+        onClick = onClick, onLongClick = onLongClick, shape = shape,
+        modifier = Modifier.fillMaxWidth()
+            .onPreviewKeyEvent { e ->
+                val n = e.nativeKeyEvent
+                val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                when {
+                    onLongClick == null || !ok -> false
+                    n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 1 -> {
+                        if (!longFired) { longFired = true; onLongClick() }
+                        true
+                    }
+                    n.action == android.view.KeyEvent.ACTION_UP && longFired -> { longFired = false; true }
+                    else -> false
+                }
+            }
+            .glass(shape)
             .then(if (mine) Modifier.background(FluxColors.Accent.copy(alpha = 0.14f), shape)
                 .border(1.5.dp, FluxColors.Accent, shape) else Modifier),
     ) { _ ->
@@ -184,7 +244,19 @@ private fun MatchCard(m: AgendaItem, pickMark: String? = null, mine: Boolean = f
             Logo(m.channels.first().sLogo, Modifier.size(width = 54.dp, height = 36.dp), fallback = m.channels.first().sName)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(m.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(m.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (score != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            score, color = if (scoreLive) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier.background(if (scoreLive) FluxColors.Accent else FluxColors.GlassHi, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (reminded) { Spacer(Modifier.width(8.dp)); Text("🔔", fontSize = 14.sp) }
+                }
                 val names = m.channels.map { channelName(it.sName) }.distinct()
                 Text(
                     names.take(3).joinToString(" · ") + if (names.size > 3) "  +${names.size - 3}" else "",
@@ -194,6 +266,11 @@ private fun MatchCard(m: AgendaItem, pickMark: String? = null, mine: Boolean = f
                     Spacer(Modifier.height(4.dp))
                     ProgressLine((t - m.start).toFloat() / (m.stop - m.start).coerceAtLeast(1))
                 }
+                if (pickMark == null) Text(
+                    if (live) "OK: ver ahora · mantén OK: más canales"
+                    else if (reminded) "OK: quitar aviso · mantén OK: canales" else "OK: avisarme · mantén OK: canales",
+                    color = FluxColors.TextDim.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -208,9 +285,9 @@ internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) 
     val askNotif = rememberNotificationPermission()
     val t = System.currentTimeMillis()
     val live = m.start <= t && m.stop > t
-    val first = m.channels.first()
+    val first = bestChannel(m)
     val remTick by Reminders.changes.collectAsState()
-    val hasRem = remember(remTick) { Reminders.has(ctx, first.program.playlistId, first.sStreamId, first.program.start) }
+    val hasRem = remember(remTick) { Reminders.has(ctx, first.program.playlistId, first.sStreamId, m.start) }
 
     fun play(h: ProgramHit) {
         scope.launch {
@@ -232,7 +309,7 @@ internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) 
                 Text(if (live) "Ver ahora en:" else "Se transmite en:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 // un renglón por canal; sus versiones (4K/FHD/HD/op2) como botones, la mejor primero
-                m.channels.groupBy { Variants.base(it.sName) }.values.take(10).forEach { versions ->
+                m.channels.sortedByDescending { channelScore(it) }.groupBy { Variants.base(it.sName) }.values.take(10).forEach { versions ->
                     val sorted = versions.sortedByDescending { Variants.rank(it.sName) }
                     val base = channelName(sorted.first().sName)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -252,7 +329,7 @@ internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) 
                 RecordButton(first.program.playlistId, first.sStreamId, first.sName, m.title, m.start, m.stop)
                 if (!live) TvButton(onClick = {
                     askNotif()
-                    Reminders.toggle(ctx, Reminder(first.program.playlistId, first.sStreamId, first.sCategoryId, first.program.start, m.title, first.sName))
+                    Reminders.toggle(ctx, Reminder(first.program.playlistId, first.sStreamId, first.sCategoryId, m.start, m.title, first.sName))
                 }) { Text(if (hasRem) "Quitar aviso" else "🔔 Recordarme") }
             }
         },
@@ -272,3 +349,26 @@ private fun versionLabel(name: String): String {
     return name.uppercase().split(Regex("[^A-Z0-9Ⓢʰᵈ]+")).filter { it.isNotEmpty() && it !in base }
         .joinToString(" ") { if (it.startsWith("OP")) it.lowercase() else it }.ifEmpty { "Ver" }
 }
+
+// países que no son Chile, al principio o al final del nombre ("ESPN 4 CO", "AR: TNT SPORTS")
+private val otherCountryRx = Regex("(^|\\s)(AR|ARG|MX|MEX|CO|COL|PE|PER|UY|URU|UR|EC|VE|BO|PY|BR|US|USA|ES|ESP|SP|UK|CA|PT|DE|IT|FR)(\\s|$)")
+private val opRx = Regex("(?i)\\bop\\s*\\d")
+private val chileRx = Regex("(^|\\s)(CL|CHI|CHILE)(\\s|$)")
+
+/**
+ * Qué tan buena es una señal para ver el partido: la de Chile primero (la de otro país puede tener
+ * otro partido o publicidad bloqueada), luego las confirmadas por la página y por calidad: FHD
+ * antes que 4K (pesa menos y se corta menos), op2/op3 al final.
+ */
+internal fun channelScore(h: ProgramHit): Int {
+    val b = Variants.base(h.sName)
+    var sc = 0
+    if (chileRx.containsMatchIn(b)) sc += 100 else if (!otherCountryRx.containsMatchIn(b)) sc += 50
+    if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.WEB_EPG) sc += 20
+    sc += when (Variants.rank(h.sName)) { 3 -> 8; 4 -> 6; 2 -> 4; else -> 0 }
+    if (opRx.containsMatchIn(h.sName)) sc -= 3
+    return sc
+}
+
+/** La mejor señal del partido (la que abre OK) */
+internal fun bestChannel(m: AgendaItem): ProgramHit = m.channels.maxBy { channelScore(it) }
