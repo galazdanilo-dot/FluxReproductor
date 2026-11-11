@@ -699,7 +699,8 @@ class PlayerActivity : ComponentActivity() {
             if (item.isLive) androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
             else androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS,
         )
-        liveRateHz = if (item.isLive) 60f else 0f
+        // con el AFR desactivado Flux no le pide nada a la TV: pedir 60 Hz la pasaba de 59,94 a 60 y parpadeaba
+        liveRateHz = if (item.isLive && app.prefs.current.afr) 60f else 0f
         liveRateVotedAt = 0L
         voteLiveRate()
         status = null; fatalError = null; inErrorState = false; stallSeconds = 0; noDataSeconds = 0; lastBuffered = -1

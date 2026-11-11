@@ -57,10 +57,16 @@ object MyTeam {
     /** ¿El título es un partido (o evento) de alguno de los equipos? */
     fun matches(title: String, favs: List<Fav>): Boolean {
         if (favs.isEmpty()) return false
+        // otros deportes y repeticiones que nombran al país o al club sin ser su partido
+        // ("RallyTV 04 - Rally Chile Bio Bío", "Resumen: Colo Colo")
+        if (notTeamEventRx.containsMatchIn(title)) return false
         // cada lado del partido por separado; si no tiene forma de partido, el título entero
         val sides = (Agenda.matchSides(title) ?: listOf(title)).map { " ${norm(it)} " }
         return favs.any { f -> sides.any { side -> sideIs(side, f) } }
     }
+
+    private val notTeamEventRx = Regex("(?i)\\b(rally|wrc|dakar|f[oó]rmula|f1|motogp|nascar|indycar|grand prix|gran premio|" +
+        "ciclismo|vuelta|tour de|golf|pga|atp|wta|marat[oó]n|surf|triatl[oó]n|resumen|highlights|repetici[oó]n|replay|documental)\\b")
 
     private fun sideIs(side: String, f: Fav): Boolean {
         val hit = f.names.filter { side.contains(" $it ") }.maxByOrNull { it.length } ?: return false

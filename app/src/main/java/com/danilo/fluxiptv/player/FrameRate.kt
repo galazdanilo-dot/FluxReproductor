@@ -109,10 +109,15 @@ fun preferNormalRate(activity: Activity) {
     val display: Display = (if (android.os.Build.VERSION.SDK_INT >= 30) activity.display else null)
         ?: activity.windowManager.defaultDisplay
     val cur = display.mode
-    val m = display.supportedModes
-        .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-        .minByOrNull { abs(it.refreshRate - 60f) } ?: return
-    if (abs(m.refreshRate - 60f) > 1f) return
     val lp = activity.window.attributes
+    // ya está a ~60 Hz (59,94 o 60): no se toca. Pasar de 59,94 a 60,00 hace que la TV renegocie
+    // la señal HDMI y la pantalla parpadea al abrir la app y al entrar a cada canal (Mi Box)
+    if (abs(cur.refreshRate - 60f) <= 1f) return
+    // venía de un canal a 50 Hz pedido por el AFR: se suelta el pedido y la TV vuelve a su modo de siempre
+    if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; activity.window.attributes = lp; return }
+    // la TV quedó sola a otra frecuencia (TCL a 48 Hz): se pide la de ~60 Hz, primero la que la TV usa por defecto
+    val modes = display.supportedModes
+        .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight && abs(it.refreshRate - 60f) <= 1f }
+    val m = modes.firstOrNull { abs(it.refreshRate - 59.94f) < 0.05f } ?: modes.firstOrNull() ?: return
     if (lp.preferredDisplayModeId != m.modeId) { lp.preferredDisplayModeId = m.modeId; activity.window.attributes = lp }
 }
