@@ -1,5 +1,7 @@
 package com.danilo.fluxiptv.ui
 
+import kotlinx.coroutines.launch
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,7 +117,9 @@ fun Logo(
     // logos de canales (Fit): todos en la misma tarjeta, con aire alrededor; los oscuros con fondo
     // transparente (se perdían sobre el fondo de la app) van sobre una tarjeta clara
     val tile = contentScale == ContentScale.Fit
-    var dark by remember(url) { androidx.compose.runtime.mutableStateOf(url?.let { darkLogos[it] } == true) }
+    val ctx0 = LocalContext.current
+    var dark by remember(url) { androidx.compose.runtime.mutableStateOf(url?.let { DarkLogos.get(ctx0, it) } == true) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     // logo que no carga (enlace roto): las iniciales en vez de una tarjeta vacía
     var broken by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(if (dark) LogoLightBg else FluxColors.SurfaceHi), contentAlignment = Alignment.Center) {
@@ -138,10 +142,12 @@ fun Logo(
                 modifier = if (tile) Modifier.fillMaxSize(0.82f) else Modifier.fillMaxSize(),
                 onError = { if (fallback.isNotBlank()) broken = true; onBroken?.invoke() },
                 onSuccess = if (!tile) null else { st ->
-                    if (darkLogos[url] == null) {
+                    // se mira fuera del hilo de la pantalla (antes, al recorrer listas largas, cada logo nuevo
+                    // se analizaba en medio del dibujo) y queda guardado para las próximas veces
+                    if (DarkLogos.get(ctx, url) == null) scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                         val d = runCatching { isDarkLogo(st.result.drawable) }.getOrDefault(false)
-                        darkLogos[url] = d
-                        dark = d
+                        DarkLogos.put(ctx, url, d)
+                        if (d) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { dark = true }
                     }
                 },
             )
@@ -192,7 +198,45 @@ fun WatchedBadge(modifier: Modifier = Modifier) {
 val LogoLightBg = Color(0xFFE9EDF3)
 
 /** Logos ya revisados (url -> es oscuro con fondo transparente) */
-private val darkLogos = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+/** Qué logos son oscuros (van sobre tarjeta clara), guardado entre aperturas de la app */
+private object DarkLogos {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    @Volatile private var loaded = false
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val saveTask = Runnable { save() }
+    private var appCtx: android.content.Context? = null
+
+    private fun sp(ctx: android.content.Context) = ctx.getSharedPreferences("darklogos", android.content.Context.MODE_PRIVATE)
+
+    private fun load(ctx: android.content.Context) {
+        if (loaded) return
+        synchronized(this) {
+            if (loaded) return
+            appCtx = ctx.applicationContext
+            val p = sp(ctx)
+            p.getStringSet("dark", emptySet())?.forEach { map[it] = true }
+            p.getStringSet("light", emptySet())?.forEach { map.putIfAbsent(it, false) }
+            loaded = true
+        }
+    }
+
+    fun get(ctx: android.content.Context, url: String): Boolean? { load(ctx); return map[url] }
+
+    fun put(ctx: android.content.Context, url: String, dark: Boolean) {
+        load(ctx); map[url] = dark
+        main.removeCallbacks(saveTask); main.postDelayed(saveTask, 5_000)   // se juntan varios en una sola escritura
+    }
+
+    private fun save() {
+        val ctx = appCtx ?: return
+        // tope: con listas de miles de canales no crece sin fin
+        val entries = map.entries.toList().takeLast(4_000)
+        sp(ctx).edit()
+            .putStringSet("dark", entries.filter { it.value }.map { it.key }.toHashSet())
+            .putStringSet("light", entries.filter { !it.value }.map { it.key }.toHashSet())
+            .apply()
+    }
+}
 
 /**
  * ¿Logo oscuro sobre fondo transparente? Se mira una versión de 24×24: si tiene partes transparentes
@@ -362,15 +406,17 @@ fun Wordmark(size: Int = 26, modifier: Modifier = Modifier) {
 
 /** Punto + "EN VIVO" */
 @Composable
-fun LiveBadge(modifier: Modifier = Modifier) {
+fun LiveBadge(modifier: Modifier = Modifier, compact: Boolean = false) {
     androidx.compose.foundation.layout.Row(
         modifier.clip(RoundedCornerShape(6.dp)).background(FluxColors.Live.copy(alpha = 0.18f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(FluxColors.Live))
-        androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
-        Text("En vivo", color = FluxColors.Live, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        androidx.compose.foundation.layout.Spacer(Modifier.width(if (compact) 3.dp else 4.dp))
+        // compacta: para columnas angostas (la hora de la Agenda), donde "En vivo" se partía en tres líneas
+        Text(if (compact) "VIVO" else "En vivo", color = FluxColors.Live, fontSize = if (compact) 10.sp else 11.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -448,5 +494,74 @@ fun cleanCategoryName(name: String): String =
     name.replace(Regex("^[\\s→←»«▶◀►◄•·|*~\\-=>]+|[\\s→←»«▶◀►◄•·|*~\\-=<]+$"), "").ifBlank { name }
 
 /** Nombre de canal para mostrar en grande: sin emojis ni adornos al principio/final ("⚽ ▶️ TNT…" -> "TNT…") */
+/** Nombre de canal separado: título limpio, país (código) y calidad que traía escrita */
+data class ChannelParts(val title: String, val country: String?, val quality: String?) {
+    val flag: String? get() = country?.let { countryFlags[it] }
+}
+
+private val countryFlags = mapOf(
+    "CL" to "🇨🇱", "CHI" to "🇨🇱", "CHILE" to "🇨🇱", "AR" to "🇦🇷", "ARG" to "🇦🇷", "MX" to "🇲🇽", "MEX" to "🇲🇽",
+    "US" to "🇺🇸", "USA" to "🇺🇸", "ES" to "🇪🇸", "ESP" to "🇪🇸", "SP" to "🇪🇸", "CO" to "🇨🇴", "COL" to "🇨🇴",
+    "PE" to "🇵🇪", "PER" to "🇵🇪", "UY" to "🇺🇾", "URU" to "🇺🇾", "EC" to "🇪🇨", "VE" to "🇻🇪", "BR" to "🇧🇷",
+    "UK" to "🇬🇧", "PT" to "🇵🇹", "PY" to "🇵🇾", "BO" to "🇧🇴", "CA" to "🇨🇦", "IT" to "🇮🇹", "FR" to "🇫🇷", "DE" to "🇩🇪",
+)
+private val chanPrefixRx = Regex("^\\s*([A-Za-z]{2,5})\\s*[|:]\\s*")
+private val chanQualityRx = Regex("(?i)[\\s*]*\\b(4K|UHD|FHD|HD|HQ|SD|LQ|H265|HEVC|1080P?|720P?)\\b[\\s*]*$")
+private val chanOptionRx = Regex("(?i)[\\s|*-]*\\bop\\s*(\\d+)\\s*$")
+private val chanSuffixCountryRx = Regex("\\s+([A-Z]{2,3}|CHILE)$")
+private val chanEdgeJunk = charArrayOf(' ', '*', '|', '-', ':', '.', '_')
+private val chanPartsMemo = object : LinkedHashMap<String, ChannelParts>(256, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChannelParts>?) = size > 3_000
+}
+
+/**
+ * "SP | #VAMOS *FHD" → #VAMOS · 🇪🇸 · FHD; "D.SPORTS 1 CL *HD" → D.SPORTS 1 · 🇨🇱 · HD. Lo que no se reconoce
+ * queda en el título tal cual (p. ej. "24 HORAS | 31 MINUTOS").
+ */
+fun channelParts(name: String): ChannelParts = synchronized(chanPartsMemo) { chanPartsMemo[name] } ?: run {
+    var n = name.trim()
+    var country: String? = null
+    chanPrefixRx.find(n)?.let { m ->
+        val c = m.groupValues[1].uppercase()
+        if (c in countryFlags) { country = c; n = n.substring(m.range.last + 1) }
+    }
+    // "| op4" al final (otra señal del mismo canal): se saca para leer la calidad y se deja al final del título
+    var option = ""
+    chanOptionRx.find(n)?.let { m -> if (m.range.first > 0) { option = " op" + m.groupValues[1]; n = n.substring(0, m.range.first) } }
+    var quality: String? = null
+    chanQualityRx.find(n)?.let { m ->
+        if (m.range.first > 0) {
+            quality = when (val q = m.groupValues[1].uppercase()) {
+                "UHD" -> "4K"; "1080", "1080P" -> "FHD"; "720", "720P" -> "HD"; "H265" -> "HEVC"; "LQ" -> "SD"; else -> q
+            }
+            n = n.substring(0, m.range.first)
+        }
+    }
+    n = n.trim(*chanEdgeJunk)
+    if (country == null) chanSuffixCountryRx.find(n)?.let { m ->
+        if (m.groupValues[1] in countryFlags && m.range.first >= 2) { country = m.groupValues[1]; n = n.substring(0, m.range.first).trim(*chanEdgeJunk) }
+    }
+    ChannelParts(n.ifBlank { cleanChannelName(name) } + option, country, quality)
+        .also { synchronized(chanPartsMemo) { chanPartsMemo[name] = it } }
+}
+
+/** País y calidad del nombre del canal, como etiquetas chicas */
+@Composable
+fun ChannelTags(p: ChannelParts, big: Boolean = false, showQuality: Boolean = true) {
+    val fs = if (big) 15.sp else 11.sp
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        p.flag?.let { Text(it, fontSize = if (big) 18.sp else 13.sp) }
+        if (showQuality) p.quality?.let { q ->
+            if (p.flag != null) androidx.compose.foundation.layout.Spacer(Modifier.width(if (big) 8.dp else 5.dp))
+            val strong = q == "4K" || q == "FHD"
+            Text(
+                q, color = if (strong) FluxColors.Bg else Color.White, fontSize = fs, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.background(if (strong) Color.White else Color(0x33FFFFFF), RoundedCornerShape(5.dp))
+                    .padding(horizontal = if (big) 8.dp else 5.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
 fun cleanChannelName(name: String): String =
     name.replace(Regex("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N})\\]]+$"), "").ifBlank { name }

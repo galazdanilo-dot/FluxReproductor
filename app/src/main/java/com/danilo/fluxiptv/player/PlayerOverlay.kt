@@ -447,8 +447,11 @@ private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
                 Spacer(Modifier.width(20.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.title, color = Color.White, fontSize = 32.sp, fontFamily = Display, fontWeight = FontWeight.Bold,
+                        // en vivo: nombre limpio y la bandera del país (la calidad la dan las etiquetas del video)
+                        val parts = androidx.compose.runtime.remember(item.title, item.isLive) { if (item.isLive) com.danilo.fluxiptv.ui.channelParts(item.title) else null }
+                        Text(parts?.title ?: item.title, color = Color.White, fontSize = 32.sp, fontFamily = Display, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        parts?.flag?.let { Spacer(Modifier.width(12.dp)); Text(it, fontSize = 24.sp) }
                         Spacer(Modifier.width(14.dp))
                         LiveChip(a)
                         a.qualityTags.forEach { t ->
@@ -841,7 +844,8 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
                 Logo(item.logo, Modifier.size(width = 80.dp, height = 50.dp), fallback = item.title)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(item.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (live) com.danilo.fluxiptv.ui.channelParts(item.title).let { p -> p.title + (p.flag?.let { "  $it" } ?: "") } else item.title,
+                        color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val now = a.nowNext.firstOrNull()
                     if (live && now != null) {
                         Text("${hhmm(now.start)} - ${hhmm(now.stop)}  ${now.title}", color = FluxColors.Text.copy(alpha = 0.8f), fontSize = 14.sp,

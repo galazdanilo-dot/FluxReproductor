@@ -65,10 +65,12 @@ fun HomeScreen(vm: MainViewModel) {
     val sync by vm.sync.collectAsState()
     val todayMatches by produceState<List<com.danilo.fluxiptv.data.AgendaItem>>(emptyList(), active?.id, sync.epgRunning) {
         // primero se quitan los que ya terminaron (si no, los de la tarde ocupaban la fila y los de la noche no salían)
-        // se rehace cada 20 min para que entren los que van empezando
+        // se rehace cada 20 min para que entren los que van empezando. Primero se deja dibujar Inicio (la
+        // fila está más abajo) y se reusa la agenda si la Agenda la armó hace poco
+        kotlinx.coroutines.delay(2_500)
         while (true) {
             val t = System.currentTimeMillis()
-            value = vm.agenda(0).filter { it.isMatch && it.stop > t }.take(15)
+            value = vm.agendaShared(0, 10 * 60_000L).filter { it.isMatch && it.stop > t }.take(15)
             kotlinx.coroutines.delay(20 * 60_000L)
         }
     }
@@ -421,6 +423,7 @@ private fun LiveHero(vm: MainViewModel, s: Stream, isFav: Boolean, modifier: Mod
     val cur = progs.firstOrNull { it.start <= t && it.stop > t }
     val next = progs.firstOrNull { it.start >= (cur?.stop ?: t) && it !== cur }
     var fav by androidx.compose.runtime.remember(isFav) { androidx.compose.runtime.mutableStateOf(isFav) }
+    val parts = androidx.compose.runtime.remember(s.name) { channelParts(s.name) }
     HeroFrame(s.logo, s.name, modifier = modifier, right = {
         Logo(s.logo, Modifier.size(width = 220.dp, height = 136.dp), fallback = s.name)
         next?.let {
@@ -434,9 +437,11 @@ private fun LiveHero(vm: MainViewModel, s: Stream, isFav: Boolean, modifier: Mod
             HeroTag("● En vivo", FluxColors.Live)
             Spacer(Modifier.width(10.dp))
             Eyebrow("Seguir viendo", color = FluxColors.TextSoft)
+            Spacer(Modifier.width(12.dp))
+            ChannelTags(parts, big = true)
         }
         Spacer(Modifier.height(10.dp))
-        val title = cleanChannelName(s.name)
+        val title = parts.title
         Text(title, color = Color.White, fontSize = if (!wide) 34.sp else if (title.length > 20) 44.sp else 54.sp, fontFamily = FluxFonts.Display,
             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 56.sp)
         if (cur != null) {
@@ -546,15 +551,20 @@ private fun ContinueCard(c: MainViewModel.ContinueItem, onClick: () -> Unit) {
 @Composable
 private fun LiveCard(s: Stream, p: Program?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
+    val parts = androidx.compose.runtime.remember(s.name) { channelParts(s.name) }
     FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.06f, modifier = Modifier.width(196.dp).height(118.dp).glass(shape)) { _ ->
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.Top) {
                 Logo(s.logo, Modifier.size(width = 72.dp, height = 40.dp), fallback = s.name)
                 Spacer(Modifier.weight(1f))
-                if (s.num > 0) Text(s.num.toString(), color = FluxColors.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.End) {
+                    if (s.num > 0) Text(s.num.toString(), color = FluxColors.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(3.dp))
+                    ChannelTags(parts)
+                }
             }
             Column {
-                Text(cleanChannelName(s.name), color = Color.White, fontSize = 17.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.SemiBold,
+                Text(parts.title, color = Color.White, fontSize = 17.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(p?.title ?: "Sin guía", color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (p != null) {

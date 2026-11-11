@@ -236,12 +236,14 @@ private fun MatchCard(
                 ) { Text(pickMark, color = if (pickMark == "✓") Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.width(10.dp))
             }
-            Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(hhmm(m.start), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                if (live) LiveBadge()
+                if (live) { Spacer(Modifier.height(4.dp)); LiveBadge(compact = true) }
             }
             Spacer(Modifier.width(10.dp))
-            Logo(m.channels.first().sLogo, Modifier.size(width = 54.dp, height = 36.dp), fallback = m.channels.first().sName)
+            // el logo del canal que abre OK (el mejor), no el primero de la lista
+            val logoCh = remember(m) { bestChannel(m) }
+            Logo(logoCh.sLogo, Modifier.size(width = 54.dp, height = 36.dp), fallback = logoCh.sName)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

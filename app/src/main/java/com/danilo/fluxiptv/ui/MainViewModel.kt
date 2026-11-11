@@ -12,6 +12,7 @@ import com.danilo.fluxiptv.data.Stream
 import com.danilo.fluxiptv.data.VirtualCat
 import com.danilo.fluxiptv.data.XtreamApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -191,7 +192,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ agenda deportiva
     /** 0 = hoy, 1 = mañana */
-    suspend fun agenda(dayOffset: Int): List<com.danilo.fluxiptv.data.AgendaItem> {
+    // la agenda se arma una vez y la comparten Inicio ("Partidos de hoy") y la Agenda: armarla son ~3 s de
+    // trabajo y en teles de 2 GB competía con el dibujo de Inicio al abrir la app
+    private val agendaLock = kotlinx.coroutines.sync.Mutex()
+    private var agendaMemo: Triple<String, Long, List<com.danilo.fluxiptv.data.AgendaItem>>? = null
+
+    /** La agenda del día, reusando la última si tiene menos de [maxAgeMs] y es de la misma lista y guía */
+    suspend fun agendaShared(dayOffset: Int, maxAgeMs: Long): List<com.danilo.fluxiptv.data.AgendaItem> {
+        val key = "${active.value?.id}|$dayOffset|${webAgendaVersion.value}"
+        agendaMemo?.let { (k, at, list) -> if (k == key && System.currentTimeMillis() - at < maxAgeMs) return list }
+        return agendaLock.withLock {
+            // si otra pantalla la estaba armando, se usa esa
+            agendaMemo?.let { (k, at, list) -> if (k == key && System.currentTimeMillis() - at < maxAgeMs) return@withLock list }
+            agendaBuild(dayOffset).also { agendaMemo = Triple(key, System.currentTimeMillis(), it) }
+        }
+    }
+
+    /** Arma la agenda de nuevo (la pantalla Agenda: datos frescos) y la deja para Inicio */
+    suspend fun agenda(dayOffset: Int): List<com.danilo.fluxiptv.data.AgendaItem> = agendaShared(dayOffset, 0L)
+
+    private suspend fun agendaBuild(dayOffset: Int): List<com.danilo.fluxiptv.data.AgendaItem> {
         val p = active.value ?: return emptyList()
         val cal = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
