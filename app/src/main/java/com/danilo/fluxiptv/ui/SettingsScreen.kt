@@ -399,6 +399,17 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(6.dp))
+            Text("Subtítulos en español", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Label("Automáticos: en películas y series con audio en inglés se ponen solos en español (los que trae el video; " +
+                "si no trae, se bajan de OpenSubtitles con tu clave). Con audio en español quedan apagados. " +
+                "En una película también se apagan con OK → Audio y subt. → Desactivados.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Automáticos", s.autoSubs) { vm.prefs.update { it.copy(autoSubs = true) } }
+                Chip("Desactivados", !s.autoSubs) { vm.prefs.update { it.copy(autoSubs = false) } }
+            }
+            if (s.autoSubs && s.subsKey.isBlank()) Text("Sin clave de OpenSubtitles solo se usan los subtítulos que trae el video.",
+                color = FluxColors.TextDim, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
             Text("Subtítulos descargables (OpenSubtitles)", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             var osKey by remember(s.subsKey) { mutableStateOf(s.subsKey) }
             Label("Gratis: crea una cuenta en opensubtitles.com → tu perfil → \"API consumers\" → crea una clave y pégala aquí. " +

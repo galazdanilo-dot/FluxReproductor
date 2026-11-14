@@ -67,6 +67,8 @@ data class Settings(
     val startLast: Boolean = false,
     /** clave API de OpenSubtitles.com (subtítulos descargables) */
     val subsKey: String = "",
+    /** películas y series: subtítulos en español solos (los del video o, si no trae, de OpenSubtitles) */
+    val autoSubs: Boolean = false,
     /** equipos favoritos, separados por coma ("Colo-Colo, Chile") */
     val myTeams: String = "",
 ) {
@@ -114,6 +116,7 @@ class Prefs(ctx: Context) {
         timeZone = sp.getString("timeZone", "chile")!!,
         startLast = sp.getBoolean("startLast", false),
         subsKey = sp.getString("subsKey", "")!!,
+        autoSubs = sp.getBoolean("autoSubs", false),
         myTeams = sp.getString("myTeams", "")!!,
     )
 
@@ -143,6 +146,7 @@ class Prefs(ctx: Context) {
             .putString("timeZone", s.timeZone)
             .putBoolean("startLast", s.startLast)
             .putString("subsKey", s.subsKey.trim())
+            .putBoolean("autoSubs", s.autoSubs)
             .putString("myTeams", s.myTeams.trim())
             .apply()
         if (s.timeZone != _state.value.timeZone) AppTime.apply(s.timeZone)

@@ -8,15 +8,30 @@ package com.danilo.fluxiptv.player
  * "timestamp discontinuity" y en la TV TCL el video se queda congelado con 12–23 s de reserva
  * hasta que la app reconecta del todo (medido en ESPN 2: retrocesos de 11,5 y 15,3 s).
  *
- * Mientras todo va bien solo mira los paquetes (anota el último tiempo de cada pista). Tras una
- * reconexión, por cada pista descarta lo que ya se había recibido y deja pasar desde el primer
- * paquete con tiempo posterior (en video, además, desde un cuadro clave si el canal los marca).
- * Si el servidor reinició su reloj (salto de más de 1 min) o algo no calza, deja pasar todo.
+ * Empalme sin huecos (1.23): cada pista se entrega por PES COMPLETOS. Los paquetes de un PES se
+ * retienen hasta que empieza el siguiente de esa pista (unos pocos cuadros). Si la conexión se corta
+ * a mitad de un PES, ese trozo a medias se descarta y se toma entero de la conexión nueva. Antes se
+ * entregaba a medias y la conexión nueva seguía desde el PES siguiente: se perdía o repetía un pedazo
+ * de audio de menos de 0,2 s (ExoPlayer no corrige eso) y el audio quedaba adelantado o atrasado
+ * hasta cambiar de canal, sumándose en cada empalme (TCL, 14/11).
+ *
+ * Tras una reconexión, por cada pista se descarta lo ya entregado y se deja pasar desde el primer PES
+ * posterior al último entregado entero. Si la conexión nueva no trae ese PES (el servidor saltó hacia
+ * adelante), el video espera un cuadro clave. Si el servidor reinició su reloj (salto de más de 1 min)
+ * o algo no calza, deja pasar todo.
  */
 class TsSplice {
-    private val last = HashMap<Int, Long>()        // pid → último DTS/PTS visto (90 kHz)
-    private val keyMarked = HashSet<Int>()         // pids que marcan cuadros clave
-    private val caught = HashSet<Int>()            // pids ya al día tras la reconexión
+    private class Track {
+        var done = -1L                         // tiempo del último PES entregado entero
+        var heldTs = -1L                       // tiempo del PES retenido (a medias)
+        var held = ByteArray(16 * 1024)
+        var heldLen = 0
+        var keyMarked = false                  // la pista marca cuadros clave
+        var caught = true                      // ya al día tras la reconexión
+        var expect = -1L                       // tras reconectar: el PES que se había quedado a medias
+    }
+
+    private val tracks = HashMap<Int, Track>()
     private val pkt = ByteArray(PACKET)
     private var pktLen = 0
     private var filtering = false
@@ -26,7 +41,7 @@ class TsSplice {
     var dropped = 0L
         private set
 
-    // salida pendiente cuando se filtra (los paquetes que se quedan)
+    // salida pendiente
     private var out = ByteArray(64 * 1024)
     private var outPos = 0
     private var outLen = 0
@@ -36,18 +51,38 @@ class TsSplice {
 
     /** Se reabrió la conexión: desde ahora se filtra lo repetido */
     fun reconnected() {
-        if (last.isEmpty()) return       // aún no se vio ningún paquete con tiempo: no hay con qué comparar
+        pktLen = 0                             // lo que quedó a medias de la conexión anterior no sirve
+        if (tracks.values.none { it.done >= 0 || it.heldTs >= 0 }) {
+            tracks.values.forEach { it.heldLen = 0; it.heldTs = -1 }
+            return                             // aún no se vio ningún PES con tiempo: no hay con qué comparar
+        }
         filtering = true
-        caught.clear()
         droppedBytes = 0
-        pktLen = 0                        // lo que quedó a medias de la conexión anterior no sirve
+        for (t in tracks.values) {
+            // el PES a medias se bota: se pedirá entero a la conexión nueva
+            if (t.heldLen > 0) { droppedBytes += t.heldLen; dropped += t.heldLen }
+            t.expect = t.heldTs
+            t.heldLen = 0; t.heldTs = -1
+            t.caught = t.done < 0              // pista sin nada entregado: no hay con qué comparar
+        }
     }
 
-    /** Modo normal: los bytes pasan tal cual, solo se anotan los tiempos */
-    fun observe(b: ByteArray, off: Int, len: Int) = feed(b, off, len, keep = false)
-
-    /** Modo filtro: recibe lo leído y deja en la salida los paquetes que sirven */
-    fun filter(b: ByteArray, off: Int, len: Int) = feed(b, off, len, keep = true)
+    /** Recibe lo leído y deja en la salida lo que se entrega */
+    fun filter(b: ByteArray, off: Int, len: Int) {
+        var i = off
+        val end = off + len
+        while (i < end) {
+            if (pktLen == 0 && b[i] != SYNC) {
+                // fuera de sincronía: tal cual (si no se está filtrando)
+                if (!filtering) emit(b, i, 1)
+                i++; continue
+            }
+            val n = minOf(PACKET - pktLen, end - i)
+            System.arraycopy(b, i, pkt, pktLen, n)
+            pktLen += n; i += n
+            if (pktLen == PACKET) { pktLen = 0; handle(pkt) }
+        }
+    }
 
     /** Copia salida pendiente al búfer del reproductor */
     fun drain(b: ByteArray, off: Int, len: Int): Int {
@@ -58,38 +93,10 @@ class TsSplice {
         return n
     }
 
-    private fun feed(b: ByteArray, off: Int, len: Int, keep: Boolean) {
-        var i = off
-        val end = off + len
-        while (i < end) {
-            if (pktLen == 0) {
-                // buscar el byte de sincronía
-                if (b[i] != SYNC) {
-                    if (keep && !filtering) emit(b, i, 1)
-                    i++; continue
-                }
-            }
-            val n = minOf(PACKET - pktLen, end - i)
-            System.arraycopy(b, i, pkt, pktLen, n)
-            pktLen += n; i += n
-            if (pktLen == PACKET) {
-                pktLen = 0
-                val pass = handle(pkt)
-                if (keep) {
-                    if (pass) emit(pkt, 0, PACKET)
-                    else { droppedBytes += PACKET; dropped += PACKET }
-                    if (filtering && droppedBytes > MAX_DROP) stop()
-                }
-            }
-        }
-    }
-
-    /** Deja pasar todo de nuevo (también lo que estaba a medias) */
+    /** Deja pasar todo de nuevo */
     private fun stop() {
         filtering = false
-        if (pktLen > 0) { emit(pkt, 0, pktLen); }
-        // el paquete a medias ya salió: lo que siga se arma desde cero
-        pktLen = 0
+        for (t in tracks.values) t.caught = true
     }
 
     private fun emit(b: ByteArray, off: Int, len: Int) {
@@ -98,8 +105,22 @@ class TsSplice {
         outLen += len
     }
 
-    /** Lee un paquete: anota su tiempo y dice si se queda (siempre true fuera del filtro) */
-    private fun handle(p: ByteArray): Boolean {
+    private fun hold(t: Track, p: ByteArray) {
+        if (t.heldLen + PACKET > t.held.size) t.held = t.held.copyOf(maxOf(t.held.size * 2, t.heldLen + PACKET))
+        System.arraycopy(p, 0, t.held, t.heldLen, PACKET)
+        t.heldLen += PACKET
+        // un PES enorme (o una pista que nunca marca el siguiente): no retener sin límite
+        if (t.heldLen >= MAX_HELD) { emit(t.held, 0, t.heldLen); t.heldLen = 0; t.done = t.heldTs }
+    }
+
+    /** El PES retenido está completo: se entrega */
+    private fun release(t: Track) {
+        if (t.heldLen > 0) { emit(t.held, 0, t.heldLen); t.heldLen = 0 }
+        if (t.heldTs >= 0) t.done = t.heldTs
+        t.heldTs = -1
+    }
+
+    private fun handle(p: ByteArray) {
         val pusi = p[1].toInt() and 0x40 != 0
         val pid = ((p[1].toInt() and 0x1F) shl 8) or (p[2].toInt() and 0xFF)
         val afc = (p[3].toInt() shr 4) and 3
@@ -107,32 +128,62 @@ class TsSplice {
         var key = false
         if (afc and 2 != 0) {
             val alen = p[4].toInt() and 0xFF
-            if (alen > 0 && 5 < PACKET) key = p[5].toInt() and 0x40 != 0   // random_access_indicator
+            if (alen > 0) key = p[5].toInt() and 0x40 != 0   // random_access_indicator
             o = 5 + alen
         }
         var ts = -1L
-        if (pusi && afc and 1 != 0 && o + 14 <= PACKET &&
-            p[o].toInt() == 0 && p[o + 1].toInt() == 0 && p[o + 2].toInt() == 1) {
+        val pesStart = pusi && afc and 1 != 0 && o + 14 <= PACKET &&
+            p[o].toInt() == 0 && p[o + 1].toInt() == 0 && p[o + 2].toInt() == 1
+        if (pesStart) {
             val flags = (p[o + 7].toInt() shr 6) and 3
             if (flags == 3 && o + 19 <= PACKET) ts = readTs(p, o + 14)       // DTS
             else if (flags >= 2) ts = readTs(p, o + 9)                        // PTS
         }
-        if (ts >= 0 && key) keyMarked += pid
 
-        if (!filtering || pid !in last || pid in caught) {
-            if (ts >= 0) last[pid] = ts
-            return true
+        var t = tracks[pid]
+        if (t == null) {
+            // tablas (PAT/PMT), relleno y pistas sin tiempos: pasan tal cual
+            if (ts < 0) { emit(p, 0, PACKET); return }
+            t = Track().also { tracks[pid] = it }
         }
-        // pista que viene repetida: se descarta hasta el primer paquete posterior a lo ya recibido
-        if (ts < 0) return false
-        val d = diff(ts, last.getValue(pid))
-        if (d < -RESET) { stop(); last[pid] = ts; return true }      // el servidor reinició su reloj
-        if (d <= 0) return false
-        if (pid in keyMarked && !key) return false                      // esperar un cuadro clave
-        caught += pid
-        last[pid] = ts
-        if (caught.containsAll(last.keys)) filtering = false
-        return true
+        if (ts >= 0 && key) t.keyMarked = true
+
+        if (!t.caught) {
+            // pista que viene repetida tras reconectar: se descarta hasta el PES que corresponde
+            val pass = when {
+                !pesStart || ts < 0 -> false
+                else -> {
+                    val d = diff(ts, t.done)
+                    when {
+                        d < -RESET -> { stop(); true }                              // el servidor reinició su reloj
+                        d <= 0 -> false                                             // ya entregado
+                        // el que se había quedado a medias (o anterior a él): continuidad exacta
+                        t.expect >= 0 && diff(ts, t.expect) <= 0 -> true
+                        // el servidor saltó hacia adelante: el video espera un cuadro clave
+                        t.keyMarked && !key -> false
+                        else -> true
+                    }
+                }
+            }
+            if (!pass) {
+                droppedBytes += PACKET; dropped += PACKET
+                if (droppedBytes > MAX_DROP) stop()
+                return
+            }
+            t.caught = true
+            if (tracks.values.all { it.caught }) filtering = false
+            // sigue abajo como un PES nuevo
+        }
+
+        if (pesStart && ts >= 0) {
+            release(t)          // empieza el PES siguiente: el anterior ya está entero
+            t.heldTs = ts
+            hold(t, p)
+        } else if (t.heldTs >= 0 || t.heldLen > 0) {
+            hold(t, p)
+        } else {
+            emit(p, 0, PACKET)  // continuación de algo que no se retuvo
+        }
     }
 
     private fun readTs(p: ByteArray, o: Int): Long =
@@ -153,5 +204,6 @@ class TsSplice {
         const val WRAP_MASK = (1L shl 33) - 1
         const val RESET = 90_000L * 60                  // más de 1 min atrás: reloj nuevo, no repetición
         const val MAX_DROP = 40L * 1024 * 1024          // nunca descartar más de 40 MB seguidos
+        const val MAX_HELD = 2 * 1024 * 1024            // un PES nunca mide tanto: si pasa, se entrega
     }
 }

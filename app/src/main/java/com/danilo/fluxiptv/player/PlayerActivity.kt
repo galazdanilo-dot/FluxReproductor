@@ -653,7 +653,7 @@ class PlayerActivity : ComponentActivity() {
         // idioma de audio / subtítulos recordado
         TrackPrefs.apply(this, p)
         p.addListener(object : Player.Listener {
-            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { tracksTick++; updateTechInfo() }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { tracksTick++; updateTechInfo(); maybeAutoSubs(tracks) }
         })
         playerView.player = p
         player = p
@@ -688,6 +688,10 @@ class PlayerActivity : ComponentActivity() {
         zapJob?.cancel(); zapPreview = -1
         nextEpCancelled = false; nextEpSec = -1; introVisible = false; introSkipped = false
         externalSub = null; subsResults = null; subsMsg = null
+        // subtítulos automáticos en español (películas y series): si ya se bajaron antes, se usan de una
+        autoAudio = null; autoDownloaded = false
+        if (!item.isLive && app.prefs.current.autoSubs)
+            autoSubFile(item).takeIf { it.length() > 0 }?.let { externalSub = it; autoDownloaded = true }
         if (!item.isLive && item.stream == null) clearNextIfStarted(item)
         if (item.isLive && speed != 1f) { speed = 1f; player?.setPlaybackSpeed(1f) }
         stopTimeshift()
@@ -721,6 +725,7 @@ class PlayerActivity : ComponentActivity() {
         // se está conectando un canal nuevo (no se corta nada que estuviera andando)
         if (player != null && playerProfile != wantedProfile()) recreatePlayer(ua)
         val p = ensurePlayer(ua)
+        applySubsFor(p, item)
         dataSource?.setUserAgent(ua) // listas M3U pueden traer un User-Agent distinto por canal
         liveLagSec = 0
         lastFrameAt = android.os.SystemClock.elapsedRealtime() + 6_000   // margen mientras arranca
@@ -771,6 +776,104 @@ class PlayerActivity : ComponentActivity() {
     internal var subsResults by mutableStateOf<List<com.danilo.fluxiptv.data.Subtitles.Result>?>(null)
     internal var subsMsg by mutableStateOf<String?>(null)
     internal val hasSubsKey: Boolean get() = app.prefs.current.subsKey.isNotBlank()
+
+    // ---- subtítulos automáticos en español
+    /** idioma del audio ya evaluado en esta película o episodio (null = todavía no) */
+    private var autoAudio: String? = null
+    /** ya se bajó (o se intentó bajar) el subtítulo de esta película o episodio */
+    private var autoDownloaded = false
+
+    /** Subtítulo bajado antes para esta película o episodio (no se gasta otra descarga de OpenSubtitles) */
+    private fun autoSubFile(item: PlayItem): java.io.File {
+        // el título completo (con temporada y episodio): cada episodio tiene su propio subtítulo
+        val key = item.title.lowercase().hashCode().toUInt().toString(16)
+        return java.io.File(java.io.File(cacheDir, "subs").apply { mkdirs() }, "auto_$key.srt")
+    }
+
+    /**
+     * Automáticos: en películas y series los subtítulos en español se encienden SOLO si el audio que suena
+     * está en inglés (o el título dice que es subtitulada: SUB, VOSE…). Con audio en español o de idioma
+     * desconocido quedan apagados. En vivo se usa lo que eligió el usuario.
+     */
+    private fun applySubsFor(p: ExoPlayer, item: PlayItem) {
+        if (item.isLive || !app.prefs.current.autoSubs) { TrackPrefs.apply(this, p); return }
+        // apagados hasta saber el idioma del audio (maybeAutoSubs)
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .setPreferredTextLanguage("es")
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .build()
+    }
+
+    /** Interruptor del menú del reproductor: guarda el ajuste y lo aplica a lo que se está viendo */
+    internal fun setAutoSubs(on: Boolean) {
+        app.prefs.update { it.copy(autoSubs = on) }
+        val item = current ?: return
+        val p = player ?: return
+        if (on) { applySubsFor(p, item); autoAudio = null; maybeAutoSubs(p.currentTracks) }
+        else p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        tracksTick++
+    }
+
+    internal val autoSubsOn: Boolean get() = app.prefs.current.autoSubs
+
+    private fun isSpanish(lang: String?) = lang != null && (lang.startsWith("es", true) || lang.startsWith("spa", true))
+    private fun isEnglish(lang: String?) = lang != null && (lang.equals("en", true) || lang.startsWith("en-", true) || lang.startsWith("eng", true))
+    private val subbedTitleRx = Regex("(?i)\\b(SUB|SUBT|SUBTITULAD[AO]|VOSE|VOS|ENG|ENGLISH)\\b")
+
+    /**
+     * Cada vez que cambian las pistas (al empezar o si se cambia el audio): con audio en inglés se encienden
+     * los subtítulos en español (los del video o, si no trae, de OpenSubtitles); con otro audio se apagan.
+     */
+    private fun maybeAutoSubs(tracks: androidx.media3.common.Tracks) {
+        val item = current ?: return
+        if (item.isLive || !app.prefs.current.autoSubs || tracks.groups.isEmpty()) return
+        val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        if (audioGroups.isEmpty()) return
+        val lang = audioGroups.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
+            ?.takeIf { it.isNotBlank() && it != "und" }
+        val key = lang ?: "?"
+        if (key == autoAudio) return
+        autoAudio = key
+        val english = isEnglish(lang) || (lang == null && subbedTitleRx.containsMatchIn(item.title))
+        val p = player ?: return
+        if (!english) {
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            return
+        }
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage("es").build()
+        val hasEs = tracks.groups.any { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { isSpanish(g.getTrackFormat(it).language) } }
+        if (hasEs || externalSub != null) { showSubsNote(); return }   // el video (o lo bajado antes) ya trae español
+        val apiKey = app.prefs.current.subsKey
+        if (apiKey.isBlank() || autoDownloaded) return
+        autoDownloaded = true
+        lifecycleScope.launch {
+            try {
+                val best = com.danilo.fluxiptv.data.Subtitles.search(apiKey, item.title).firstOrNull() ?: return@launch
+                val f = com.danilo.fluxiptv.data.Subtitles.download(this@PlayerActivity, apiKey, best)
+                if (current !== item) return@launch
+                val cached = autoSubFile(item)
+                runCatching { f.copyTo(cached, overwrite = true) }
+                externalSub = if (cached.length() > 0) cached else f
+                player?.let { pl ->
+                    val pos = pl.currentPosition
+                    pl.setMediaItem(buildItem(item), pos)
+                    pl.trackSelectionParameters = pl.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage("es").build()
+                    pl.prepare(); pl.playWhenReady = true
+                }
+                showSubsNote()
+            } catch (_: Exception) { /* sin resultados, sin cupo o sin conexión: se sigue sin subtítulos */ }
+        }
+    }
+
+    private fun showSubsNote() {
+        lifecycleScope.launch {
+            status = "Audio en inglés: subtítulos en español"
+            delay(2500); if (status == "Audio en inglés: subtítulos en español") status = null
+        }
+    }
 
     internal fun searchSubs() {
         val item = current ?: return
@@ -914,8 +1017,7 @@ class PlayerActivity : ComponentActivity() {
      * mínimo de sonido. Medido en la TCL (Amlogic, 1.21), el audio quedaba corrido hasta cambiar de canal:
      * - tras una pausa por carga: al reanudar la TV entrega mal el reloj del audio ("retrograde timestamp",
      *   ~110 ms) y el audio quedaba ADELANTADO;
-     * - tras una reconexión silenciosa (empalme): se pierde o se repite un trozo corto de audio (menos de
-     *   0,2 s, que ExoPlayer no corrige) y el audio quedaba adelantado o ATRASADO, sumándose en cada empalme.
+     * (El desfase tras una reconexión silenciosa se arregla en el empalme mismo: ver TsSplice.)
      */
     private fun resyncAudioAt(delayMs: Long, why: String) {
         val item = current
@@ -935,16 +1037,6 @@ class PlayerActivity : ComponentActivity() {
 
     private fun resyncAudioSoon() = resyncAudioAt(600, "tras la pausa por carga")
 
-    /** reconexiones silenciosas ya vistas en este canal */
-    private var silentSeen = 0
-
-    /** Tras un empalme, renueva el audio cuando la reproducción pasa por ese punto (lo que había de reserva) */
-    private fun watchSplice(p: ExoPlayer) {
-        val n = dataSource?.silentReconnects ?: 0
-        if (n < silentSeen) silentSeen = n
-        if (n > silentSeen) { silentSeen = n; resyncAudioAt(p.totalBufferedDuration + 1_500, "tras el empalme") }
-    }
-
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
@@ -954,6 +1046,10 @@ class PlayerActivity : ComponentActivity() {
                 }
                 Player.STATE_READY -> {
                     wasReady = true
+                    // mientras cargaba no se dibujan cuadros: sin esto, al volver a reproducir el detector de
+                    // imagen congelada veía "6 s sin cuadros" y recargaba el canal justo cuando ya se había
+                    // recuperado (TCL 14/11 09:27:58: reserva 10,3 s y un corte de 4 s innecesario)
+                    lastFrameAt = android.os.SystemClock.elapsedRealtime()
                     if (resyncAudio) { resyncAudio = false; resyncAudioSoon() }
                     stallSeconds = 0
                     status = null
@@ -1356,7 +1452,7 @@ class PlayerActivity : ComponentActivity() {
                 checkDamaged(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
                 if (current?.isLive == true && liveRateHz > 0 && android.os.SystemClock.elapsedRealtime() - liveRateVotedAt > 5_000) voteLiveRate()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); watchSplice(p); check4k(p); logBuffer(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); check4k(p); logBuffer(p) } else updateEpisodeHelpers(p)
             }
         }
     }

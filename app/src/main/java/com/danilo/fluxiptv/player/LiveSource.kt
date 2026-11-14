@@ -101,7 +101,7 @@ class PlayerSource {
 
         override fun open(dataSpec: DataSpec): Long {
             spec = dataSpec; fails = 0; readSinceReconnect = 0; reconnected = false
-            splice = TsSplice(); spliced = false
+            splice = TsSplice(); spliced = true   // siempre por el empalme: entrega PES completos
             isLive = dataSpec.position == 0L && dataSpec.uri.toString() == liveTsUrl
             gen = generation
             cur = if (isLive) liveDs else vod
@@ -132,7 +132,6 @@ class PlayerSource {
                         // recién con datos de verdad se da por recuperado (evita bucles con respuestas cortas)
                         if (readSinceReconnect >= RECOVERED_BYTES) fails = 0
                     }
-                    if (!spliced) { if (n > 0) splice.observe(buffer, offset, n); return n }
                     val was = splice.isFiltering
                     splice.filter(buffer, offset, n)
                     if (was && !splice.isFiltering)

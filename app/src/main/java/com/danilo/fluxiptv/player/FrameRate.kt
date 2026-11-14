@@ -29,6 +29,8 @@ class FrameRateMatcher(
     private val times = LongArray(48)
     private var count = 0
     @Volatile private var decided = false
+    /** la cifra viene de medir los cuadros (no del dato del canal, que en vivo suele venir mal) */
+    @Volatile private var measured = false
 
     /** Llamar al cambiar de canal o película. */
     fun reset() { count = 0; decided = false }
@@ -40,7 +42,7 @@ class FrameRateMatcher(
         // películas y series: el dato del archivo es confiable. En vivo NO: muchos canales IPTV lo traen mal
         // (ESPN CL decía ~24 y en verdad eran ~30): la TV TCL quedaba a 48 Hz, el partido se veía a tirones,
         // "en cámara lenta" y con el audio desfasado, y los cuadros botados hacían cambiar de canal solo
-        if (!isLive() && format.frameRate > 1f) { decide(format.frameRate); return }
+        if (!isLive() && format.frameRate > 1f) { measured = false; decide(format.frameRate); return }
         // se mide con las marcas de tiempo de los cuadros
         if (count < times.size) { times[count++] = presentationTimeUs; return }
         val sorted = times.sortedArray()
@@ -52,6 +54,7 @@ class FrameRateMatcher(
         val avg = if (span > 0) (sorted.size - 1) * 1_000_000f / span else 0f
         val median = 1_000_000f / diffs[diffs.size / 2]
         android.util.Log.i("FluxAfr", "dato %.2f · medido %.2f (mediana %.2f) · vivo %b".format(format.frameRate, avg, median, isLive()))
+        measured = true
         decide(avg)
     }
 
@@ -72,7 +75,9 @@ class FrameRateMatcher(
         // frecuencias deseadas, en orden de preferencia
         val live = isLive()
         val wanted: List<Float> = when {
-            fps in 23.0f..24.5f -> if (live) emptyList() else listOf(fps, 24f, 48f)   // películas (en vivo: dato dudoso)
+            // películas. En vivo solo si se MIDIÓ (el dato del canal mentía: ESPN CL decía 24 y eran ~30). Canales
+            // de películas 24/7 a 23,98 cuadros en una TV a 60 Hz: 50 ms / 33 ms alternados = microcortes (TCL, 14/11)
+            fps in 23.0f..24.5f -> if (live && !measured) emptyList() else listOf(fps, 24f, 48f)
             fps in 24.5f..25.5f -> listOf(50f, 25f)
             fps in 28.0f..30.5f -> listOf(fps * 2, 60f, 30f)
             fps in 47.0f..51.0f -> listOf(50f)

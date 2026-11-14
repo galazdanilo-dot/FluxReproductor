@@ -30,11 +30,26 @@ object Subtitles {
 
     private fun year(raw: String): String? = Regex("\\((\\d{4})\\)").find(raw)?.groupValues?.get(1)
 
+    /** Temporada y episodio del título ("T1E3", "S01E03", "1x03"); null en películas */
+    fun episode(raw: String): Pair<Int, Int>? =
+        Regex("(?i)\\b[ST](\\d{1,2})\\s*E(\\d{1,3})\\b|\\b(\\d{1,2})x(\\d{1,3})\\b").find(raw)?.let { m ->
+            val g = m.groupValues
+            if (g[1].isNotEmpty()) g[1].toInt() to g[2].toInt() else g[3].toInt() to g[4].toInt()
+        }
+
     suspend fun search(key: String, rawTitle: String, langs: String = "es"): List<Result> = withContext(Dispatchers.IO) {
         val url = "$API/subtitles".toHttpUrl().newBuilder()
             .addQueryParameter("query", cleanTitle(rawTitle))
             .addQueryParameter("languages", langs)
-            .apply { year(rawTitle)?.let { addQueryParameter("year", it) } }
+            .apply {
+                val ep = episode(rawTitle)
+                if (ep != null) {
+                    // episodio: la serie + temporada y número (si no, devolvía subtítulos de cualquier episodio)
+                    addQueryParameter("type", "episode")
+                    addQueryParameter("season_number", ep.first.toString())
+                    addQueryParameter("episode_number", ep.second.toString())
+                } else year(rawTitle)?.let { addQueryParameter("year", it) }
+            }
             .build()
         val req = Request.Builder().url(url).header("Api-Key", key).header("User-Agent", UA).build()
         Net.api.newCall(req).execute().use { r ->
