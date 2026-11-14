@@ -49,7 +49,10 @@ class FluxApp : Application(), ImageLoaderFactory {
         }
         // saber qué pantalla está al frente (para el control remoto desde el celular)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityResumed(a: android.app.Activity) { com.danilo.fluxiptv.data.RemoteServer.currentActivity = a }
+            override fun onActivityResumed(a: android.app.Activity) {
+                com.danilo.fluxiptv.data.RemoteServer.currentActivity = a
+                com.danilo.fluxiptv.data.MemLog.screen = a.javaClass.simpleName
+            }
             override fun onActivityPaused(a: android.app.Activity) {
                 if (com.danilo.fluxiptv.data.RemoteServer.currentActivity === a) com.danilo.fluxiptv.data.RemoteServer.currentActivity = null
             }
@@ -63,6 +66,17 @@ class FluxApp : Application(), ImageLoaderFactory {
         db = AppDatabase.build(this)
         userStore = UserStore(this)
         repo = Repository(db, prefs, userStore)
+        // registro de memoria (cierres por falta de memoria en la TCL)
+        com.danilo.fluxiptv.data.MemLog.task = {
+            val st = repo.sync.value
+            listOfNotNull("actualizando lista".takeIf { st.running }, "actualizando guía".takeIf { st.epgRunning }).joinToString(" y ")
+        }
+        com.danilo.fluxiptv.data.MemLog.start(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) com.danilo.fluxiptv.data.MemLog.trim(level)
     }
 
     /** Caché agresiva de logos/carátulas: se bajan una vez y no compiten con el video. */

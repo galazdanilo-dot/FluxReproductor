@@ -904,15 +904,57 @@ class PlayerActivity : ComponentActivity() {
     /** Nombre del canal anterior (para el banner y el menú). */
     internal val lastChannelName: String? get() = prevStream?.takeIf { it.streamId != current?.stream?.streamId }?.name
 
+    /** hubo una pausa por carga en vivo: al volver a reproducir se renueva el audio */
+    private var resyncAudio = false
+    private var lastAudioResync = 0L
+
+    /**
+     * Renueva la salida de audio sin tocar el video: una sesión de audio nueva obliga a ExoPlayer a crear
+     * otro AudioTrack (como al cambiar de canal) y el audio vuelve a calzar con la imagen. Se oye un corte
+     * mínimo de sonido. Medido en la TCL (Amlogic, 1.21), el audio quedaba corrido hasta cambiar de canal:
+     * - tras una pausa por carga: al reanudar la TV entrega mal el reloj del audio ("retrograde timestamp",
+     *   ~110 ms) y el audio quedaba ADELANTADO;
+     * - tras una reconexión silenciosa (empalme): se pierde o se repite un trozo corto de audio (menos de
+     *   0,2 s, que ExoPlayer no corrige) y el audio quedaba adelantado o ATRASADO, sumándose en cada empalme.
+     */
+    private fun resyncAudioAt(delayMs: Long, why: String) {
+        val item = current
+        lifecycleScope.launch {
+            delay(delayMs.coerceIn(300, 30_000))
+            val p = player ?: return@launch
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (current !== item || item?.isLive != true || castTarget != null) return@launch
+            if (p.playbackState != Player.STATE_READY || !p.playWhenReady) return@launch
+            if (now - lastAudioResync < 5_000) return@launch
+            lastAudioResync = now
+            val am = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            runCatching { p.setAudioSessionId(am.generateAudioSessionId()) }
+            android.util.Log.i("FluxBuf", "audio renovado ($why)")
+        }
+    }
+
+    private fun resyncAudioSoon() = resyncAudioAt(600, "tras la pausa por carga")
+
+    /** reconexiones silenciosas ya vistas en este canal */
+    private var silentSeen = 0
+
+    /** Tras un empalme, renueva el audio cuando la reproducción pasa por ese punto (lo que había de reserva) */
+    private fun watchSplice(p: ExoPlayer) {
+        val n = dataSource?.silentReconnects ?: 0
+        if (n < silentSeen) silentSeen = n
+        if (n > silentSeen) { silentSeen = n; resyncAudioAt(p.totalBufferedDuration + 1_500, "tras el empalme") }
+    }
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
                 Player.STATE_BUFFERING -> {
                     // se cortó después de estar reproduciendo: contarlo
-                    if (wasReady && current?.isLive == true && castTarget == null) { wasReady = false; onRebuffer() }
+                    if (wasReady && current?.isLive == true && castTarget == null) { wasReady = false; resyncAudio = true; onRebuffer() }
                 }
                 Player.STATE_READY -> {
                     wasReady = true
+                    if (resyncAudio) { resyncAudio = false; resyncAudioSoon() }
                     stallSeconds = 0
                     status = null
                     inErrorState = false
@@ -1314,7 +1356,7 @@ class PlayerActivity : ComponentActivity() {
                 checkDamaged(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
                 if (current?.isLive == true && liveRateHz > 0 && android.os.SystemClock.elapsedRealtime() - liveRateVotedAt > 5_000) voteLiveRate()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); check4k(p); logBuffer(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); watchSplice(p); check4k(p); logBuffer(p) } else updateEpisodeHelpers(p)
             }
         }
     }

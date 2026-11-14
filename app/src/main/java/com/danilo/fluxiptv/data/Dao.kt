@@ -5,6 +5,7 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -81,9 +82,15 @@ interface LibraryDao {
     @Query("DELETE FROM streams WHERE playlistId = :p AND gen <> :gen")
     suspend fun deleteStaleStreamsAll(p: Long, gen: Long)
 
+    // lectura grande: dentro de una transacción para que la actualización de la lista no cambie
+    // las filas a mitad de camino (13/11, TCL: "Couldn't read row 1688 from CursorWindow" y la app se cerró)
+    @Transaction
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind AND categoryId = :cat ORDER BY sortOrder")
     fun observeByCategory(p: Long, kind: String, cat: String): Flow<List<Stream>>
 
+    // lectura grande: dentro de una transacción para que la actualización de la lista no cambie
+    // las filas a mitad de camino (13/11, TCL: "Couldn't read row 1688 from CursorWindow" y la app se cerró)
+    @Transaction
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind ORDER BY sortOrder")
     fun observeAllOfKind(p: Long, kind: String): Flow<List<Stream>>
 
@@ -94,6 +101,9 @@ interface LibraryDao {
     )
     fun observeFavorites(p: Long, kind: String, prof: Long): Flow<List<Stream>>
 
+    // lectura grande: dentro de una transacción para que la actualización de la lista no cambie
+    // las filas a mitad de camino (13/11, TCL: "Couldn't read row 1688 from CursorWindow" y la app se cerró)
+    @Transaction
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind AND categoryId = :cat ORDER BY sortOrder")
     suspend fun listByCategory(p: Long, kind: String, cat: String): List<Stream>
 
@@ -101,6 +111,9 @@ interface LibraryDao {
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind ORDER BY added DESC, CAST(streamId AS INTEGER) DESC LIMIT :n")
     suspend fun listNewest(p: Long, kind: String, n: Int): List<Stream>
 
+    // lectura grande: dentro de una transacción para que la actualización de la lista no cambie
+    // las filas a mitad de camino (13/11, TCL: "Couldn't read row 1688 from CursorWindow" y la app se cerró)
+    @Transaction
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind ORDER BY sortOrder")
     suspend fun listAllOfKind(p: Long, kind: String): List<Stream>
 
@@ -131,10 +144,16 @@ interface LibraryDao {
     suspend fun countStreams(p: Long): Int
 
     /** Solo id, género y categoría (liviano: para armar las filas por género) */
+    // lectura grande: dentro de una transacción para que la actualización de la lista no cambie
+    // las filas a mitad de camino (13/11, TCL: "Couldn't read row 1688 from CursorWindow" y la app se cerró)
+    @Transaction
     @Query("SELECT streamId, genre, categoryId FROM streams WHERE playlistId = :p AND kind = :kind AND genre IS NOT NULL AND genre != '' ORDER BY sortOrder")
     suspend fun genresOfKind(p: Long, kind: String): List<StreamGenre>
 
     /** Solo id y nombre (liviano: para cruzar nombres con TMDB sin cargar sinopsis de 17 mil títulos) */
+    // lectura grande: dentro de una transacción para que la actualización de la lista no cambie
+    // las filas a mitad de camino (13/11, TCL: "Couldn't read row 1688 from CursorWindow" y la app se cerró)
+    @Transaction
     @Query("SELECT streamId, name FROM streams WHERE playlistId = :p AND kind = :kind")
     suspend fun namesOfKind(p: Long, kind: String): List<StreamName>
 
