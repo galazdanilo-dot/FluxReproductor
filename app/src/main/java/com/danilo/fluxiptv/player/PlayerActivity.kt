@@ -791,12 +791,13 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * Automáticos: en películas y series los subtítulos en español se encienden SOLO si el audio que suena
-     * está en inglés (o el título dice que es subtitulada: SUB, VOSE…). Con audio en español o de idioma
-     * desconocido quedan apagados. En vivo se usa lo que eligió el usuario.
+     * Automáticos: los subtítulos se encienden SOLO si el audio que suena está en inglés (o el título dice
+     * que es subtitulada: SUB, VOSE…). Con audio en español o de idioma desconocido quedan apagados.
+     * Películas y series: español del video o de OpenSubtitles. En vivo: los que traiga la señal (español
+     * primero; si no, los para sordos en inglés).
      */
     private fun applySubsFor(p: ExoPlayer, item: PlayItem) {
-        if (item.isLive || !app.prefs.current.autoSubs) { TrackPrefs.apply(this, p); return }
+        if (!app.prefs.current.autoSubs) { TrackPrefs.apply(this, p); return }
         // apagados hasta saber el idioma del audio (maybeAutoSubs)
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -827,7 +828,7 @@ class PlayerActivity : ComponentActivity() {
      */
     private fun maybeAutoSubs(tracks: androidx.media3.common.Tracks) {
         val item = current ?: return
-        if (item.isLive || !app.prefs.current.autoSubs || tracks.groups.isEmpty()) return
+        if (!app.prefs.current.autoSubs || tracks.groups.isEmpty()) return
         val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         if (audioGroups.isEmpty()) return
         val lang = audioGroups.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
@@ -838,13 +839,25 @@ class PlayerActivity : ComponentActivity() {
         val english = isEnglish(lang) || (lang == null && subbedTitleRx.containsMatchIn(item.title))
         val p = player ?: return
         if (!english) {
-            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            // en vivo vuelve a lo que eligió el usuario; en películas y series quedan apagados
+            if (item.isLive) TrackPrefs.apply(this, p)
+            else p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             return
         }
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage("es").build()
         val hasEs = tracks.groups.any { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { isSpanish(g.getTrackFormat(it).language) } }
         if (hasEs || externalSub != null) { showSubsNote(); return }   // el video (o lo bajado antes) ya trae español
+        if (item.isLive) {
+            // en vivo no hay OpenSubtitles: los que traiga la señal (para sordos, en inglés) si no hay en español
+            val g = tracks.groups.firstOrNull { gr -> gr.type == C.TRACK_TYPE_TEXT && (0 until gr.length).any { gr.isTrackSupported(it) } }
+                ?: return
+            val i = (0 until g.length).first { g.isTrackSupported(it) }
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+            showSubsNote(spanish = false)
+            return
+        }
         val apiKey = app.prefs.current.subsKey
         if (apiKey.isBlank() || autoDownloaded) return
         autoDownloaded = true
@@ -868,10 +881,11 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun showSubsNote() {
+    private fun showSubsNote(spanish: Boolean = true) {
+        val msg = if (spanish) "Audio en inglés: subtítulos en español" else "Audio en inglés: subtítulos del canal"
         lifecycleScope.launch {
-            status = "Audio en inglés: subtítulos en español"
-            delay(2500); if (status == "Audio en inglés: subtítulos en español") status = null
+            status = msg
+            delay(2500); if (status == msg) status = null
         }
     }
 

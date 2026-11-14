@@ -80,14 +80,19 @@ object WebAgenda {
     /** La página: un encabezado por día ("07-11-2026"), uno por torneo y una fila por partido */
     fun parse(html: String): List<Match> {
         val zone = TimeZone.getTimeZone("America/Santiago")
-        val marks = markRx.findAll(html).toList()
+        // UN solo Matcher para toda la página. Regex.findAll de Kotlin crea un Matcher nuevo por cada
+        // resultado y en Android cada uno copia la página ENTERA a memoria nativa (ICU): con miles de
+        // filas eran ~1 GB en segundos y el sistema cerraba la app (Mi Box y TCL, 14/11).
+        val marks = ArrayList<Pair<Int, String>>()
+        val mm = markRx.toPattern().matcher(html)
+        while (mm.find()) marks += mm.start() to mm.group()
         val out = ArrayList<Match>()
         var day: Triple<Int, Int, Int>? = null
         var comp = ""
         for ((i, m) in marks.withIndex()) {
-            val end = if (i + 1 < marks.size) marks[i + 1].range.first else html.length
-            val seg = html.substring(m.range.first, end)
-            when (m.value) {
+            val end = if (i + 1 < marks.size) marks[i + 1].first else html.length
+            val seg = html.substring(m.first, end)
+            when (m.second) {
                 "cabeceraTabla" -> day = dateRx.find(seg.take(400))?.groupValues?.let { Triple(it[1].toInt(), it[2].toInt(), it[3].toInt()) }
                 "cabeceraCompericion" -> comp = titleRx.find(seg)?.groupValues?.get(1)?.let(::unescape).orEmpty()
                 else -> {
@@ -118,7 +123,7 @@ object WebAgenda {
 
     /** Canales de la página, limpios para buscarlos en la lista (también las apps: hay listas que las traen) */
     fun tvChannels(m: Match): List<String> = m.channels
-        .map { it.replace(extraRx, " ").replace(Regex("\\s+"), " ").trim() }
+        .map { it.replace(extraRx, " ").replace(com.danilo.fluxiptv.data.Rx.spaces, " ").trim() }
         .filter { it.length >= 2 }
         .distinct()
 

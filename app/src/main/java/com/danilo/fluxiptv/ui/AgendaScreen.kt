@@ -348,7 +348,7 @@ private fun channelName(name: String): String =
 /** Lo que distingue a una versión del canal: "D.SPORTS 1 *HD | op2" -> "HD op2" */
 private fun versionLabel(name: String): String {
     val base = Variants.base(name).split(' ').toSet()
-    return name.uppercase().split(Regex("[^A-Z0-9Ⓢʰᵈ]+")).filter { it.isNotEmpty() && it !in base }
+    return name.uppercase().split(com.danilo.fluxiptv.data.Rx.versionSplit).filter { it.isNotEmpty() && it !in base }
         .joinToString(" ") { if (it.startsWith("OP")) it.lowercase() else it }.ifEmpty { "Ver" }
 }
 

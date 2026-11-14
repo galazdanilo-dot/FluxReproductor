@@ -102,8 +102,8 @@ object Agenda {
             val stop = start + EVENT_LEN
             if (stop <= from || start >= dayEnd || (start < dayStart && from == dayStart)) continue
             val title = s.name.removeRange(m.range).replace(tzRx, " ")
-                .trim(' ', '|', '-', '–', ':', '·', ',', '/').replace(Regex("\\s+"), " ")
-                .replace(Regex("^[|:·-]+\\s*"), "")
+                .trim(' ', '|', '-', '–', ':', '·', ',', '/').replace(com.danilo.fluxiptv.data.Rx.spaces, " ")
+                .replace(com.danilo.fluxiptv.data.Rx.leadPunct, "")
             if (title.length < 3) continue
             out += ProgramHit(
                 Program(playlistId = s.playlistId, channelEpgId = EVENT_EPG, start = start, stop = stop, title = title, desc = null, gen = 0),
@@ -162,7 +162,7 @@ object Agenda {
 
     /** La parte del título con el partido: "Fútbol: A vs B" -> "A vs B" */
     private fun matchPart(title: String): String {
-        val t = title.replace(Regex("\\(.*?\\)|\\[.*?]"), " ")
+        val t = title.replace(com.danilo.fluxiptv.data.Rx.brackets2, " ")
         return t.split(':', '|').map { it.trim() }.firstOrNull { vsRx.containsMatchIn(" $it ") || dashRx.containsMatchIn(it) } ?: t
     }
 
@@ -176,8 +176,8 @@ object Agenda {
 
     private fun teamWords(s: String): Set<String> {
         val all = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
-            .split(Regex("[^a-z0-9]+"))
+            .replace(com.danilo.fluxiptv.data.Rx.marks, "")
+            .split(com.danilo.fluxiptv.data.Rx.notAz09)
             .filter { it.length >= 3 }
         // "Athletic Club" son puras palabras comunes: entonces se usan igual
         return all.filter { it !in stopWords }.ifEmpty { all }.toSet()
@@ -312,7 +312,7 @@ object Agenda {
     }
 
     private fun normalize(t: String) = t.lowercase()
-        .replace(Regex("\\(.*?\\)|\\[.*?]"), "")
-        .replace(Regex("(?i)en vivo|live|hd|fhd|4k|:"), "")
-        .replace(Regex("[^a-z0-9áéíóúñü]+"), " ").trim()
+        .replace(com.danilo.fluxiptv.data.Rx.brackets2, "")
+        .replace(com.danilo.fluxiptv.data.Rx.liveTags, "")
+        .replace(com.danilo.fluxiptv.data.Rx.notAzEs, " ").trim()
 }

@@ -733,13 +733,13 @@ private fun TracksPanel(a: PlayerActivity) {
                     a.selectTrack(t, androidx.media3.common.C.TRACK_TYPE_TEXT)
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            val auto = remember(tick) { a.autoSubsOn }
+            OptionRow(if (auto) "✓  Automáticos con audio en inglés" else "     Automáticos con audio en inglés") {
+                a.setAutoSubs(!auto)
+            }
             // películas y series: buscar subtítulos en internet
             if (a.items.getOrNull(a.index)?.isLive == false) {
-                Spacer(Modifier.height(6.dp))
-                val auto = remember(tick) { a.autoSubsOn }
-                OptionRow(if (auto) "✓  Automáticos en español con audio en inglés" else "     Automáticos en español con audio en inglés") {
-                    a.setAutoSubs(!auto)
-                }
                 OptionRow("🔎  Buscar subtítulos en español (internet)") { a.searchSubs() }
                 a.subsMsg?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp)) }
                 a.subsResults?.forEach { r ->

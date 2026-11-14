@@ -414,7 +414,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         b = b.replace(dsportsRx, "DSPORT")
         // "DSports (610)" de la página es el 1: en las listas sale "D.SPORTS 1"
         if (b == "DSPORT") b = "DSPORT 1"
-        return b.replace(Regex("\\s+"), " ").takeIf { it.length >= 2 }
+        return b.replace(com.danilo.fluxiptv.data.Rx.spaces, " ").takeIf { it.length >= 2 }
     }
     private val WEB_EPG = com.danilo.fluxiptv.data.Agenda.WEB_EPG
 
@@ -690,7 +690,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }.timeInMillis
         val end = todayStart + teamDays * 86_400_000L
         val patterns = teams.flatMap { it.names }.filter { it.length >= 4 }
-            .map { "%" + it.replace(Regex("[aeiou]"), "_").replace(' ', '%') + "%" }.distinct()
+            .map { "%" + it.replace(com.danilo.fluxiptv.data.Rx.vowels, "_").replace(' ', '%') + "%" }.distinct()
         val names = repo.library.categoriesOf(p.id, Kind.LIVE).associate { it.categoryId to it.name }
         val streams = repo.library.listAllOfKind(p.id, Kind.LIVE)
         suspend fun find(pid: Long) = patterns.flatMap { repo.epg.titleLike(pid, now, end, it) }.distinctBy { it.program.id }

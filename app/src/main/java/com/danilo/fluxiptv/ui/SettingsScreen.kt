@@ -400,8 +400,9 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(6.dp))
             Text("Subtítulos en español", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Label("Automáticos: en películas y series con audio en inglés se ponen solos en español (los que trae el video; " +
-                "si no trae, se bajan de OpenSubtitles con tu clave). Con audio en español quedan apagados. " +
+            Label("Automáticos: con audio en inglés se ponen solos. Películas y series: en español (los que trae el video; " +
+                "si no trae, se bajan de OpenSubtitles con tu clave). Canales en vivo: los que traiga la señal. " +
+                "Con audio en español quedan apagados. " +
                 "En una película también se apagan con OK → Audio y subt. → Desactivados.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Automáticos", s.autoSubs) { vm.prefs.update { it.copy(autoSubs = true) } }

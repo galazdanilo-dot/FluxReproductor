@@ -87,10 +87,10 @@ fun videoQuality(w: Int, h: Int, name: String?): String? {
     }
     val n = name?.uppercase() ?: return null
     return when {
-        Regex("\\b(4K|UHD|2160P?)\\b").containsMatchIn(n) -> "4K"
-        Regex("\\b(1080P?|FHD|FULL ?HD)\\b").containsMatchIn(n) -> "1080p"
-        Regex("\\b(720P?|HD)\\b").containsMatchIn(n) -> "720p"
-        Regex("\\b(480P?|SD|CAM|TS)\\b").containsMatchIn(n) -> "SD"
+        com.danilo.fluxiptv.data.Rx.q4k.containsMatchIn(n) -> "4K"
+        com.danilo.fluxiptv.data.Rx.q1080.containsMatchIn(n) -> "1080p"
+        com.danilo.fluxiptv.data.Rx.q720.containsMatchIn(n) -> "720p"
+        com.danilo.fluxiptv.data.Rx.qSd.containsMatchIn(n) -> "SD"
         else -> null
     }
 }

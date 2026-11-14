@@ -45,8 +45,8 @@ object MyTeam {
     )
 
     fun norm(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(com.danilo.fluxiptv.data.Rx.marks, "")
+        .replace(com.danilo.fluxiptv.data.Rx.notAz09, " ")
         .trim()
 
     /** "Colo-Colo, Chile" -> dos favoritos, cada uno con sus nombres alternativos */

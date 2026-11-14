@@ -31,7 +31,9 @@ object MemLog {
         write("inicio de la app (versión ${runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()})")
         Thread({
             while (true) {
-                try { Thread.sleep(5_000); sample() } catch (_: InterruptedException) { return@Thread } catch (_: Throwable) {}
+                // con la memoria nativa alta se mide cada 1 s (los cierres llegan en ~10 s)
+                val wait = if (android.os.Debug.getNativeHeapAllocatedSize() > 200L * 1024 * 1024) 1_000L else 5_000L
+                try { Thread.sleep(wait); sample() } catch (_: InterruptedException) { return@Thread } catch (_: Throwable) {}
             }
         }, "FluxMem").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
@@ -42,6 +44,24 @@ object MemLog {
         val big = rss >= 350 || rss - lastRss >= 60
         if (big || now - lastWrite >= 30_000) write(line(rss))
         lastRss = rss
+        val native = android.os.Debug.getNativeHeapAllocatedSize() / (1024 * 1024)
+        if (native >= 250 && now - lastStacks >= 3_000 && stacksLeft > 0) { lastStacks = now; stacksLeft--; stacks() }
+    }
+
+    private var lastStacks = 0L
+    private var stacksLeft = 6                 // por arranque: suficiente para ver qué corre sin llenar el archivo
+
+    /** Qué código está corriendo cuando la memoria nativa se dispara (solo hilos ocupados) */
+    private fun stacks() {
+        val sb = StringBuilder("hilos ocupados:")
+        for ((t, st) in Thread.getAllStackTraces()) {
+            if (t.state != Thread.State.RUNNABLE || st.isEmpty() || t === Thread.currentThread()) continue
+            val top = st[0].toString()
+            if (top.contains("nativePollOnce") || top.contains("socketRead") || top.contains("epoll")) continue
+            sb.append("\n  [").append(t.name).append("]")
+            st.take(18).forEach { sb.append("\n    ").append(it) }
+        }
+        write(sb.toString())
     }
 
     fun trim(level: Int) = write("aviso del sistema: memoria baja (nivel $level) · ${line(rssMb())}")

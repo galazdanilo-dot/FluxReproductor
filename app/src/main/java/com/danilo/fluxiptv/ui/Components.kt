@@ -464,9 +464,9 @@ fun minutesLeft(stop: Long): String {
 
 /** Iniciales de un canal sin logo: "CL: CHV DEPORTES" -> "CHV", "Golden Edge FHD" -> "GE", "TVN" -> "TVN" */
 fun monogramText(name: String): String {
-    val clean = name.replace(Regex("^\\s*[A-Za-z]{2}\\s*[:·|\\-]\\s*"), "")   // prefijo de país (CL:, AR·…)
-        .replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
-    val words = clean.split(Regex("\\s+")).filter { it.isNotBlank() && it.uppercase() !in setOf("HD", "FHD", "SD", "UHD", "4K", "TV") }
+    val clean = name.replace(com.danilo.fluxiptv.data.Rx.countryPrefix, "")   // prefijo de país (CL:, AR·…)
+        .replace(com.danilo.fluxiptv.data.Rx.notLetterNumSpace, " ").trim()
+    val words = clean.split(com.danilo.fluxiptv.data.Rx.spaces).filter { it.isNotBlank() && it.uppercase() !in setOf("HD", "FHD", "SD", "UHD", "4K", "TV") }
     if (words.isEmpty()) return name.take(2).uppercase()
     val first = words[0]
     return if (first.length <= 4) first.uppercase()
@@ -491,7 +491,7 @@ fun Monogram(name: String, modifier: Modifier = Modifier) {
 
 /** Nombre de categoría sin adornos del proveedor: "→ FUTBÓL CHILE ←" -> "FUTBÓL CHILE" */
 fun cleanCategoryName(name: String): String =
-    name.replace(Regex("^[\\s→←»«▶◀►◄•·|*~\\-=>]+|[\\s→←»«▶◀►◄•·|*~\\-=<]+$"), "").ifBlank { name }
+    name.replace(com.danilo.fluxiptv.data.Rx.categoryAdorn, "").ifBlank { name }
 
 /** Nombre de canal para mostrar en grande: sin emojis ni adornos al principio/final ("⚽ ▶️ TNT…" -> "TNT…") */
 /** Nombre de canal separado: título limpio, país (código) y calidad que traía escrita */
@@ -564,4 +564,4 @@ fun ChannelTags(p: ChannelParts, big: Boolean = false, showQuality: Boolean = tr
 }
 
 fun cleanChannelName(name: String): String =
-    name.replace(Regex("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N})\\]]+$"), "").ifBlank { name }
+    name.replace(com.danilo.fluxiptv.data.Rx.channelAdorn, "").ifBlank { name }

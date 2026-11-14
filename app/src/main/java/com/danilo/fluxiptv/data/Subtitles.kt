@@ -23,16 +23,16 @@ object Subtitles {
     /** Limpia el nombre que traen las listas: "Dune 2 (2024) LAT 4K" -> "Dune 2" */
     fun cleanTitle(raw: String): String = raw
         .substringBefore(" · ")
-        .replace(Regex("\\[.*?]|\\(.*?\\)"), " ")
-        .replace(Regex("(?i)\\b(LAT|SUB|ESP|CAST|DUAL|4K|FHD|HD|SD|1080p|720p|HDR|MULTI)\\b"), " ")
-        .replace(Regex("^[A-Z]{2,3}\\s*[|:-]\\s*"), "")
-        .replace(Regex("\\s+"), " ").trim()
+        .replace(com.danilo.fluxiptv.data.Rx.brackets, " ")
+        .replace(com.danilo.fluxiptv.data.Rx.releaseTags, " ")
+        .replace(com.danilo.fluxiptv.data.Rx.langPrefix, "")
+        .replace(com.danilo.fluxiptv.data.Rx.spaces, " ").trim()
 
-    private fun year(raw: String): String? = Regex("\\((\\d{4})\\)").find(raw)?.groupValues?.get(1)
+    private fun year(raw: String): String? = com.danilo.fluxiptv.data.Rx.yearParen.find(raw)?.groupValues?.get(1)
 
     /** Temporada y episodio del título ("T1E3", "S01E03", "1x03"); null en películas */
     fun episode(raw: String): Pair<Int, Int>? =
-        Regex("(?i)\\b[ST](\\d{1,2})\\s*E(\\d{1,3})\\b|\\b(\\d{1,2})x(\\d{1,3})\\b").find(raw)?.let { m ->
+        com.danilo.fluxiptv.data.Rx.episode.find(raw)?.let { m ->
             val g = m.groupValues
             if (g[1].isNotEmpty()) g[1].toInt() to g[2].toInt() else g[3].toInt() to g[4].toInt()
         }
