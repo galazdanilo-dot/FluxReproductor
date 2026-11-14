@@ -1,0 +1,206 @@
+package com.danilo.fluxiptv.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.danilo.fluxiptv.data.Kind
+import com.danilo.fluxiptv.data.Playlist
+import com.danilo.fluxiptv.data.PlaylistType
+import com.danilo.fluxiptv.data.Stream
+import com.danilo.fluxiptv.data.Tmdb
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Un título (película o serie) con todas las versiones encontradas en las listas */
+data class TitleGroup(val kind: String, val title: String, val sources: List<Stream>) {
+    val listCount get() = sources.distinctBy { it.playlistId }.size
+}
+
+/**
+ * Buscar un título en TODAS las listas y elegir dónde verlo.
+ *
+ * Las películas y series se agrupan por nombre limpio ([matchKey]: sin idioma, año ni calidad), así
+ * "Dune 2 (2024) 4K" de una lista y "LAT - Dune 2" de otra quedan juntas. La lista maestra no se
+ * recorre: sus títulos son copias de las otras y saldrían repetidos.
+ */
+object CrossCatalog {
+    private fun lists(vm: MainViewModel): List<Playlist> =
+        vm.playlists.value.orEmpty().filter { it.type != PlaylistType.MASTER }
+
+    private fun visible(vm: MainViewModel, s: Stream) = s.categoryId !in vm.store.blocked(s.playlistId, s.kind)
+
+    /** Búsqueda por texto: películas y series de todas las listas, agrupadas por título */
+    suspend fun search(vm: MainViewModel, q: String): List<TitleGroup> = withContext(Dispatchers.Default) {
+        val order = lists(vm).withIndex().associate { (i, p) -> p.id to i }
+        val found = vm.repo.library.searchVodAll(q).filter { it.playlistId in order && visible(vm, it) }
+        val groups = LinkedHashMap<String, MutableList<Stream>>()
+        for (s in found) groups.getOrPut(s.kind + ":" + matchKey(s.name).ifEmpty { s.name.lowercase() }) { ArrayList() } += s
+        groups.values.map { l -> TitleGroup(l[0].kind, l[0].name, sortSources(l, order)) }
+            .sortedBy { if (it.kind == Kind.MOVIE) 0 else 1 }   // estable: dentro de cada tipo, el orden del panel
+            .take(150)
+    }
+
+    /** Las versiones en el orden de "Mis listas" y, dentro de cada lista, la de mejor calidad primero */
+    private fun sortSources(l: List<Stream>, order: Map<Long, Int>): List<Stream> =
+        l.sortedWith(compareBy<Stream>({ order[it.playlistId] ?: 99 }, { qualityRank(knownQuality(it)) }))
+
+    private fun qualityRank(q: String?) = when (q) { "4K" -> 0; "1080p" -> 1; "720p" -> 2; null -> 3; else -> 4 }
+
+    // nombre limpio → ids, por lista y tipo; se rehace solo si cambia la cantidad de títulos
+    private val index = HashMap<String, Pair<Int, Map<String, List<String>>>>()
+
+    private suspend fun indexOf(vm: MainViewModel, pid: Long, kind: String): Map<String, List<String>> {
+        val k = "$pid:$kind"
+        val n = vm.repo.library.countOfKind(pid, kind)
+        synchronized(index) { index[k]?.let { if (it.first == n) return it.second } }
+        val m = HashMap<String, MutableList<String>>()
+        for (st in vm.repo.library.namesOfKind(pid, kind)) {
+            val key = matchKey(st.name)
+            if (key.isNotEmpty()) m.getOrPut(key) { ArrayList(2) } += st.streamId
+        }
+        synchronized(index) { index[k] = n to m }
+        return m
+    }
+
+    /** Lo más visto de la semana (TMDB) que esté en alguna lista, en el orden de TMDB */
+    suspend fun trending(vm: MainViewModel, kind: String): List<TitleGroup> = withContext(Dispatchers.Default) {
+        val trend = Tmdb.trending(vm.getApplication<android.app.Application>(), vm.settings.value.tmdbKey, kind == Kind.SERIES)
+        if (trend.isEmpty()) return@withContext emptyList()
+        val pls = lists(vm)
+        val order = pls.withIndex().associate { (i, p) -> p.id to i }
+        val idx = pls.map { it.id to indexOf(vm, it.id, kind) }
+        val out = ArrayList<TitleGroup>()
+        for (names in trend) {
+            val keys = names.map { matchKey(it) }.filter { it.isNotEmpty() }.distinct()
+            val streams = idx.flatMap { (pid, m) ->
+                val ids = keys.flatMap { m[it].orEmpty() }.distinct()
+                if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(pid, kind, ids)
+            }.filter { visible(vm, it) }
+            if (streams.isNotEmpty()) out += TitleGroup(kind, names.first(), sortSources(streams, order))
+            if (out.size >= 30) break
+        }
+        out
+    }
+
+    /** "Latino", "Subtitulada"… según lo que diga el nombre de esa versión */
+    fun versionTags(name: String): List<String> {
+        val words = HashSet<String>()
+        val sb = StringBuilder()
+        for (c in name.uppercase() + " ") if (c.isLetterOrDigit()) sb.append(c) else { if (sb.isNotEmpty()) words += sb.toString(); sb.setLength(0) }
+        return buildList {
+            if (words.any { it == "LAT" || it == "LATINO" || it == "LATAM" }) add("Latino")
+            if (words.any { it == "CAST" || it == "CASTELLANO" || it == "ESP" }) add("Castellano")
+            if (words.any { it == "SUB" || it == "SUBT" || it == "SUBTITULADA" || it == "SUBTITULADO" || it == "VOSE" }) add("Subtitulada")
+            if (words.any { it == "DUAL" }) add("Dual")
+            if (words.any { it == "ENG" || it == "EN" || it == "INGLES" }) add("Inglés")
+        }
+    }
+
+    fun open(vm: MainViewModel, s: Stream) { if (s.kind == Kind.SERIES) vm.openSeries(s) else vm.openMovie(s) }
+}
+
+/** "¿Dónde verla?": cada lista y versión donde está el título. Con una sola, se abre directo. */
+@Composable
+fun SourcePicker(vm: MainViewModel, g: TitleGroup, onDismiss: () -> Unit) {
+    if (g.sources.size == 1) {
+        LaunchedEffect(g) { onDismiss(); CrossCatalog.open(vm, g.sources[0]) }
+        return
+    }
+    val names = remember(g) { vm.playlists.value.orEmpty().associate { it.id to it.name } }
+    val first = remember { FocusRequester() }
+    // al volver del detalle, el foco queda en la versión que se había elegido
+    val startAt = remember(g) { g.sources.indexOfFirst { it.playlistId == vm.lastPicked?.playlistId && it.streamId == vm.lastPicked?.streamId }.coerceAtLeast(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FluxColors.Surface,
+        title = {
+            Column {
+                Text("¿Dónde verla?", fontWeight = FontWeight.Bold)
+                Text(g.title, color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        text = {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState(startAt)
+            LazyColumn(Modifier.heightIn(max = 380.dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(g.sources, key = { _, s -> "${s.playlistId}:${s.streamId}" }) { i, s ->
+                    val shape = RoundedCornerShape(12.dp)
+                    FocusBox(
+                        // Atrás desde el detalle vuelve aquí, para cambiar de lista al tiro
+                        onClick = { onDismiss(); vm.pickReturn = g; vm.lastPicked = s; CrossCatalog.open(vm, s) },
+                        shape = shape, bar = true,
+                        modifier = Modifier.fillMaxWidth().then(if (i == startAt) Modifier.focusRequester(first) else Modifier),
+                    ) { _ ->
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(names[s.playlistId] ?: "Lista", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.name, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            CrossCatalog.versionTags(s.name).forEach {
+                                Text(it, color = FluxColors.Accent, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+                            }
+                            knownQuality(s)?.let { QualityBadge(it, Modifier.padding(start = 10.dp), fontSize = 12) }
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        },
+        confirmButton = {},
+        dismissButton = { TvButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** Póster de un título encontrado en las listas, con cuántas listas lo tienen */
+@Composable
+fun TitlePoster(vm: MainViewModel, g: TitleGroup, onClick: () -> Unit) {
+    val s = g.sources[0]
+    val series = g.kind == Kind.SERIES
+    val meta by produceState(Tmdb.cached(s.name, series), s.name) { value = vm.meta(s.name, series) }
+    val shape = RoundedCornerShape(14.dp)
+    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(120.dp)) { _ ->
+        Column(Modifier.padding(3.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).glass(shape)) {
+                Logo(meta?.poster ?: s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = g.title)
+                if (g.listCount > 1) Text(
+                    "${g.listCount} listas", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                        .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(meta?.title ?: g.title, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

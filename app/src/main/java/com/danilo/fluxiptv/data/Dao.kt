@@ -133,6 +133,10 @@ interface LibraryDao {
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind != 'episode' AND name LIKE '%' || :q || '%' ORDER BY kind, sortOrder LIMIT 300")
     suspend fun search(p: Long, q: String): List<Stream>
 
+    /** Películas y series de TODAS las listas (para elegir dónde ver un título) */
+    @Query("SELECT * FROM streams WHERE kind IN ('movie', 'series') AND name LIKE '%' || :q || '%' ORDER BY kind, sortOrder LIMIT 600")
+    suspend fun searchVodAll(q: String): List<Stream>
+
     @Query("SELECT DISTINCT epgId FROM streams WHERE playlistId = :p AND kind = 'live' AND epgId IS NOT NULL AND epgId <> ''")
     suspend fun epgIds(p: Long): List<String>
 

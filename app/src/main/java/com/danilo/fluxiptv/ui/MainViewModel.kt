@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -461,7 +462,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val movieOpen = MutableStateFlow<Stream?>(null)
     val recordingsOpen = MutableStateFlow(false)
     fun openMovie(s: Stream) { movieOpen.value = s }
-    fun closeMovie() { movieOpen.value = null }
+    fun closeMovie() { movieOpen.value = null; backToPicker() }
+
+    /** "¿Dónde verla?" abierto (se dibuja sobre cualquier pantalla) */
+    val picker = MutableStateFlow<TitleGroup?>(null)
+    /** El título del que se eligió una versión: al volver del detalle se reabre su selector */
+    var pickReturn: TitleGroup? = null
+    /** La última versión elegida (para dejar el foco en ella al volver) */
+    var lastPicked: Stream? = null
+
+    private fun backToPicker() {
+        pickReturn?.let { picker.value = it }
+        pickReturn = null
+    }
 
     init { viewModelScope.launch { settings.collect { com.danilo.fluxiptv.data.Tmdb.key = it.tmdbKey } } }
 
@@ -757,6 +770,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh(force: Boolean = true) { active.value?.let { repo.refreshIfNeeded(it.id, force) } }
 
+    /** La lista a la que pertenece un título (la activa si no se encuentra) */
+    fun playlistOf(s: Stream): Playlist? = playlists.value?.firstOrNull { it.id == s.playlistId } ?: active.value
+
+    // ------------------------------------------------------------------ en todas las listas
+    /** Búsqueda de películas y series en todas las listas, agrupadas por título */
+    val crossResults: StateFlow<List<TitleGroup>> = combine(query.debounce(350), playlists) { q, pl -> q.trim() to pl }
+        .mapLatest { (q, pl) -> if (q.length < 2 || pl == null) emptyList() else CrossCatalog.search(this, q) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Tendencias de TMDB que están en alguna de las listas: películas y series */
+    val crossTrending = MutableStateFlow<Pair<List<TitleGroup>, List<TitleGroup>>>(emptyList<TitleGroup>() to emptyList())
+
+    init {
+        viewModelScope.launch {
+            combine(playlists.filterNotNull(), settings.map { it.tmdbKey }.distinctUntilChanged()) { pl, k -> pl to k }
+                .debounce(1500)
+                .collectLatest { (pl, k) ->
+                    if (k.isBlank() || pl.isEmpty()) { crossTrending.value = emptyList<TitleGroup>() to emptyList(); return@collectLatest }
+                    // tras el arranque (que no compita con la actualización de la lista y el video)
+                    kotlinx.coroutines.delay(6_000)
+                    try {
+                        val movies = CrossCatalog.trending(this@MainViewModel, Kind.MOVIE)
+                        val series = CrossCatalog.trending(this@MainViewModel, Kind.SERIES)
+                        crossTrending.value = movies to series
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+                }
+        }
+    }
+
     fun setActive(id: Long) = prefs.update { it.copy(activePlaylistId = id) }
 
     fun toggleFavorite(s: Stream, done: (Boolean) -> Unit) {
@@ -766,7 +808,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openSeries(s: Stream) {
         seriesOpen.value = s
         seriesUi.value = SeriesUi.Loading
-        val p = active.value ?: return
+        // la lista del título (puede venir de otra lista, elegida en "¿Dónde verla?")
+        val p = playlistOf(s) ?: return
         viewModelScope.launch {
             seriesUi.value = try {
                 SeriesUi.Ready(repo.seriesInfo(p, s.streamId))
@@ -776,7 +819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun closeSeries() { seriesOpen.value = null }
+    fun closeSeries() { seriesOpen.value = null; backToPicker() }
 
     fun deletePlaylist(id: Long) = viewModelScope.launch {
         repo.deletePlaylist(id)

@@ -132,6 +132,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             dismissButton = { androidx.compose.material3.TextButton(onClick = { kickoff = null }) { Text("Cerrar") } },
         )
     }
+    // "¿Dónde verla?" (tendencias y búsqueda en todas las listas): encima de cualquier pantalla
+    val picker by vm.picker.collectAsState()
+    picker?.let { g -> SourcePicker(vm, g) { vm.picker.value = null } }
     val updMsg by vm.updateMsg.collectAsState()
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(updMsg) {

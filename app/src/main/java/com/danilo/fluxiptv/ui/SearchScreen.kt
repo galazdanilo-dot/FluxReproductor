@@ -110,9 +110,12 @@ fun SearchScreen(vm: MainViewModel) {
 
 @Composable
 private fun LibraryResults(vm: MainViewModel, q: String) {
-    val results by vm.results.collectAsState()
+    val all by vm.results.collectAsState()
+    // canales: de la lista activa. Películas y series: de TODAS las listas, una fila por título
+    val results = remember(all) { all.filter { it.kind == Kind.LIVE } }
+    val groups by vm.crossResults.collectAsState()
     val ctx = LocalContext.current
-    if (q.length >= 2 && results.isEmpty()) {
+    if (q.length >= 2 && results.isEmpty() && groups.isEmpty()) {
         Text("Sin resultados", color = FluxColors.TextDim, modifier = Modifier.padding(16.dp))
     }
     LazyColumn(
@@ -146,6 +149,26 @@ private fun LibraryResults(vm: MainViewModel, q: String) {
                         }
                         quality?.let { QualityBadge(it, Modifier.padding(end = 10.dp), fontSize = 12) }
                     }
+                    Text(kindLabel(s.kind), color = FluxColors.TextDim, fontSize = 12.sp)
+                }
+            }
+        }
+        items(groups, key = { "g:${it.kind}:${it.sources[0].playlistId}:${it.sources[0].streamId}" }) { g ->
+            val s = g.sources[0]
+            val shape = RoundedCornerShape(18.dp)
+            FocusBox(onClick = { vm.picker.value = g }, shape = shape, modifier = Modifier.fillMaxWidth().glass(shape)) { _ ->
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Logo(s.logo, Modifier.size(width = 64.dp, height = 40.dp), fallback = s.name)
+                    Spacer(Modifier.width(12.dp))
+                    Text(s.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f))
+                    knownQuality(s)?.let { QualityBadge(it, Modifier.padding(end = 10.dp), fontSize = 12) }
+                    val where = when {
+                        g.listCount > 1 -> "en ${g.listCount} listas"
+                        g.sources.size > 1 -> "${g.sources.size} versiones"
+                        else -> null
+                    }
+                    where?.let { Text(it, color = FluxColors.Accent, fontSize = 12.sp, modifier = Modifier.padding(end = 10.dp)) }
                     Text(kindLabel(s.kind), color = FluxColors.TextDim, fontSize = 12.sp)
                 }
             }

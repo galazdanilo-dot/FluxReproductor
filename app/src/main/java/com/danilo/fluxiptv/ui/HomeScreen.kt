@@ -28,6 +28,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +65,9 @@ fun HomeScreen(vm: MainViewModel) {
     val active by vm.active.collectAsState()
     val most by vm.mostWatched.collectAsState()
     val sync by vm.sync.collectAsState()
+    val trend by vm.crossTrending.collectAsState()
+    val trendMovies = trend.first
+    val trendSeries = trend.second
     val todayMatches by produceState<List<com.danilo.fluxiptv.data.AgendaItem>>(emptyList(), active?.id, sync.epgRunning) {
         // primero se quitan los que ya terminaron (si no, los de la tarde ocupaban la fila y los de la noche no salían)
         // se rehace cada 20 min para que entren los que van empezando. Primero se deja dibujar Inicio (la
@@ -299,6 +304,17 @@ fun HomeScreen(vm: MainViewModel) {
                 items(recents.drop(1), key = { "r_" + it.streamId }, contentType = { "ch" }) { s ->
                     LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
                 }
+            }
+        }
+        // lo más visto de la semana que está en alguna de tus listas: OK → eliges en cuál verlo
+        if (trendMovies.isNotEmpty()) item(key = "trm") {
+            HomeRow("Películas en tendencia", "en todas tus listas · OK: elige dónde verla") {
+                items(trendMovies, key = { "tm_" + it.title }) { g -> TitlePoster(vm, g) { vm.picker.value = g } }
+            }
+        }
+        if (trendSeries.isNotEmpty()) item(key = "trs") {
+            HomeRow("Series en tendencia", "en todas tus listas · OK: elige dónde verla") {
+                items(trendSeries, key = { "ts_" + it.title }) { g -> TitlePoster(vm, g) { vm.picker.value = g } }
             }
         }
         if (movieFavs.isNotEmpty()) item(key = "mfav") {

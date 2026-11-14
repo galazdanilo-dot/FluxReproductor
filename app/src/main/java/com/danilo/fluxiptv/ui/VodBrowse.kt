@@ -131,7 +131,7 @@ private const val TOP_PREFIX = "__top:"
 
 /** Nombre para cruzar TMDB con el catálogo: sin prefijo de idioma, año, calidad, tildes ni signos */
 // letra por letra, sin expresiones regulares: con 14–17 mil títulos, las expresiones tomaban 10 s en la TV
-private fun matchKey(raw: String): String {
+internal fun matchKey(raw: String): String {
     var s = raw
     // prefijo de idioma o país: "ES - ", "LAT | "
     val sep = s.indexOfFirst { it == '-' || it == '|' }

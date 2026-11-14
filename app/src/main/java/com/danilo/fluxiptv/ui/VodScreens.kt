@@ -225,7 +225,7 @@ fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
                         val key = "ep:${e.id}"
                         FocusBox(
                             onClick = {
-                                val p = active
+                                val p = vm.playlistOf(s) ?: active
                                 if (p != null) PlayerActivity.startQueue(
                                     ctx, p.id,
                                     titles = eps.map { "${s.name} · T${it.season}E${it.number} ${title(it)}".trim() },
