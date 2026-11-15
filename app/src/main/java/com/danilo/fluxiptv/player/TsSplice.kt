@@ -27,6 +27,7 @@ class TsSplice {
         var held = ByteArray(16 * 1024)
         var heldLen = 0
         var keyMarked = false                  // la pista marca cuadros clave
+        var audio = false                      // pista de audio (según el stream_id del PES)
         var caught = true                      // ya al día tras la reconexión
         var expect = -1L                       // tras reconectar: el PES que se había quedado a medias
     }
@@ -39,6 +40,28 @@ class TsSplice {
 
     /** Datos descartados en total (para el registro) */
     var dropped = 0L
+        private set
+
+    /**
+     * Empalmes en que el audio NO quedó continuo (el servidor saltó hacia adelante o reinició su
+     * reloj): falta o sobra un trozo de audio y ExoPlayer no corrige saltos de menos de 0,2 s, así que
+     * el audio queda corrido. Quien reproduce renueva la salida de audio al ver que esto sube.
+     */
+    @Volatile var audioJumps = 0
+        private set
+
+    /**
+     * Empalmes en que el servidor saltó varios segundos hacia adelante (no repitió lo que mandó
+     * mientras estuvo callado). Ese hueco ExoPlayer no lo cruza bien: el audio da "Unexpected audio
+     * track timestamp discontinuity", la reserva cae a 0 y el canal terminaba recargándose varias
+     * veces seguidas, ~30 s cortado (TCL, Dep. Santa Cruz 15/11 18:46: salto de 6,4 s). Quien
+     * reproduce recarga el canal limpio apenas esto sube.
+     */
+    @Volatile var bigJumps = 0
+        private set
+
+    /** Cómo terminó el último empalme (para el registro) */
+    var lastNote = ""
         private set
 
     // salida pendiente
@@ -94,7 +117,8 @@ class TsSplice {
     }
 
     /** Deja pasar todo de nuevo */
-    private fun stop() {
+    private fun stop(why: String) {
+        if (filtering) { audioJumps++; lastNote = why }
         filtering = false
         for (t in tracks.values) t.caught = true
     }
@@ -147,6 +171,7 @@ class TsSplice {
             t = Track().also { tracks[pid] = it }
         }
         if (ts >= 0 && key) t.keyMarked = true
+        if (pesStart) { val sid = p[o + 3].toInt() and 0xFF; t.audio = sid in 0xC0..0xDF || sid == 0xBD }
 
         if (!t.caught) {
             // pista que viene repetida tras reconectar: se descarta hasta el PES que corresponde
@@ -155,7 +180,7 @@ class TsSplice {
                 else -> {
                     val d = diff(ts, t.done)
                     when {
-                        d < -RESET -> { stop(); true }                              // el servidor reinició su reloj
+                        d < -RESET -> { stop("reloj nuevo"); true }                              // el servidor reinició su reloj
                         d <= 0 -> false                                             // ya entregado
                         // el que se había quedado a medias (o anterior a él): continuidad exacta
                         t.expect >= 0 && diff(ts, t.expect) <= 0 -> true
@@ -167,10 +192,19 @@ class TsSplice {
             }
             if (!pass) {
                 droppedBytes += PACKET; dropped += PACKET
-                if (droppedBytes > MAX_DROP) stop()
+                if (droppedBytes > MAX_DROP) stop("demasiado repetido")
                 return
             }
             t.caught = true
+            if (t.audio && filtering) {
+                // continua solo si llegó justo el PES que se había quedado a medias
+                val gapMs = (if (t.expect >= 0) diff(ts, t.expect) else diff(ts, t.done)) / 90
+                when {
+                    t.expect >= 0 && ts == t.expect -> lastNote = "audio continuo"
+                    gapMs > BIG_JUMP_MS -> { bigJumps++; lastNote = "el servidor saltó $gapMs ms" }
+                    else -> { audioJumps++; lastNote = "audio con salto de $gapMs ms" }
+                }
+            }
             if (tracks.values.all { it.caught }) filtering = false
             // sigue abajo como un PES nuevo
         }
@@ -205,5 +239,6 @@ class TsSplice {
         const val RESET = 90_000L * 60                  // más de 1 min atrás: reloj nuevo, no repetición
         const val MAX_DROP = 40L * 1024 * 1024          // nunca descartar más de 40 MB seguidos
         const val MAX_HELD = 2 * 1024 * 1024            // un PES nunca mide tanto: si pasa, se entrega
+        const val BIG_JUMP_MS = 1_000L                  // salto hacia adelante que ya no se arregla renovando el audio
     }
 }

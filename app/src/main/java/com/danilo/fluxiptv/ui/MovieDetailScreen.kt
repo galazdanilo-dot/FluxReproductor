@@ -51,7 +51,9 @@ fun MovieDetailScreen(vm: MainViewModel, s: Stream) {
     val ctx = LocalContext.current
     val meta by produceState(Tmdb.cached(s.name, false), s.name) { value = vm.meta(s.name, false) }
     val favIds by vm.movies.favIds.collectAsState()
-    val progressKeys by vm.progressKeys.collectAsState()
+    // avance guardado en la lista de ESTA película (puede venir de otra lista, elegida en "¿Dónde verla?")
+    val progress by remember(s.playlistId) { vm.progressOf(s.playlistId) }.collectAsState(emptyMap())
+    val progressKeys = remember(progress) { progress.filterValues { it < 1f }.keys }
     val key = "${s.kind}:${s.streamId}"
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }

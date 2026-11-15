@@ -44,6 +44,12 @@ class PlayerSource {
     /** Reconexiones hechas sin que se notara (para la info técnica). */
     @Volatile var silentReconnects = 0
 
+    /** Empalmes en que el audio quedó con un salto (ver [TsSplice.audioJumps]): hay que renovar el audio */
+    @Volatile var audioJumps = 0
+
+    /** Empalmes en que el servidor saltó varios segundos (ver [TsSplice.bigJumps]): hay que recargar */
+    @Volatile var bigJumps = 0
+
     /** Momento (elapsedRealtime) en que llegaron los últimos bytes del canal en vivo. */
     @Volatile var lastDataAt = 0L
     /** Bytes recibidos del vivo (para el registro de diagnóstico: llegada en Mbps) */
@@ -133,9 +139,13 @@ class PlayerSource {
                         if (readSinceReconnect >= RECOVERED_BYTES) fails = 0
                     }
                     val was = splice.isFiltering
+                    val jumps = splice.audioJumps
+                    val big = splice.bigJumps
                     splice.filter(buffer, offset, n)
+                    if (splice.audioJumps != jumps) audioJumps++
+                    if (splice.bigJumps != big) bigJumps++
                     if (was && !splice.isFiltering)
-                        android.util.Log.i("FluxBuf", "empalme: descartados ${splice.dropped / 1024} KB repetidos al reconectar")
+                        android.util.Log.i("FluxBuf", "empalme: descartados ${splice.dropped / 1024} KB repetidos al reconectar · ${splice.lastNote}")
                     if (splice.hasOutput()) return splice.drain(buffer, offset, length)
                     continue   // todo lo leído era repetido: seguir leyendo
                 }

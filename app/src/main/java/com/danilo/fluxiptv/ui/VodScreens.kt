@@ -160,7 +160,8 @@ internal fun PosterCard(
 fun SeriesDetailScreen(vm: MainViewModel, s: Stream) {
     val ui by vm.seriesUi.collectAsState()
     val active by vm.active.collectAsState()
-    val progress by vm.progressFrac.collectAsState()
+    // los vistos de la lista de ESTA serie (puede no ser la activa si se eligió en "¿Dónde verla?")
+    val progress by remember(s.playlistId) { vm.progressOf(s.playlistId) }.collectAsState(emptyMap())
     val ctx = LocalContext.current
     var season by remember(s.streamId) { mutableIntStateOf(-1) }
     val meta by androidx.compose.runtime.produceState(com.danilo.fluxiptv.data.Tmdb.cached(s.name, true), s.name) {

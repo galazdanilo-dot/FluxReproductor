@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class Section(val label: String, val short: String) {
-    HOME("Inicio", "Inicio"), LIVE("TV en vivo", "En vivo"), AGENDA("Agenda deportiva", "Agenda"), GUIDE("Guía", "Guía"), MOVIES("Películas", "Cine"), SERIES("Series", "Series"),
+    HOME("Inicio", "Inicio"), LIVE("TV en vivo", "En vivo"), AGENDA("Agenda deportiva", "Agenda"), LEAGUES("Ligas", "Ligas"), GUIDE("Guía", "Guía"), MOVIES("Películas", "Cine"), SERIES("Series", "Series"),
     FAVORITES("Favoritos", "Favs"), SEARCH("Buscar", "Buscar"), SETTINGS("Ajustes", "Ajustes")
 }
 
@@ -561,15 +561,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Avance de cada película/episodio (0..1); 1 = visto (llegó al 90 %, los créditos) */
     val progressFrac: StateFlow<Map<String, Float>> = combine(active, store.profileFlow) { p, _ -> p }.flatMapLatest { p ->
         if (p == null) flowOf(emptyList()) else repo.progress.observeFractions(p.id)
-    }.map { rows ->
+    }.map { rows -> fractions(rows) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private fun fractions(rows: List<com.danilo.fluxiptv.data.KeyPos>): Map<String, Float> {
         val m = HashMap<String, Float>(rows.size * 2)
         for (r in rows) {
             val k = store.unscoped(r.key) ?: continue   // de otro perfil
             val f = if (r.durationMs > 0) (r.positionMs.toFloat() / r.durationMs).coerceIn(0f, 1f) else 0.05f
             m[k] = if (f >= 0.9f) 1f else f
         }
-        m as Map<String, Float>
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+        return m
+    }
+
+    /**
+     * Avance guardado en la lista de UN título. Una serie o película abierta desde otra lista ("¿Dónde
+     * verla?") se guarda en esa lista: la ficha tiene que leer de ahí y no de la lista activa.
+     */
+    fun progressOf(playlistId: Long): kotlinx.coroutines.flow.Flow<Map<String, Float>> =
+        if (playlistId == active.value?.id) progressFrac
+        else combine(repo.progress.observeFractions(playlistId), store.profileFlow) { rows, _ -> fractions(rows) }
+            .flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     /** Empezados y sin terminar ("Continuar") */
     val progressKeys: StateFlow<Set<String>> = progressFrac.map { m -> m.filterValues { it < 1f }.keys }
@@ -714,6 +726,80 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 webHits(p, streams, names, now, end), names, blocked), webCovers(now, end))
         }
     }
+
+    // ------------------------------------------------------------------ ligas
+    /** Ligas para elegir: las fijas y las demás competiciones que trae hoy la página */
+    fun leagues(): List<com.danilo.fluxiptv.data.Leagues.League> = com.danilo.fluxiptv.data.Leagues.available(
+        com.danilo.fluxiptv.data.WebAgenda.cached(getApplication()).filter { it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > System.currentTimeMillis() })
+
+    fun playlistName(id: Long): String = playlists.value?.firstOrNull { it.id == id }?.name?.trim() ?: "Lista"
+
+    /** Un partido de la liga con los canales de TODAS las listas que lo dan (cada canal sabe su lista) */
+    data class LeagueMatch(val game: com.danilo.fluxiptv.data.Leagues.Game, val channels: List<com.danilo.fluxiptv.data.ProgramHit>)
+
+    private val vsNameRx = Regex("(?i)(\\bvs\\.?\\b|\\bv\\b|\\bx\\b|@| - )")
+
+    /**
+     * Partidos de [league] del día [dayOffset] (0 = hoy, 1 = mañana) y, para cada uno, sus canales en
+     * todas las listas: canales-evento (con o sin fecha en el nombre), la guía de cada lista y la página
+     * de partidos. La lista maestra no se recorre: sus canales son copias de las otras.
+     */
+    suspend fun leagueMatches(league: com.danilo.fluxiptv.data.Leagues.League, dayOffset: Int): List<LeagueMatch> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val A = com.danilo.fluxiptv.data.Agenda
+            val dayStart = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                add(java.util.Calendar.DAY_OF_YEAR, dayOffset)
+            }.timeInMillis
+            val dayEnd = dayStart + 86_400_000L
+            val now = System.currentTimeMillis()
+            refreshWebAgenda()
+            val games = com.danilo.fluxiptv.data.Leagues.games(league, dayStart, dayEnd, com.danilo.fluxiptv.data.WebAgenda.cached(getApplication()))
+            if (games.isEmpty()) return@withContext emptyList()
+            // hoy: también lo que ya está en juego
+            val from = if (dayOffset == 0) minOf(now, games.minOf { it.start }) else dayStart
+            // títulos del partido con cada forma de escribir los equipos ("U. Católica" / "Universidad Católica")
+            val titles = games.associateWith { g -> g.home.take(3).flatMap { h -> g.away.take(3).map { a -> "$h vs $a" } } }
+            fun belongs(g: com.danilo.fluxiptv.data.Leagues.Game, title: String) = titles.getValue(g).any { A.sameTeams(it, title) }
+            // para buscar en la guía: cada equipo por su nombre más largo, vocales como comodín
+            val patterns = games.flatMap { g -> listOf(g.home, g.away) }
+                .map { names -> names.maxBy { it.length } }
+                .map { com.danilo.fluxiptv.data.MyTeam.norm(it) }.filter { it.length >= 4 }.distinct()
+                .map { "%" + it.replace(com.danilo.fluxiptv.data.Rx.vowels, "_").replace(' ', '%') + "%" }
+            val out = games.associateWith { ArrayList<com.danilo.fluxiptv.data.ProgramHit>() }
+            val pls = playlists.value.orEmpty().filter { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
+            for (p in pls) {
+                val streams = try { repo.library.listAllOfKind(p.id, Kind.LIVE) } catch (_: Exception) { continue }
+                val names = repo.library.categoriesOf(p.id, Kind.LIVE).associate { it.categoryId to it.name }
+                val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
+                val ok = streams.filter { it.categoryId !in blocked }
+                // canales-evento con fecha y hora en el nombre
+                val events = A.events(ok, from, dayStart, dayEnd)
+                // canales-evento sin hora ("⭐️ SANTA CRUZ VS RANGERS ⭐️"): solo para hoy, se suponen en vivo
+                val bare = if (dayOffset != 0) emptyList() else ok.filter { vsNameRx.containsMatchIn(it.name) && A.matchSides(it.name) != null }
+                val epg = patterns.flatMap { pat -> try { repo.epg.titleLike(p.id, from, dayEnd, pat) } catch (_: Exception) { emptyList() } }
+                    .distinctBy { it.program.id }.filter { it.sCategoryId !in blocked }
+                val web = webHits(p, ok, names, from, dayEnd)
+                for (g in games) {
+                    val list = out.getValue(g)
+                    // la guía y la página: a la hora del partido (otra hora = repetición o previa)
+                    for (h in epg + web) if (kotlin.math.abs(h.program.start - g.start) <= 45 * 60_000L && belongs(g, h.program.title)) list += h
+                    // los canales-evento traen una hora aproximada (a veces la de apertura de la transmisión)
+                    for (h in events) if (kotlin.math.abs(h.program.start - g.start) <= 3 * 3_600_000L && belongs(g, h.program.title)) list += h
+                    for (s in bare) if (belongs(g, s.name)) list += com.danilo.fluxiptv.data.ProgramHit(
+                        Program(playlistId = p.id, channelEpgId = A.EVENT_EPG, start = g.start, stop = g.start + 2 * 3_600_000L,
+                            title = g.title, desc = null, gen = 0),
+                        sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+                    )
+                }
+            }
+            val order = pls.withIndex().associate { (i, p) -> p.id to i }
+            games.map { g ->
+                LeagueMatch(g, out.getValue(g).distinctBy { it.program.playlistId to it.sStreamId }
+                    .sortedWith(compareBy<com.danilo.fluxiptv.data.ProgramHit> { order[it.program.playlistId] ?: 99 }.thenByDescending { channelScore(it) }))
+            }
+        }
 
     private fun refreshTeam() {
         refreshWebAgenda()

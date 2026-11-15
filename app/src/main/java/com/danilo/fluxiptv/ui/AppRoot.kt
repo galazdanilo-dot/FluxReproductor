@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.LiveTv
@@ -68,6 +69,7 @@ import com.danilo.fluxiptv.data.Playlist
 private fun Section.icon(): ImageVector = when (this) {
     Section.HOME -> Icons.Default.Home
     Section.AGENDA -> Icons.Default.SportsSoccer
+    Section.LEAGUES -> Icons.Default.EmojiEvents
     Section.LIVE -> Icons.Default.LiveTv
     Section.GUIDE -> Icons.Default.DateRange
     Section.MOVIES -> Icons.Default.Movie
@@ -199,6 +201,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                     when (s) {
                         Section.HOME -> HomeScreen(vm)
                         Section.AGENDA -> AgendaScreen(vm)
+                        Section.LEAGUES -> LeaguesScreen(vm)
                         Section.LIVE -> LiveScreen(vm)
                         Section.GUIDE -> GuideScreen(vm)
                         Section.MOVIES -> VodScreen(vm, vm.movies, isSeries = false)
@@ -335,7 +338,7 @@ private fun TopNavBar(vm: MainViewModel, section: Section, active: Playlist?, on
             kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000)
         }
     }
-    val tabs = listOf(Section.HOME, Section.LIVE, Section.GUIDE, Section.MOVIES, Section.SERIES, Section.AGENDA, Section.FAVORITES)
+    val tabs = listOf(Section.HOME, Section.LIVE, Section.GUIDE, Section.MOVIES, Section.SERIES, Section.AGENDA, Section.LEAGUES, Section.FAVORITES)
     val tabFocus = remember { tabs.associateWith { androidx.compose.ui.focus.FocusRequester() } }
     // si la sección cambia desde la pantalla (p. ej. "Guía" en Inicio) el botón con foco desaparece y la TV
     // le daba el foco a la primera pestaña, que a los 0,45 s volvía a abrir Inicio: el foco va a la pestaña nueva

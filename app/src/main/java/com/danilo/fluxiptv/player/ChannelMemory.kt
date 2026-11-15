@@ -13,6 +13,20 @@ import android.content.Context
 class ChannelMemory(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("channel_memory", Context.MODE_PRIVATE)
 
+    init {
+        // hasta la 1.24 un canal quedaba guardado en HLS por un solo tropiezo, aunque TS le anduviera mejor:
+        // se olvidan una vez los formatos aprendidos (los buffers se mantienen)
+        if (!sp.getBoolean("formats_v2", false)) {
+            val e = sp.edit()
+            for ((k, v) in sp.all) {
+                val parts = (v as? String)?.split(';') ?: continue
+                val buffer = parts.getOrNull(1).orEmpty()
+                if (buffer.isEmpty()) e.remove(k) else e.putString(k, ";$buffer;${parts.getOrNull(2).orEmpty()}")
+            }
+            e.putBoolean("formats_v2", true).apply()
+        }
+    }
+
     data class Entry(val format: String?, val buffer: String?)
 
     private fun key(pid: Long, streamId: String) = "$pid|$streamId"
@@ -46,7 +60,7 @@ class ChannelMemory(ctx: Context) {
 
     /** Máximo ~500 canales recordados: se olvidan los más antiguos. */
     private fun prune() {
-        val all = sp.all
+        val all = sp.all.filterValues { it is String }
         if (all.size <= 500) return
         val oldest = all.entries
             .sortedBy { (it.value as? String)?.substringAfterLast(';')?.toLongOrNull() ?: 0L }

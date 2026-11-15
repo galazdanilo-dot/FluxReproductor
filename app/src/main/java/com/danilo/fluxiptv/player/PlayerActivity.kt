@@ -683,6 +683,7 @@ class PlayerActivity : ComponentActivity() {
             liveFormat = learned?.format ?: app.prefs.current.liveFormat
             bufferOverride = learned?.buffer
             attempts = 0
+            playedOk = false; formatByGlitch = false
         }
         reconnectJob?.cancel()
         zapJob?.cancel(); zapPreview = -1
@@ -968,10 +969,10 @@ class PlayerActivity : ComponentActivity() {
     private fun formatName(f: String) = if (f == LiveFormat.TS) "MPEG-TS" else "HLS"
 
     /** Opciones: cambia TS/HLS solo para este canal. Queda en la memoria del canal, sin tocar Ajustes. */
-    internal fun toggleChannelFormat() {
+    internal fun toggleChannelFormat(remember: Boolean = true) {
         val s = current?.stream ?: return
         liveFormat = if (liveFormat == LiveFormat.TS) LiveFormat.HLS else LiveFormat.TS
-        memory.rememberFormat(playlist.id, s.streamId, liveFormat, app.prefs.current.liveFormat)
+        if (remember) memory.rememberFormat(playlist.id, s.streamId, liveFormat, app.prefs.current.liveFormat)
         hint = StreamHint.AUTO
         attempts = 0
         reload()
@@ -1021,6 +1022,11 @@ class PlayerActivity : ComponentActivity() {
     /** Nombre del canal anterior (para el banner y el menú). */
     internal val lastChannelName: String? get() = prevStream?.takeIf { it.streamId != current?.stream?.streamId }?.name
 
+    /** el canal ya se vio bien una vez (desde que se abrió) */
+    private var playedOk = false
+    /** el formato (TS/HLS) se cambió solo por cortes después de haberse visto bien: no se recuerda */
+    private var formatByGlitch = false
+
     /** hubo una pausa por carga en vivo: al volver a reproducir se renueva el audio */
     private var resyncAudio = false
     private var lastAudioResync = 0L
@@ -1051,15 +1057,50 @@ class PlayerActivity : ComponentActivity() {
 
     private fun resyncAudioSoon() = resyncAudioAt(600, "tras la pausa por carga")
 
+    private var seenAudioJumps = 0
+
+    /**
+     * Reconexión silenciosa en que el servidor no repitió el trozo de audio que faltaba (saltó hacia
+     * adelante): queda un hueco de audio que ExoPlayer no corrige si es chico, y el audio se corría
+     * respecto de la imagen hasta cambiar de canal (TCL, Dep. Santa Cruz 15/11). Se renueva el audio.
+     */
+    private var seenBigJumps = 0
+
+    private fun checkSpliceAudio() {
+        val big = dataSource?.bigJumps ?: return
+        if (big != seenBigJumps) {
+            val jumped = big > seenBigJumps
+            seenBigJumps = big
+            if (jumped) {
+                // el servidor se saltó varios segundos: recargar limpio ahora, con lo que haya llegado
+                reconnects++
+                status = "El canal se saltó un tramo: reconectando…"
+                reload()
+                lifecycleScope.launch { delay(3000); if (status == "El canal se saltó un tramo: reconectando…") status = null }
+                return
+            }
+        }
+        val n = dataSource?.audioJumps ?: return
+        if (n == seenAudioJumps) return
+        val jumped = n > seenAudioJumps          // menor: se recreó el reproductor (contador nuevo)
+        seenAudioJumps = n
+        if (jumped) resyncAudioAt(1_500, "empalme con salto")
+    }
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
                 Player.STATE_BUFFERING -> {
                     // se cortó después de estar reproduciendo: contarlo
-                    if (wasReady && current?.isLive == true && castTarget == null) { wasReady = false; resyncAudio = true; onRebuffer() }
+                    // la renovación del audio misma deja al reproductor "cargando" un instante: eso no es un
+                    // corte. Antes se contaba como tal y volvía a renovar el audio, en bucle cada ~7 s, y el
+                    // canal se pegaba con 9 s de reserva (TCL, Dep. Santa Cruz 15/11 18:27)
+                    val selfInflicted = android.os.SystemClock.elapsedRealtime() - lastAudioResync < 4_000
+                    if (wasReady && current?.isLive == true && castTarget == null && !selfInflicted) { wasReady = false; resyncAudio = true; onRebuffer() }
                 }
                 Player.STATE_READY -> {
                     wasReady = true
+                    playedOk = true
                     // mientras cargaba no se dibujan cuadros: sin esto, al volver a reproducir el detector de
                     // imagen congelada veía "6 s sin cuadros" y recargaba el canal justo cuando ya se había
                     // recuperado (TCL 14/11 09:27:58: reserva 10,3 s y un corte de 4 s innecesario)
@@ -1074,7 +1115,10 @@ class PlayerActivity : ComponentActivity() {
                         if (player?.playbackState == Player.STATE_READY) {
                             attempts = 0
                             // anduvo estable: recordar el formato que funcionó para este canal
-                            current?.takeIf { it.isLive && it.stream?.url == null }?.stream?.let { s ->
+                            // solo si el canal no partía con el formato de Ajustes. Si ya se había visto bien y el
+                            // cambio vino de un tropiezo pasajero (un salto del servidor), no: Dep. Santa Cruz quedó
+                            // guardado en HLS, que en ese servidor se corta mucho más que TS (TCL 15/11)
+                            if (!formatByGlitch) current?.takeIf { it.isLive && it.stream?.url == null }?.stream?.let { s ->
                                 memory.rememberFormat(playlist.id, s.streamId, liveFormat, app.prefs.current.liveFormat)
                             }
                             // funcionó bien: ya no cuenta como canal caído
@@ -1256,6 +1300,7 @@ class PlayerActivity : ComponentActivity() {
         val isXtreamLive = item.isLive && item.stream?.url == null && srcPlaylist(item).type == PlaylistType.XTREAM
         if (isXtreamLive && app.prefs.current.autoFallbackFormat && attempts % 3 == 0) {
             liveFormat = if (liveFormat == LiveFormat.TS) LiveFormat.HLS else LiveFormat.TS
+            if (playedOk) formatByGlitch = true
             hint = StreamHint.AUTO
         }
         val wait = if (fast) 200L else minOf(500L shl (attempts - 1).coerceAtMost(4), 8_000L)
@@ -1374,6 +1419,8 @@ class PlayerActivity : ComponentActivity() {
         if (castTarget != null || !inForeground) return
         val item = current ?: return
         val p = player ?: return
+        // para el registro: por qué se recargó (el aviso en pantalla lo dice casi siempre)
+        if (item.isLive) android.util.Log.i("FluxBuf", "recarga del canal · ${status ?: "sin aviso"} · estado ${p.playbackState} · reserva ${p.totalBufferedDuration} ms")
         if (item.isLive) {
             val t = ts
             if (t != null && t.running && !t.notTs) { playFromTs(t.offsetAt(tsPlayTime())); return }
@@ -1466,7 +1513,7 @@ class PlayerActivity : ComponentActivity() {
                 checkDamaged(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
                 if (current?.isLive == true && liveRateHz > 0 && android.os.SystemClock.elapsedRealtime() - liveRateVotedAt > 5_000) voteLiveRate()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); check4k(p); logBuffer(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); check4k(p); checkSpliceAudio(); logBuffer(p) } else updateEpisodeHelpers(p)
             }
         }
     }
@@ -1516,11 +1563,14 @@ class PlayerActivity : ComponentActivity() {
         dropWindow.addLast(d)
         if (dropWindow.size > 10) dropWindow.removeFirst()
         if (dropWindow.size < 10 || dropWindow.sum() < 150 || nowE - damagedFixAt < 60_000) return
+        android.util.Log.i("FluxBuf", "imagen dañada: ${dropWindow.sum()} cuadros perdidos en 10 s (${vf?.frameRate ?: 0f} cuadros/s, pantalla ${liveRateHz} Hz)")
         dropWindow.clear()
         damagedFixAt = nowE
         if (channelFormat != null && liveFormat == LiveFormat.TS && sid !in hlsWorse) {
             hlsFromTsId = sid
             hlsFromTsHeight = vf?.height ?: 0
+            // se recuerda: la imagen dañada por TS es del proveedor y se repite al volver al canal (TNT Sports
+            // Premium CL: por TS fallaba al principio de cada vez, por HLS anda bien; TCL 15/11)
             toggleChannelFormat()
             val msg = "Imagen dañada en MPEG-TS: este canal ahora usa HLS"
             status = msg
@@ -1619,6 +1669,7 @@ class PlayerActivity : ComponentActivity() {
         if (isLiveHls(p)) {
             p.seekToDefaultPosition()           // HLS: salto instantáneo dentro de la ventana
         } else {
+            android.util.Log.i("FluxBuf", "volver al vivo (${if (auto) "automático" else "pedido"})")
             reload()                            // TS: reconectar = volver al borde del vivo
         }
         liveLagSec = 0
@@ -1764,6 +1815,8 @@ class PlayerActivity : ComponentActivity() {
      * Registro de diagnóstico del vivo, cada 5 s (adb logcat -s FluxBuf): reserva, memoria usada del
      * tope, llegada real de datos, velocidad de reproducción, cortes y reconexiones.
      */
+    private var diagDropped = 0
+
     private fun logBuffer(p: ExoPlayer) {
         // cada 5 s; en los primeros 20 s de cada canal, cada segundo (para ver el arranque)
         val starting = android.os.SystemClock.elapsedRealtime() - playStartedAt < 20_000
@@ -1775,10 +1828,12 @@ class PlayerActivity : ComponentActivity() {
         diagBytes = bytes
         val mem = (PlayerFactory.lastAllocator?.totalBytesAllocated ?: 0) / (1024 * 1024)
         val v = p.videoFormat
-        android.util.Log.i("FluxBuf", "%s | %s | reserva %.1f s | mem %d MB | llega %.1f Mbps | vel %.2f | estado %d cargando %b | cortes %d (+%d sin corte) | %s".format(
-            current?.title?.take(30), v?.let { "${it.width}x${it.height} ${it.sampleMimeType?.substringAfter('/')}" } ?: "-",
+        val lost = (droppedFrames - diagDropped).coerceAtLeast(0); diagDropped = droppedFrames
+        android.util.Log.i("FluxBuf", "%s | %s | %s | reserva %.1f s | mem %d MB | llega %.1f Mbps | vel %.2f | estado %d cargando %b | cortes %d (+%d sin corte) | pierde %d cuadros | %s".format(
+            current?.title?.take(30), v?.let { "${it.width}x${it.height} ${it.sampleMimeType?.substringAfter('/')} ${"%.0f".format(it.frameRate)}fps" } ?: "-",
+            if (ds?.liveConnected == true) "TS" else channelFormat ?: "?",
             p.totalBufferedDuration / 1000.0, mem, mbps, p.playbackParameters.speed, p.playbackState, p.isLoading,
-            reconnects, ds?.silentReconnects ?: 0, playerProfile ?: wantedProfile()))
+            reconnects, ds?.silentReconnects ?: 0, lost, playerProfile ?: wantedProfile()))
     }
 
     /** Señal según la reserva cargada y los cortes del último minuto (solo canales en vivo) */

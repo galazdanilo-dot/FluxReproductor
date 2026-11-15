@@ -37,7 +37,8 @@ object WebAgenda {
         mem?.let { return it }
         val s = sp(ctx)
         val list = try { fromJson(s.getString("json", null) ?: return emptyList()) } catch (_: Exception) { emptyList() }
-        mem = list; memAt = s.getLong("at", 0)
+        // lo guardado antes de la versión 2 traía vacía la competición de muchos partidos: se relee la página
+        mem = list; memAt = if (s.getInt("v", 0) >= 2) s.getLong("at", 0) else 0
         return list
     }
 
@@ -63,7 +64,7 @@ object WebAgenda {
             return false
         }
         mem = list; memAt = now
-        sp(ctx).edit().putString("json", toJson(list)).putLong("at", now).apply()
+        sp(ctx).edit().putString("json", toJson(list)).putLong("at", now).putInt("v", 2).apply()
         true
     }
 
@@ -72,6 +73,8 @@ object WebAgenda {
     private val markRx = Regex("cabeceraTabla|cabeceraCompericion|<td class=\"hora")
     private val dateRx = Regex("(\\d{2})-(\\d{2})-(\\d{4})")
     private val titleRx = Regex("title=\"([^\"]*)\"")
+    private val compRx = Regex("<td colspan=\"\\d+\">(.*?)</td>", RegexOption.DOT_MATCHES_ALL)
+    private val tagRx = Regex("<[^>]*>")
     private val hourRx = Regex("^<td class=\"hora[^>]*>\\s*(\\d{1,2}):(\\d{2})")
     private val homeRx = Regex("class=\"local\".*?<span title=\"([^\"]*)\"", RegexOption.DOT_MATCHES_ALL)
     private val awayRx = Regex("class=\"visitante\".*?<span title=\"([^\"]*)\"", RegexOption.DOT_MATCHES_ALL)
@@ -94,7 +97,10 @@ object WebAgenda {
             val seg = html.substring(m.first, end)
             when (m.second) {
                 "cabeceraTabla" -> day = dateRx.find(seg.take(400))?.groupValues?.let { Triple(it[1].toInt(), it[2].toInt(), it[3].toInt()) }
-                "cabeceraCompericion" -> comp = titleRx.find(seg)?.groupValues?.get(1)?.let(::unescape).orEmpty()
+                // el nombre viene suelto ("<td colspan=5> UEFA Nations League") o como enlace
+                // ("<a href=/competicion/primera-b-chile> Campeonato Ascenso </a>"), sin title: antes quedaba vacío
+                "cabeceraCompericion" -> comp = (compRx.find(seg)?.groupValues?.get(1)?.replace(tagRx, " ")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: titleRx.find(seg)?.groupValues?.get(1))?.let(::unescape)?.replace(com.danilo.fluxiptv.data.Rx.spaces, " ").orEmpty()
                 else -> {
                     val d = day ?: continue
                     val h = hourRx.find(seg) ?: continue
