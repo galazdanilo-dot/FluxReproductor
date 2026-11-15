@@ -92,8 +92,12 @@ fun LeaguesScreen(vm: MainViewModel) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                Chip("Hoy", day == 0) { day = 0 }
-                Chip("Mañana", day == 1) { day = 1 }
+                // hoy, mañana y los 5 días siguientes ("mar 17"): los amistosos de la fecha FIFA caen casi todos el martes
+                val fmt = remember { java.text.SimpleDateFormat("EEE d", java.util.Locale("es", "CL")) }
+                for (d in 0..6) {
+                    val label = when (d) { 0 -> "Hoy"; 1 -> "Mañana"; else -> fmt.format(java.util.Date(System.currentTimeMillis() + d * 86_400_000L)) }
+                    Chip(label, day == d) { day = d }
+                }
             }
             Text(league.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp))
             val list = matches
@@ -104,7 +108,7 @@ fun LeaguesScreen(vm: MainViewModel) {
                 }
                 list.isEmpty() -> Text(
                     if (day == 0) "No hay partidos de esta liga hoy (o no hay internet para consultar el calendario)."
-                    else "No hay partidos de esta liga mañana.",
+                    else "No hay partidos de esta liga ese día.",
                     color = FluxColors.TextDim, modifier = Modifier.padding(12.dp),
                 )
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 20.dp)) {

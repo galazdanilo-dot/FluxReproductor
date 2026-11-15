@@ -36,6 +36,8 @@ object Leagues {
         League("conmebol.libertadores", "Copa Libertadores", web = listOf("libertadores")),
         League("conmebol.sudamericana", "Copa Sudamericana", web = listOf("sudamericana")),
         League("fifa.worldq.conmebol", "Eliminatorias Sudamericanas", web = listOf("eliminatorias")),
+        // varias ligas de ESPN separadas por coma: selecciones y clubes
+        League("fifa.friendly,club.friendly", "Amistosos", web = listOf("amistoso")),
         League("arg.1", "Argentina · Liga Profesional", web = listOf("liga profesional", "copa de la liga")),
         League("bra.1", "Brasil · Brasileirão", web = listOf("serie a brasil", "brasileir")),
         League("mex.1", "México · Liga MX", web = listOf("liga mx")),
@@ -89,15 +91,15 @@ object Leagues {
         val days = generateSequence(from - 86_400_000L) { it + 86_400_000L }.takeWhile { it <= to + 86_400_000L }
             .map { dayFmt.format(it) }.distinct().toList()
         val all = ArrayList<Game>()
-        for (d in days) {
-            val key = "${league.id}|$d"
+        for (id in league.id.split(',')) for (d in days) {
+            val key = "$id|$d"
             val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }?.second }
             if (hit != null) { all += hit; continue }
             val body = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(12_000) {
                     try {
                         val req = Request.Builder()
-                            .url("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${league.id}/scoreboard?dates=$d&limit=200&lang=es&region=cl")
+                            .url("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/$id/scoreboard?dates=$d&limit=200&lang=es&region=cl")
                             .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) FluxIPTV")
                             .build()
                         Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
