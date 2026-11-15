@@ -327,6 +327,12 @@ fun HomeScreen(vm: MainViewModel) {
                 items(seriesFavs, key = { "sr_" + it.streamId }) { s -> PosterMini(vm, s, true) { vm.openSeries(s) } }
             }
         }
+        // agregar otra lista: al final de Inicio (antes solo en Ajustes, dentro de un chip)
+        item(key = "addList") {
+            val pls by vm.playlists.collectAsState()
+            AddPlaylistCard(pls.orEmpty().count { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER },
+                onClick = { vm.addPlaylistRequest.value = true }, modifier = Modifier.padding(horizontal = 18.dp))
+        }
     }
     }
 }

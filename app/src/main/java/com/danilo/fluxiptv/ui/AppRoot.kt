@@ -89,6 +89,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     val recordingsOpen by vm.recordingsOpen.collectAsState()
     var editing by remember { mutableStateOf<Playlist?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val addReq by vm.addPlaylistRequest.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(addReq) { if (addReq) { adding = true; vm.addPlaylistRequest.value = false } }
     var organizing by remember { mutableStateOf(false) }
     var receiving by remember { mutableStateOf(false) }
     var diagnosing by remember { mutableStateOf(false) }

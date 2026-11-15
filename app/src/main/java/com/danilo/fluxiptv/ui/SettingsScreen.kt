@@ -152,9 +152,11 @@ fun SettingsScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            AddPlaylistCard(list.count { it.type != PlaylistType.MASTER }, onAdd)
+            Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("📂 Mis listas (${list.size})", false) { listsOpen = true }
-                Chip("+ Agregar lista", false, onAdd)
                 Chip("🧩 Plugins y canales gratis", false) { pluginsOpen = true }
             }
             if (listsOpen) ListsDialog(

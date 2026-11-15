@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -565,3 +569,26 @@ fun ChannelTags(p: ChannelParts, big: Boolean = false, showQuality: Boolean = tr
 
 fun cleanChannelName(name: String): String =
     name.replace(com.danilo.fluxiptv.data.Rx.channelAdorn, "").ifBlank { name }
+
+/** Botón grande "Agregar lista" (en Inicio y en Ajustes → Listas): antes estaba escondido en un chip */
+@Composable
+fun AddPlaylistCard(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    FocusBox(
+        onClick = onClick, shape = shape, scaleOnFocus = 1.03f,
+        modifier = modifier.widthIn(max = 560.dp).fillMaxWidth().height(86.dp)
+            .background(FluxColors.Surface, shape).border(2.dp, FluxColors.Accent.copy(alpha = 0.7f), shape),
+    ) { focused ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("＋", color = FluxColors.Accent, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Agregar lista", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    (if (count > 0) "Tienes $count lista${if (count > 1) "s" else ""} · " else "") + "Xtream, M3U o desde el celular con QR",
+                    color = if (focused) Color.White else FluxColors.TextDim, fontSize = 13.sp, maxLines = 1,
+                )
+            }
+        }
+    }
+}

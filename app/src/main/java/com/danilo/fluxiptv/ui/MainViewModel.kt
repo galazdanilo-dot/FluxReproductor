@@ -727,6 +727,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Pedido de abrir "Agregar lista" desde una pantalla que no la tiene a mano (Inicio) */
+    val addPlaylistRequest = MutableStateFlow(false)
+
     // ------------------------------------------------------------------ ligas
     /** Ligas para elegir: las fijas y las demás competiciones que trae hoy la página */
     fun leagues(): List<com.danilo.fluxiptv.data.Leagues.League> = com.danilo.fluxiptv.data.Leagues.available(
