@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
@@ -107,7 +108,21 @@ fun HomeScreen(vm: MainViewModel) {
     // al llegar a la portada se ve entera (si no, el foco en un botón la dejaba cortada bajo la barra)
     // (con una pausa: el desplazamiento propio del foco llega después y la volvía a cortar)
     val heroTop = Modifier.onFocusChanged {
-        if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(180); listState.animateScrollToItem(0) }
+        if (it.hasFocus && vm.homeReturn == null) scope.launch { kotlinx.coroutines.delay(180); listState.animateScrollToItem(0) }
+    }
+    // volviendo de una película/serie (y de "¿Dónde verla?"): el foco vuelve al póster que se abrió.
+    // La posición de la lista se guarda sola (AppRoot conserva el estado del Inicio mientras se ve el detalle)
+    val backFocus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    val back: (String) -> Modifier = { k -> if (k == vm.homeReturn) Modifier.focusRequester(backFocus) else Modifier }
+    val pickerOpen by vm.picker.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pickerOpen) {
+        if (pickerOpen != null || vm.homeReturn == null) return@LaunchedEffect
+        // la fila puede tardar en armarse (tendencias): se intenta un rato y si no está, se suelta
+        repeat(10) {
+            kotlinx.coroutines.delay(150)
+            if (runCatching { backFocus.requestFocus() }.isSuccess) { kotlinx.coroutines.delay(400); vm.homeReturn = null; return@LaunchedEffect }
+        }
+        vm.homeReturn = null
     }
     // la portada llega un poco después que el resto (canales recientes): si se estaba al principio, se
     // muestra (si no, quedaba arriba, fuera de la pantalla, y se veía "Tu equipo" primero)
@@ -310,22 +325,26 @@ fun HomeScreen(vm: MainViewModel) {
         if (trendMovies.isNotEmpty()) item(key = "trm") {
             HomeRow("Películas en tendencia", "en todas tus listas · OK: elige dónde verla") {
                 // clave con la posición: dos títulos de TMDB pueden llamarse igual (Mi Box 15/11: cierre por "Cómo robar un banco")
-                items(trendMovies.size, key = { "trm_${it}_" + trendMovies[it].title }) { i -> val g = trendMovies[i]; TitlePoster(vm, g) { vm.picker.value = g } }
+                items(trendMovies.size, key = { "trm_${it}_" + trendMovies[it].title }) { i -> val g = trendMovies[i]; val k = "trm_$i"
+                    TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
             }
         }
         if (trendSeries.isNotEmpty()) item(key = "trs") {
             HomeRow("Series en tendencia", "en todas tus listas · OK: elige dónde verla") {
-                items(trendSeries.size, key = { "trs_${it}_" + trendSeries[it].title }) { i -> val g = trendSeries[i]; TitlePoster(vm, g) { vm.picker.value = g } }
+                items(trendSeries.size, key = { "trs_${it}_" + trendSeries[it].title }) { i -> val g = trendSeries[i]; val k = "trs_$i"
+                    TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
             }
         }
         if (movieFavs.isNotEmpty()) item(key = "mfav") {
             HomeRow("Películas favoritas") {
-                items(movieFavs, key = { "m_" + it.streamId }) { s -> PosterMini(vm, s, false) { vm.openMovie(s) } }
+                items(movieFavs, key = { "m_" + it.streamId }) { s -> val k = "m_${s.playlistId}_${s.streamId}"
+                    PosterMini(vm, s, false, back(k)) { vm.homeReturn = k; vm.openMovie(s) } }
             }
         }
         if (seriesFavs.isNotEmpty()) item(key = "sfav") {
             HomeRow("Series favoritas") {
-                items(seriesFavs, key = { "sr_" + it.streamId }) { s -> PosterMini(vm, s, true) { vm.openSeries(s) } }
+                items(seriesFavs, key = { "sr_" + it.streamId }) { s -> val k = "sr_${s.playlistId}_${s.streamId}"
+                    PosterMini(vm, s, true, back(k)) { vm.homeReturn = k; vm.openSeries(s) } }
             }
         }
         // agregar otra lista: al final de Inicio (antes solo en Ajustes, dentro de un chip)
@@ -601,10 +620,10 @@ private fun LiveCard(s: Stream, p: Program?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PosterMini(vm: MainViewModel, s: Stream, series: Boolean, onClick: () -> Unit) {
+private fun PosterMini(vm: MainViewModel, s: Stream, series: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val meta by produceState(com.danilo.fluxiptv.data.Tmdb.cached(s.name, series), s.name) { value = vm.meta(s.name, series) }
     val shape = RoundedCornerShape(14.dp)
-    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(120.dp)) { _ ->
+    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = modifier.width(120.dp)) { _ ->
         Column(Modifier.padding(3.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).glass(shape)) {
                 Logo(meta?.poster ?: s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = s.name)

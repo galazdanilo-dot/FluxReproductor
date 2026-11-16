@@ -859,6 +859,17 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
                     } else if (!live) {
                         Text(a.vodProgress, color = FluxColors.TextDim, fontSize = 13.sp)
                     }
+                    // la calidad real del video que se está viendo (resolución, fps, códec, audio)
+                    if (!live && (a.qualityTags.isNotEmpty() || a.videoRes.isNotEmpty())) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            a.qualityTags.forEachIndexed { i, t -> if (i > 0) Spacer(Modifier.width(6.dp)); QualityTag(t) }
+                            if (a.videoRes.isNotEmpty()) {
+                                Spacer(Modifier.width(10.dp))
+                                Text(a.videoRes, color = FluxColors.TextDim, fontSize = 13.sp)
+                            }
+                        }
+                    }
                 }
                 if (live) LiveChip(a)
             }

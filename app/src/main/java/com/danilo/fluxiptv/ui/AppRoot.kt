@@ -137,6 +137,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         )
     }
     // "¿Dónde verla?" (tendencias y búsqueda en todas las listas): encima de cualquier pantalla
+    // el estado del Inicio (posición de la lista y de cada fila) se guarda mientras se ve una película o
+    // serie: al volver, la pantalla queda donde estaba y no arriba
+    val mainState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val picker by vm.picker.collectAsState()
     picker?.let { g -> SourcePicker(vm, g) { vm.picker.value = null } }
     val updMsg by vm.updateMsg.collectAsState()
@@ -199,7 +202,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         android.widget.Toast.makeText(ctx, "Atrás otra vez para salir", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                MainScaffold(vm, section, active) { s ->
+                mainState.SaveableStateProvider("main") { MainScaffold(vm, section, active) { s ->
                     when (s) {
                         Section.HOME -> HomeScreen(vm)
                         Section.AGENDA -> AgendaScreen(vm)
@@ -216,7 +219,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                             onDiagnose = { diagnosing = true },
                         )
                     }
-                }
+                } }
             }
         }
     }

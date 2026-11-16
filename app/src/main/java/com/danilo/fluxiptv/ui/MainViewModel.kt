@@ -470,6 +470,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var pickReturn: TitleGroup? = null
     /** La última versión elegida (para dejar el foco en ella al volver) */
     var lastPicked: Stream? = null
+    /** El póster del Inicio que se abrió: al volver, el foco (y la pantalla) quedan en él y no arriba */
+    var homeReturn: String? = null
 
     private fun backToPicker() {
         pickReturn?.let { picker.value = it }

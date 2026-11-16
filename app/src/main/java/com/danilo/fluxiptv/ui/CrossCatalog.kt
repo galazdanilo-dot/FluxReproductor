@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -172,7 +175,11 @@ fun SourcePicker(vm: MainViewModel, g: TitleGroup, onDismiss: () -> Unit) {
                             CrossCatalog.versionTags(s.name).forEach {
                                 Text(it, color = FluxColors.Accent, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
                             }
-                            knownQuality(s)?.let { QualityBadge(it, Modifier.padding(start = 10.dp), fontSize = 12) }
+                            // la resolución real de esa versión: se lee del archivo (de a una) y aparece cuando llega
+                            val q by produceState(knownQuality(s), s.playlistId, s.streamId) {
+                                probeQuality(vm, s)?.let { value = it }
+                            }
+                            q?.let { QualityBadge(it, Modifier.padding(start = 10.dp), fontSize = 12) }
                         }
                     }
                 }
@@ -186,15 +193,29 @@ fun SourcePicker(vm: MainViewModel, g: TitleGroup, onDismiss: () -> Unit) {
 
 /** Póster de un título encontrado en las listas, con cuántas listas lo tienen */
 @Composable
-fun TitlePoster(vm: MainViewModel, g: TitleGroup, onClick: () -> Unit) {
+fun TitlePoster(vm: MainViewModel, g: TitleGroup, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val s = g.sources[0]
     val series = g.kind == Kind.SERIES
     val meta by produceState(Tmdb.cached(s.name, series), s.name) { value = vm.meta(s.name, series) }
     val shape = RoundedCornerShape(14.dp)
-    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(120.dp)) { _ ->
+    // la mejor resolución entre sus versiones: la ya conocida al tiro; al posarse en el póster se lee del archivo
+    var quality by remember(g) { mutableStateOf(g.sources.fold(null as String?) { acc, v -> betterQuality(acc, knownQuality(v)) }) }
+    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = modifier.width(120.dp)) { focused ->
+        LaunchedEffect(focused, g) {
+            if (!focused) return@LaunchedEffect
+            kotlinx.coroutines.delay(350)   // pasando rápido por la fila no se lee nada
+            probeQuality(vm, s)?.let { quality = betterQuality(quality, it) }
+        }
         Column(Modifier.padding(3.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).glass(shape)) {
                 Logo(meta?.poster ?: s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = g.title)
+                quality?.let { q ->
+                    Text(q, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
+                            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp))
+                }
                 if (g.listCount > 1) Text(
                     "${g.listCount} listas", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)

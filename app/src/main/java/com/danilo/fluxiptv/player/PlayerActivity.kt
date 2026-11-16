@@ -86,6 +86,7 @@ class PlayerActivity : ComponentActivity() {
     internal var techInfo by mutableStateOf("")
     /** Etiquetas del cartel del canal: "FHD", "50 fps", "HEVC", "5.1", "Español" */
     internal var qualityTags by mutableStateOf<List<String>>(emptyList())
+    internal var videoRes by mutableStateOf("")   // "1920×1080": se ve al apretar OK en películas y series
     /** Atraso normal por la reserva que se junta en vivo: el aviso "−N s, ir al vivo" sale recién pasado esto */
     internal val normalLagSec: Int
         get() = minOf(PlayerFactory.liveTargetMs(playerProfile ?: wantedProfile()).toLong(),
@@ -673,7 +674,7 @@ class PlayerActivity : ComponentActivity() {
         index = newIndex
         stallTimes.clear(); wasReady = false; aheadHistory.clear(); lastKick = 0L; ahead30.clear()
         if (!variantSwitch) lightAt = 0L
-        qualityTags = emptyList(); signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
+        qualityTags = emptyList(); videoRes = ""; signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
         if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
         if (resetFallback) {
             useAlt = false
@@ -1887,6 +1888,7 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         val f = p.videoFormat ?: return
+        videoRes = if (f.width > 0 && f.height > 0) "${f.width}×${f.height}" else ""
         techInfo = buildString {
             if (f.height > 0) append("${f.height}p")
             if (f.frameRate > 0) append(" · ${f.frameRate.toInt()}fps")

@@ -159,7 +159,8 @@ private fun foldChar(c: Char): Char = when (val l = c.lowercaseChar()) {
 
 /** Fichas ya armadas (por título): volver a uno ya visto, o a uno precargado, es instantáneo */
 private val cardCache = java.util.concurrent.ConcurrentHashMap<String, VodCard>()
-private fun cardKey(s: Stream) = "${s.kind}:${s.streamId}"
+// con la lista: el mismo número de película en dos listas es otra película (antes se mezclaban)
+private fun cardKey(s: Stream) = "${s.playlistId}:${s.kind}:${s.streamId}"
 
 // sin imagen de fondo hasta tener la buena (antes salía el póster recortado y luego cambiaba: dos saltos y dos descargas)
 private fun basicCard(s: Stream) = VodCard(s.name, null, fmtRating(s.rating), null, null, null, null, s.plot, null,
@@ -168,7 +169,7 @@ private fun basicCard(s: Stream) = VodCard(s.name, null, fmtRating(s.rating), nu
 /** Ficha completa: el panel y TMDB se piden A LA VEZ (antes uno tras otro: el doble de espera) */
 private suspend fun loadVodCard(vm: MainViewModel, s: Stream, isSeries: Boolean): VodCard = coroutineScope {
     cardCache[cardKey(s)]?.let { return@coroutineScope it }
-    val p = vm.active.value
+    val p = vm.playlistOf(s)   // la lista de ESA película (puede venir de otra desde el Inicio)
     val provJob = async { if (p != null) vm.repo.vodInfo(p, s) else null }
     val tmJob = async { try { vm.meta(s.name, isSeries) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } }
     val prov = provJob.await()
@@ -200,7 +201,7 @@ private val qualityCache = java.util.concurrent.ConcurrentHashMap<String, String
 private val probeLock = kotlinx.coroutines.sync.Mutex()
 internal suspend fun probeQuality(vm: MainViewModel, s: Stream): String? {
     qualityCache[cardKey(s)]?.let { return it.ifEmpty { null } }
-    val p = vm.active.value ?: return null
+    val p = vm.playlistOf(s) ?: return null
     return probeLock.withLock {
         qualityCache[cardKey(s)]?.let { return@withLock it.ifEmpty { null } }
         val q = vm.repo.videoSize(p, s)?.let { (w, h) -> videoQuality(w, h, null) }
@@ -219,6 +220,11 @@ internal fun QualityBadge(q: String, modifier: Modifier = Modifier, fontSize: In
     Text(q, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
         modifier = modifier.border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
             .padding(horizontal = 7.dp, vertical = 1.dp))
+}
+/** La mejor de dos calidades ("4K" > "1080p" > "720p" > otras) */
+internal fun betterQuality(a: String?, b: String?): String? {
+    fun r(q: String?) = when (q) { "4K" -> 0; "1080p" -> 1; "720p" -> 2; null -> 9; else -> 3 }
+    return if (r(b) < r(a)) b else a
 }
 private fun VodCard.withQuality(s: Stream) = qualityCache[cardKey(s)]?.takeIf { it.isNotEmpty() }?.let { copy(quality = it) } ?: this
 
