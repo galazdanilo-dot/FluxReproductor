@@ -101,13 +101,15 @@ object CrossCatalog {
         val order = pls.withIndex().associate { (i, p) -> p.id to i }
         val idx = pls.map { it.id to indexOf(vm, it.id, kind) }
         val out = ArrayList<TitleGroup>()
+        val used = HashSet<String>()      // dos títulos de TMDB que calzan con los mismos videos: uno solo
         for (names in trend) {
             val keys = names.map { matchKey(it) }.filter { it.isNotEmpty() }.distinct()
             val streams = idx.flatMap { (pid, m) ->
                 val ids = keys.flatMap { m[it].orEmpty() }.distinct()
                 if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(pid, kind, ids)
             }.filter { visible(vm, it) }
-            if (streams.isNotEmpty()) out += TitleGroup(kind, names.first(), sortSources(streams, order))
+            if (streams.isEmpty() || !used.addAll(streams.map { "${it.playlistId}:${it.streamId}" })) continue
+            out += TitleGroup(kind, names.first(), sortSources(streams, order))
             if (out.size >= 30) break
         }
         out

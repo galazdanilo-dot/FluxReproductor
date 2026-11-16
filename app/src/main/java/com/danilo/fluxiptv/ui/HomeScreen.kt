@@ -309,12 +309,13 @@ fun HomeScreen(vm: MainViewModel) {
         // lo más visto de la semana que está en alguna de tus listas: OK → eliges en cuál verlo
         if (trendMovies.isNotEmpty()) item(key = "trm") {
             HomeRow("Películas en tendencia", "en todas tus listas · OK: elige dónde verla") {
-                items(trendMovies, key = { "tm_" + it.title }) { g -> TitlePoster(vm, g) { vm.picker.value = g } }
+                // clave con la posición: dos títulos de TMDB pueden llamarse igual (Mi Box 15/11: cierre por "Cómo robar un banco")
+                items(trendMovies.size, key = { "trm_${it}_" + trendMovies[it].title }) { i -> val g = trendMovies[i]; TitlePoster(vm, g) { vm.picker.value = g } }
             }
         }
         if (trendSeries.isNotEmpty()) item(key = "trs") {
             HomeRow("Series en tendencia", "en todas tus listas · OK: elige dónde verla") {
-                items(trendSeries, key = { "ts_" + it.title }) { g -> TitlePoster(vm, g) { vm.picker.value = g } }
+                items(trendSeries.size, key = { "trs_${it}_" + trendSeries[it].title }) { i -> val g = trendSeries[i]; TitlePoster(vm, g) { vm.picker.value = g } }
             }
         }
         if (movieFavs.isNotEmpty()) item(key = "mfav") {
