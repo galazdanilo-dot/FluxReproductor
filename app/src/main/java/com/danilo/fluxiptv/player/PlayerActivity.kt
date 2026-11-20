@@ -20,6 +20,7 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowCompat
@@ -258,6 +259,71 @@ class PlayerActivity : ComponentActivity() {
     internal fun quick(action: () -> Unit) { closeQuick(); action() }
 
     internal fun seekBy(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } }
+
+    // ---- barra para ir a cualquier punto de la película/episodio (← → sin los controles a la vista)
+    /** Adónde se va a saltar (-1 = barra cerrada). El video sigue mientras se elige; salta al soltar */
+    internal var seekTarget by mutableLongStateOf(-1L)
+    private var seekPresses = 0
+    private var lastSeekKeyAt = 0L
+    private var seekCommitJob: Job? = null
+
+    internal val vodDuration: Long get() = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+
+    /**
+     * Un paso de la barra: el salto crece al mantener la flecha o al apretarla seguido
+     * (10 s → 30 s → 1 min → 2 min → 5 min), así se cruza la película entera en pocos segundos.
+     */
+    internal fun vodSeekStep(dir: Int, repeat: Int) {
+        val p = player ?: return
+        val dur = vodDuration
+        val t = android.os.SystemClock.elapsedRealtime()
+        seekPresses = if (repeat > 0 || t - lastSeekKeyAt < 700) seekPresses + 1 else 0
+        lastSeekKeyAt = t
+        val step = when {
+            seekPresses < 3 -> 10_000L
+            seekPresses < 8 -> 30_000L
+            seekPresses < 16 -> 60_000L
+            seekPresses < 28 -> 120_000L
+            else -> 300_000L
+        }
+        vodSeekTo((if (seekTarget >= 0) seekTarget else p.currentPosition) + dir * step, dur)
+    }
+
+    /** Mueve el punto elegido (sin saltar todavía) */
+    internal fun vodSeekTo(ms: Long, dur: Long = vodDuration) {
+        val p = player ?: return
+        seekTarget = ms.coerceIn(0L, if (dur > 0) dur - 1_000L else Long.MAX_VALUE)
+        seekCommitJob?.cancel()
+        // se salta 1,2 s después de la última tecla (o al apretar OK)
+        seekCommitJob = lifecycleScope.launch { delay(1_200); commitVodSeek() }
+    }
+
+    internal fun commitVodSeek() {
+        seekCommitJob?.cancel(); seekCommitJob = null
+        val to = seekTarget
+        seekTarget = -1L; seekPresses = 0
+        if (to >= 0) player?.seekTo(to)
+    }
+
+    internal fun cancelVodSeek() { seekCommitJob?.cancel(); seekCommitJob = null; seekTarget = -1L; seekPresses = 0 }
+
+    /** Teclas con la barra abierta: ← → mover · ↑ ↓ 10 min · 0-9 ir al 0 %…90 % · OK saltar · Atrás cancelar */
+    private fun handleSeekKey(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val code = event.keyCode
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> if (down) vodSeekStep(-1, event.repeatCount)
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (down) vodSeekStep(+1, event.repeatCount)
+            KeyEvent.KEYCODE_DPAD_UP -> if (down) vodSeekTo(seekTarget + 600_000L)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (down) vodSeekTo(seekTarget - 600_000L)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                if (!down) commitVodSeek()
+            KeyEvent.KEYCODE_BACK -> if (!down) cancelVodSeek()
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> if (down && vodDuration > 0) vodSeekTo(vodDuration * (code - KeyEvent.KEYCODE_0) / 10)
+            else -> return false
+        }
+        return true
+    }
 
     internal fun togglePlayVod() { player?.let { if (it.playWhenReady) it.pause() else it.play() } }
 
@@ -674,7 +740,7 @@ class PlayerActivity : ComponentActivity() {
         index = newIndex
         stallTimes.clear(); wasReady = false; aheadHistory.clear(); lastKick = 0L; ahead30.clear()
         if (!variantSwitch) lightAt = 0L
-        qualityTags = emptyList(); videoRes = ""; signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
+        qualityTags = emptyList(); videoRes = ""; cancelVodSeek(); signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
         if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
         if (resetFallback) {
             useAlt = false
@@ -1950,6 +2016,20 @@ class PlayerActivity : ComponentActivity() {
         }
         if (showList || castOpen || optionsOpen || tracksOpen || tsBarOpen || quickOpen || editOpen || askCodeFor != null) return super.dispatchKeyEvent(event)
         val live = current?.isLive == true
+
+        // películas y series: barra para ir a cualquier punto
+        if (!live && castTarget == null && seekTarget >= 0 && handleSeekKey(event)) return true
+        if (!live && castTarget == null && !controllerVisible && player != null && event.action == KeyEvent.ACTION_DOWN &&
+            code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)) {
+            seekPresses = 0; lastSeekKeyAt = 0L
+            vodSeekStep(if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_MEDIA_REWIND) -1 else +1, 0)
+            return true
+        }
+        if (!live && castTarget == null && !controllerVisible && player != null && event.action == KeyEvent.ACTION_DOWN &&
+            code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 && vodDuration > 0) {
+            vodSeekTo(vodDuration * (code - KeyEvent.KEYCODE_0) / 10)
+            return true
+        }
 
         // aviso de partido: OK = cambiar a ese canal, Atrás = cerrar
         // (Atrás cierra el aviso aunque estén los controles a la vista: si no, salía del reproductor)

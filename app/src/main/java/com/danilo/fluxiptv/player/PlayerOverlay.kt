@@ -172,6 +172,7 @@ fun PlayerOverlay(a: PlayerActivity) {
         // ---- pausar TV en vivo
         if (a.tsBarOpen) TimeshiftBar(a, Modifier.align(Alignment.BottomCenter))
         if (a.quickOpen) QuickMenu(a, Modifier.align(Alignment.BottomCenter))
+        if (a.seekTarget >= 0) VodSeekBar(a, Modifier.align(Alignment.BottomCenter))
 
         // ---- estadísticas
         if (a.statsOn && a.statsText.isNotEmpty()) {
@@ -804,6 +805,62 @@ private fun CodePanel(a: PlayerActivity, d: DlnaDevice) {
 /** Menú rápido con OK: todas las opciones a la vista; se recorren con ← → y se eligen con OK */
 private class QuickAction(val icon: String, val label: String, val run: () -> Unit)
 
+/** Barra para ir a cualquier punto: la posición actual, adónde se va a saltar y cuánto */
+@Composable
+private fun VodSeekBar(a: PlayerActivity, modifier: Modifier) {
+    val p = a.player
+    // la posición actual avanza mientras se elige
+    val now by androidx.compose.runtime.produceState(p?.currentPosition ?: 0L, p) {
+        while (true) { value = a.player?.currentPosition ?: 0L; delay(500) }
+    }
+    val dur = a.vodDuration
+    val target = a.seekTarget
+    val diff = target - now
+    Column(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF5000000))))
+            .padding(start = 40.dp, end = 40.dp, top = 48.dp, bottom = 26.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(PlayerActivity.fmt(target), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(14.dp))
+            val sign = if (diff >= 0) "+" else "−"
+            val ad = kotlin.math.abs(diff) / 1000
+            val txt = when {
+                ad >= 3600 -> "%d h %02d min".format(ad / 3600, ad % 3600 / 60)
+                ad >= 60 -> "%d min %02d s".format(ad / 60, ad % 60)
+                else -> "$ad s"
+            }
+            Text("$sign$txt", color = FluxColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 5.dp))
+            Spacer(Modifier.weight(1f))
+            if (dur > 0) Text("${PlayerActivity.fmt(now)} / ${PlayerActivity.fmt(dur)}", color = FluxColors.TextDim, fontSize = 15.sp,
+                modifier = Modifier.padding(bottom = 5.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        if (dur > 0) {
+            val fNow = (now.toFloat() / dur).coerceIn(0f, 1f)
+            val fTo = (target.toFloat() / dur).coerceIn(0f, 1f)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp)) {
+                val w = maxWidth
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).background(Color(0x40FFFFFF), RoundedCornerShape(3.dp)))
+                // lo ya visto
+                Box(Modifier.align(Alignment.CenterStart).width(w * fNow).height(6.dp).background(Color(0x99FFFFFF), RoundedCornerShape(3.dp)))
+                // el tramo que se va a saltar
+                val from = minOf(fNow, fTo); val len = kotlin.math.abs(fTo - fNow)
+                Box(Modifier.align(Alignment.CenterStart).padding(start = w * from).width(w * len).height(6.dp)
+                    .background(FluxColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(3.dp)))
+                // el punto elegido
+                Box(Modifier.align(Alignment.CenterStart).padding(start = (w * fTo - 9.dp).coerceAtLeast(0.dp)).size(18.dp)
+                    .background(FluxColors.Accent, androidx.compose.foundation.shape.CircleShape))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("← → mover (mantener: más rápido) · ↑ ↓ 10 min · 1-9: ir al 10 %…90 % · OK: ir ahora · Atrás: cancelar",
+            color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
     val item = a.items.getOrNull(a.index)
@@ -819,9 +876,9 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
             if (a.lastChannelName != null) add(QuickAction("↩", "Anterior") { a.quick { a.lastChannel() } })
             add(QuickAction("⏩", "Ir al vivo") { a.quick { a.goLive() } })
         } else {
-            add(QuickAction("⏪", "−10 s") { a.seekBy(-10_000L) })
+            add(QuickAction("⏪", "Retroceder") { a.quick { a.vodSeekStep(-1, 0) } })
             add(QuickAction(if (paused) "▶" else "⏸", if (paused) "Seguir" else "Pausar") { a.togglePlayVod() })
-            add(QuickAction("⏩", "+10 s") { a.seekBy(10_000L) })
+            add(QuickAction("⏩", "Adelantar") { a.quick { a.vodSeekStep(+1, 0) } })
             add(QuickAction("🏃", "Velocidad ${a.fmtSpeed(a.speed)}") { a.cycleSpeed() })
             if (a.items.size > 1) add(QuickAction("📋", "Episodios") { a.quick { a.openList() } })
         }
