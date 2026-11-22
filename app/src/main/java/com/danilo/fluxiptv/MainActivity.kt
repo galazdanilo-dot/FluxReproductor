@@ -8,7 +8,7 @@ import androidx.activity.viewModels
 import com.danilo.fluxiptv.ui.MainViewModel
 import com.danilo.fluxiptv.ui.Section
 import com.danilo.fluxiptv.ui.AppRoot
-import com.danilo.fluxiptv.ui.FluxTheme
+import com.danilo.fluxiptv.ui.moderna.ModernTheme
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
             (intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) || intent.hasCategory(android.content.Intent.CATEGORY_LEANBACK_LAUNCHER))
         ) { finish(); return }
         com.danilo.fluxiptv.player.preferNormalRate(this)   // TVs que quedan a 48 Hz (TCL)
-        setContent { FluxTheme { AppRoot(vm) } }
+        setContent { ModernTheme { AppRoot(vm) } }
         openSectionFrom(intent)
         // "Abrir en el último canal": solo al abrir la app (no al volver del reproductor ni al rotar)
         if (savedInstanceState == null && intent?.action == android.content.Intent.ACTION_MAIN) {
