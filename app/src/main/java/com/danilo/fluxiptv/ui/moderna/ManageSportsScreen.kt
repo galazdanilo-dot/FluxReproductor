@@ -148,7 +148,7 @@ private fun Header(text: String) = Text(text.uppercase(), color = ModernColors.T
     fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 4.dp))
 
 @Composable
-private fun ManageRow(
+internal fun ManageRow(
     onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, highlight: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {

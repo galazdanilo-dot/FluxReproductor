@@ -93,6 +93,32 @@ fun HomeScreen(vm: MainViewModel) {
             kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 10 * 60_000L)
         }
     }
+    val homeRowsPref = vm.settings.collectAsState().value.homeRows
+    val progressMap by vm.progressFrac.collectAsState()
+    // "Para ti": del mismo género que lo que viste (películas con avance) o marcaste favorito
+    val forYou by produceState<List<com.danilo.fluxiptv.data.Stream>>(emptyList(), active?.id, movieFavs, seriesFavs, progressMap.size) {
+        val pid = active?.id ?: return@produceState
+        kotlinx.coroutines.delay(1_500)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                val M = com.danilo.fluxiptv.data.Kind.MOVIE; val S = com.danilo.fluxiptv.data.Kind.SERIES
+                val watched = progressMap.keys.mapNotNull { k -> k.split(':', limit = 2).takeIf { it.size == 2 } }
+                val done = watched.filter { (progressMap["${it[0]}:${it[1]}"] ?: 0f) >= 0.9f }.mapTo(HashSet()) { it[1] }
+                suspend fun pick(kind: String, favIds: List<String>): List<com.danilo.fluxiptv.data.Stream> {
+                    val seedIds = (favIds + watched.filter { it[0] == kind }.map { it[1] }).toSet()
+                    if (seedIds.isEmpty()) return emptyList()
+                    val all = vm.repo.library.liteOfKind(pid, kind)
+                    val ids = com.danilo.fluxiptv.data.ForYou.pick(all.filter { it.streamId in seedIds }, all, done, 20)
+                    val found = vm.repo.library.listByIds(pid, kind, ids).associateBy { it.streamId }
+                    return ids.mapNotNull { found[it] }
+                }
+                val m = pick(M, movieFavs.filter { it.playlistId == pid }.map { it.streamId })
+                val sr = pick(S, seriesFavs.filter { it.playlistId == pid }.map { it.streamId })
+                // intercaladas: una película, una serie…
+                (0 until maxOf(m.size, sr.size)).flatMap { listOfNotNull(m.getOrNull(it), sr.getOrNull(it)) }.take(30)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        }
+    }
     val recTick by com.danilo.fluxiptv.data.Recorder.changes.collectAsState()
     val recFiles = androidx.compose.runtime.remember(recTick) { com.danilo.fluxiptv.data.Recorder.recordings(ctx).take(10) }
     val recActive by com.danilo.fluxiptv.data.Recorder.active.collectAsState()
@@ -155,6 +181,11 @@ fun HomeScreen(vm: MainViewModel) {
     // la portada llega un poco después que el resto (canales recientes): si se estaba al principio, se
     // muestra (si no, quedaba arriba, fuera de la pantalla, y se veía "Tu equipo" primero)
     val hasHero = recents.isNotEmpty() || team.any { it.start - minute < 3 * 3_600_000L } || cont.isNotEmpty()
+    // las filas que llegan después (Para ti, tendencias) se agregan arriba de lo que se ve: si estabas al
+    // principio, la lista vuelve arriba para mostrarlas (si no, quedaban fuera de la vista)
+    androidx.compose.runtime.LaunchedEffect(forYou.isNotEmpty(), trendMovies.isNotEmpty(), recents.isNotEmpty()) {
+        if (listState.firstVisibleItemIndex <= 2 && !listState.isScrollInProgress) listState.scrollToItem(0)
+    }
     androidx.compose.runtime.LaunchedEffect(hasHero) {
         if (hasHero && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
     }
@@ -170,23 +201,8 @@ fun HomeScreen(vm: MainViewModel) {
         contentPadding = PaddingValues(top = 4.dp, bottom = navInset() + 12.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        // portada: el partido de tu equipo si está en juego o parte en menos de 3 h; si no, el último
-        // canal en vivo (o la última película/serie si no hay canales vistos)
-        val lastLive = recents.firstOrNull()
-        val teamSoon = team.firstOrNull { it.start - minute < 3 * 3_600_000L }
-        if (teamSoon != null) {
-            item(key = "hero", contentType = "hero") {
-                TeamHero(teamSoon, heroTop, onWatch = { playMatch(teamSoon) }, onDetail = { teamDetail = teamSoon })
-            }
-        } else if (lastLive != null) {
-            item(key = "hero", contentType = "hero") {
-                LiveHero(vm, lastLive, favs.any { it.streamId == lastLive.streamId }, heroTop) {
-                    PlayerActivity.startStream(ctx, lastLive, VirtualCat.RECENT)
-                }
-            }
-        } else cont.firstOrNull()?.let { first ->
-            item(key = "hero", contentType = "hero") { Hero(vm, first) { resume(ctx, active?.id, first) } }
-        }
+        // Flux 2: sin portada grande; el partido de tu equipo y el último canal van en sus filas
+        val blocks = LinkedHashMap<String, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>()
         if (empty) item(key = "empty") {
             Column(Modifier.padding(24.dp)) {
                 Text("¡Bienvenido a Flux!", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -199,160 +215,197 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
         // ⚽ partidos de mi equipo (hoy y mañana)
-        if (team.isNotEmpty()) item(key = "team", contentType = "row") {
-            HomeRow("⚽ Tu equipo", "próximos 7 días · te avisamos 10 min antes y al empezar") {
-                items(team.size, key = { "tm_$it" }) { i ->
-                    val m = team[i]
-                    val t = System.currentTimeMillis()
-                    val game = androidx.compose.runtime.remember(m, espnTeam) { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, m.title, m.start) }
-                    val live = game?.live ?: (m.start <= t && m.stop > t)
-                    val day = dayLabel(m.start)
-                    com.danilo.fluxiptv.ui.moderna.MatchCard(
-                        title = m.title, start = m.start, live = live, game = game,
-                        channel = bestChannel(m).sName,
-                        // en vivo: directo al mejor canal; si no, el detalle (otros canales, aviso, grabar)
-                        onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
-                        dateLabel = if (day == "Hoy") null else day,
-                    )
+        blocks["team"] = {
+            if (team.isNotEmpty()) item(key = "team", contentType = "row") {
+                HomeRow("Tu equipo", "próximos 7 días · te avisamos 10 min antes y al empezar") {
+                    items(team.size, key = { "tm_$it" }) { i ->
+                        val m = team[i]
+                        val t = System.currentTimeMillis()
+                        val game = androidx.compose.runtime.remember(m, espnTeam) { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, m.title, m.start) }
+                        val live = game?.live ?: (m.start <= t && m.stop > t)
+                        val day = dayLabel(m.start)
+                        com.danilo.fluxiptv.ui.moderna.MatchCard(
+                            title = m.title, start = m.start, live = live, game = game,
+                            channel = bestChannel(m).sName,
+                            // en vivo: directo al mejor canal; si no, el detalle (otros canales, aviso, grabar)
+                            onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
+                            dateLabel = if (day == "Hoy") null else day,
+                        )
+                    }
                 }
             }
         }
         // 🎬 próximo episodio de la serie que estabas viendo
-        if (nextEp != null && active != null) item(key = "nextEp", contentType = "row") {
-            HomeRow("Próximo episodio") {
-                item(key = "ne") {
-                    val shape = RoundedCornerShape(18.dp)
-                    FocusBox(
-                        onClick = {
-                            PlayerActivity.startQueue(ctx, active!!.id, nextEp.titles, nextEp.urls, nextEp.keys, 0, nextEp.logo)
-                        },
-                        shape = shape, scaleOnFocus = 1.05f,
-                        modifier = Modifier.width(360.dp).height(118.dp).glass(shape),
-                    ) { _ ->
-                        Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Logo(nextEp.logo, Modifier.size(width = 64.dp, height = 94.dp), contentScale = ContentScale.Crop, fallback = nextEp.title)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Eyebrow("▶ Seguir con")
-                                Spacer(Modifier.height(4.dp))
-                                Text(nextEp.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis)
+        blocks["nextEp"] = {
+            if (nextEp != null && active != null) item(key = "nextEp", contentType = "row") {
+                HomeRow("Próximo episodio") {
+                    item(key = "ne") {
+                        val shape = RoundedCornerShape(18.dp)
+                        FocusBox(
+                            onClick = {
+                                PlayerActivity.startQueue(ctx, active!!.id, nextEp.titles, nextEp.urls, nextEp.keys, 0, nextEp.logo)
+                            },
+                            shape = shape, scaleOnFocus = 1.05f,
+                            modifier = Modifier.width(360.dp).height(118.dp).glass(shape),
+                        ) { _ ->
+                            Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Logo(nextEp.logo, Modifier.size(width = 64.dp, height = 94.dp), contentScale = ContentScale.Crop, fallback = nextEp.title)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Eyebrow("▶ Seguir con")
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(nextEp.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        val contRow = if (lastLive != null) cont else cont.drop(1)
-        if (favs.isNotEmpty()) item(key = "favs", contentType = "row") {
-            HomeRow("Favoritos", "OK para ver · mantén OK para opciones") {
-                items(favs, key = { "f_" + it.streamId }, contentType = { "ch" }) { s ->
-                    LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.FAV) }
+        val contRow = cont
+        blocks["favs"] = {
+            if (favs.isNotEmpty()) item(key = "favs", contentType = "row") {
+                HomeRow("Favoritos", "OK para ver · mantén OK para opciones") {
+                    items(favs, key = { "f_" + it.streamId }, contentType = { "ch" }) { s ->
+                        LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.FAV) }
+                    }
                 }
             }
         }
-        if (contRow.isNotEmpty()) item(key = "cont", contentType = "row") {
-            HomeRow("Continuar viendo", "películas y series") {
-                items(contRow, key = { "c_" + it.progress.key }, contentType = { "cont" }) { c -> ContinueCard(c) { resume(ctx, active?.id, c) } }
+        blocks["cont"] = {
+            if (contRow.isNotEmpty()) item(key = "cont", contentType = "row") {
+                HomeRow("Continuar viendo", "películas y series") {
+                    items(contRow, key = { "c_" + it.progress.key }, contentType = { "cont" }) { c -> ContinueCard(c) { resume(ctx, active?.id, c) } }
+                }
             }
         }
         val todayLeft = todayMatches.filter { it.stop > minute }
-        if (todayLeft.isNotEmpty()) item(key = "matches") {
-            HomeRow("Partidos de hoy", "OK: ver en vivo · los que vienen: canales y aviso") {
-                items(todayLeft.size, key = { "pm_$it" }) { i -> val m = todayLeft[i]
-                    val t = System.currentTimeMillis()
-                    val game = androidx.compose.runtime.remember(m, espnToday) { com.danilo.fluxiptv.data.MatchArt.find(espnToday, m.title, m.start) }
-                    val live = game?.live ?: (m.start <= t && m.stop > t)
-                    com.danilo.fluxiptv.ui.moderna.MatchCard(
-                        title = m.title, start = m.start, live = live, game = game,
-                        channel = bestChannel(m).sName,
-                        onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
-                    )
-                }
-                item(key = "pm_all") {
-                    val shape = RoundedCornerShape(16.dp)
-                    FocusBox(onClick = { vm.section.value = Section.AGENDA }, shape = shape, modifier = Modifier.width(150.dp).height(140.dp).glass(shape)) { _ ->
-                        Text("Ver toda la agenda ›", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.align(Alignment.Center).padding(10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        blocks["matches"] = {
+            if (todayLeft.isNotEmpty()) item(key = "matches") {
+                HomeRow("Partidos de hoy", "OK: ver en vivo · los que vienen: canales y aviso") {
+                    items(todayLeft.size, key = { "pm_$it" }) { i -> val m = todayLeft[i]
+                        val t = System.currentTimeMillis()
+                        val game = androidx.compose.runtime.remember(m, espnToday) { com.danilo.fluxiptv.data.MatchArt.find(espnToday, m.title, m.start) }
+                        val live = game?.live ?: (m.start <= t && m.stop > t)
+                        com.danilo.fluxiptv.ui.moderna.MatchCard(
+                            title = m.title, start = m.start, live = live, game = game,
+                            channel = bestChannel(m).sName,
+                            onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
+                        )
                     }
-                }
-            }
-        }
-        if (sports.isNotEmpty()) item(key = "sports") {
-            HomeRow("Deportes en vivo ahora") {
-                items(sports, key = { "s_" + it.first.streamId }) { (s, p) ->
-                    LiveCard(s, p) { PlayerActivity.startStream(ctx, s, s.categoryId) }
-                }
-            }
-        }
-        if (most.isNotEmpty()) item(key = "most") {
-            HomeRow("Tus más vistos") {
-                items(most, key = { "mw_" + it.streamId }) { s ->
-                    LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, s.categoryId) }
-                }
-            }
-        }
-        if (recFiles.isNotEmpty() || recActive != null) item(key = "recs") {
-            HomeRow("Grabaciones") {
-                item(key = "all") {
-                    FocusBox(onClick = { vm.recordingsOpen.value = true }, shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.width(150.dp).height(96.dp).glass(RoundedCornerShape(16.dp))) { _ ->
-                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (recActive != null) "● Grabando" else "Ver todas", color = if (recActive != null) FluxColors.Live else Color.White,
-                                fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("${recFiles.size} grabadas", color = FluxColors.TextDim, fontSize = 11.sp)
-                        }
-                    }
-                }
-                items(recFiles, key = { "rf_" + it.name }) { f ->
-                    val shape = RoundedCornerShape(16.dp)
-                    FocusBox(onClick = {
-                        val pid = active?.id
-                        if (pid != null) PlayerActivity.startQueue(ctx, pid, listOf(f.nameWithoutExtension),
-                            listOf(android.net.Uri.fromFile(f).toString()), listOf("rec:${f.name}"), 0, null)
-                    }, shape = shape, modifier = Modifier.width(200.dp).height(96.dp).glass(shape)) { _ ->
-                        Column(Modifier.padding(10.dp)) {
-                            Text(f.nameWithoutExtension.drop(17), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Text(f.nameWithoutExtension.take(10), color = FluxColors.TextDim, fontSize = 10.sp)
+                    item(key = "pm_all") {
+                        val shape = RoundedCornerShape(16.dp)
+                        FocusBox(onClick = { vm.section.value = Section.AGENDA }, shape = shape, modifier = Modifier.width(150.dp).height(140.dp).glass(shape)) { _ ->
+                            Text("Ver toda la agenda ›", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.Center).padding(10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }
             }
         }
-        if (recents.size > 1) item(key = "rec", contentType = "row") {
-            HomeRow("Vistos recientemente") {
-                items(recents.drop(1), key = { "r_" + it.streamId }, contentType = { "ch" }) { s ->
-                    LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
+        blocks["sports"] = {
+            if (sports.isNotEmpty()) item(key = "sports") {
+                HomeRow("Deportes en vivo ahora") {
+                    items(sports, key = { "s_" + it.first.streamId }) { (s, p) ->
+                        LiveCard(s, p) { PlayerActivity.startStream(ctx, s, s.categoryId) }
+                    }
+                }
+            }
+        }
+        blocks["most"] = {
+            if (most.isNotEmpty()) item(key = "most") {
+                HomeRow("Tus más vistos") {
+                    items(most, key = { "mw_" + it.streamId }) { s ->
+                        LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, s.categoryId) }
+                    }
+                }
+            }
+        }
+        blocks["recs"] = {
+            if (recFiles.isNotEmpty() || recActive != null) item(key = "recs") {
+                HomeRow("Grabaciones") {
+                    item(key = "all") {
+                        FocusBox(onClick = { vm.recordingsOpen.value = true }, shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.width(150.dp).height(96.dp).glass(RoundedCornerShape(16.dp))) { _ ->
+                            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (recActive != null) "● Grabando" else "Ver todas", color = if (recActive != null) FluxColors.Live else Color.White,
+                                    fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("${recFiles.size} grabadas", color = FluxColors.TextDim, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    items(recFiles, key = { "rf_" + it.name }) { f ->
+                        val shape = RoundedCornerShape(16.dp)
+                        FocusBox(onClick = {
+                            val pid = active?.id
+                            if (pid != null) PlayerActivity.startQueue(ctx, pid, listOf(f.nameWithoutExtension),
+                                listOf(android.net.Uri.fromFile(f).toString()), listOf("rec:${f.name}"), 0, null)
+                        }, shape = shape, modifier = Modifier.width(200.dp).height(96.dp).glass(shape)) { _ ->
+                            Column(Modifier.padding(10.dp)) {
+                                Text(f.nameWithoutExtension.drop(17), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Text(f.nameWithoutExtension.take(10), color = FluxColors.TextDim, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        blocks["rec"] = {
+            if (recents.isNotEmpty()) item(key = "rec", contentType = "row") {
+                HomeRow("Visto recientemente") {
+                    items(recents, key = { "r_" + it.streamId }, contentType = { "ch" }) { s ->
+                        LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
+                    }
                 }
             }
         }
         // lo más visto de la semana que está en alguna de tus listas: OK → eliges en cuál verlo
-        if (trendMovies.isNotEmpty()) item(key = "trm") {
-            HomeRow("Películas en tendencia", "en todas tus listas · OK: elige dónde verla") {
-                // clave con la posición: dos títulos de TMDB pueden llamarse igual (Mi Box 15/11: cierre por "Cómo robar un banco")
-                items(trendMovies.size, key = { "trm_${it}_" + trendMovies[it].title }) { i -> val g = trendMovies[i]; val k = "trm_$i"
-                    TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
+        blocks["trm"] = {
+            if (trendMovies.isNotEmpty()) item(key = "trm") {
+                HomeRow("Películas en tendencia", "en todas tus listas · OK: elige dónde verla") {
+                    // clave con la posición: dos títulos de TMDB pueden llamarse igual (Mi Box 15/11: cierre por "Cómo robar un banco")
+                    items(trendMovies.size, key = { "trm_${it}_" + trendMovies[it].title }) { i -> val g = trendMovies[i]; val k = "trm_$i"
+                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
+                }
             }
         }
-        if (trendSeries.isNotEmpty()) item(key = "trs") {
-            HomeRow("Series en tendencia", "en todas tus listas · OK: elige dónde verla") {
-                items(trendSeries.size, key = { "trs_${it}_" + trendSeries[it].title }) { i -> val g = trendSeries[i]; val k = "trs_$i"
-                    TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
+        blocks["trs"] = {
+            if (trendSeries.isNotEmpty()) item(key = "trs") {
+                HomeRow("Series en tendencia", "en todas tus listas · OK: elige dónde verla") {
+                    items(trendSeries.size, key = { "trs_${it}_" + trendSeries[it].title }) { i -> val g = trendSeries[i]; val k = "trs_$i"
+                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
+                }
             }
         }
-        if (movieFavs.isNotEmpty()) item(key = "mfav") {
-            HomeRow("Películas favoritas") {
-                items(movieFavs, key = { "m_" + it.streamId }) { s -> val k = "m_${s.playlistId}_${s.streamId}"
-                    PosterMini(vm, s, false, back(k)) { vm.homeReturn = k; vm.openMovie(s) } }
+        blocks["mfav"] = {
+            if (movieFavs.isNotEmpty()) item(key = "mfav") {
+                HomeRow("Películas favoritas") {
+                    items(movieFavs, key = { "m_" + it.streamId }) { s -> val k = "m_${s.playlistId}_${s.streamId}"
+                        PosterMini(vm, s, false, back(k)) { vm.homeReturn = k; vm.openMovie(s) } }
+                }
             }
         }
-        if (seriesFavs.isNotEmpty()) item(key = "sfav") {
-            HomeRow("Series favoritas") {
-                items(seriesFavs, key = { "sr_" + it.streamId }) { s -> val k = "sr_${s.playlistId}_${s.streamId}"
-                    PosterMini(vm, s, true, back(k)) { vm.homeReturn = k; vm.openSeries(s) } }
+        blocks["sfav"] = {
+            if (seriesFavs.isNotEmpty()) item(key = "sfav") {
+                HomeRow("Series favoritas") {
+                    items(seriesFavs, key = { "sr_" + it.streamId }) { s -> val k = "sr_${s.playlistId}_${s.streamId}"
+                        PosterMini(vm, s, true, back(k)) { vm.homeReturn = k; vm.openSeries(s) } }
+                }
             }
         }
+        blocks["parati"] = {
+            if (forYou.isNotEmpty()) item(key = "parati", contentType = "row") {
+                HomeRow("Para ti") {
+                    items(forYou, key = { "py_" + it.kind + it.streamId }) { s -> val k = "py_${s.playlistId}_${s.streamId}"
+                        val series = s.kind == com.danilo.fluxiptv.data.Kind.SERIES
+                        PosterMini(vm, s, series, back(k)) { vm.homeReturn = k; if (series) vm.openSeries(s) else vm.openMovie(s) } }
+                }
+            }
+        }
+        // las filas en el orden elegido en Ajustes → Inicio (las ocultas no se arman)
+        for (k in com.danilo.fluxiptv.data.HomeRows.visible(homeRowsPref)) blocks[k]?.invoke(this)
         // agregar otra lista: al final de Inicio (antes solo en Ajustes, dentro de un chip)
         item(key = "addList") {
             val pls by vm.playlists.collectAsState()
@@ -395,7 +448,10 @@ private fun resume(ctx: android.content.Context, pid: Long?, c: MainViewModel.Co
 @Composable
 private fun HomeRow(title: String, hint: String? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Column {
-        SectionTitle(title, Modifier.padding(start = 18.dp, bottom = 10.dp), hint = if (isWide()) hint else null)
+        // encabezado al estilo Flux 2: MAYÚSCULAS chicas en gris
+        Text(title.uppercase(), color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim,
+            fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+            letterSpacing = 1.sp, modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
         // padding vertical: deja espacio para que la tarjeta con foco crezca sin cortarse
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (LocalRowSpec.current ?: androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),

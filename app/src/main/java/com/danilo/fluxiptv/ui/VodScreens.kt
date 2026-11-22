@@ -1,5 +1,7 @@
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.ui.focus.focusRequester
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,8 +74,8 @@ fun VodScreen(vm: MainViewModel, b: MainViewModel.Browse, isSeries: Boolean) {
         }
     }
 
-    if (isWide()) {
-        // TV: portada del título enfocado + filas por categoría
+    // Flux 2: filas por categoría también en el celular (con "Mostrar todo" para la grilla)
+    if (true) {
         VodBrowse(vm, b, isSeries, favIds, progress, onOpen, onFav)
     } else {
         val cats by b.categories.collectAsState()
@@ -99,6 +101,8 @@ fun PosterGrid(
     onFav: (Stream) -> Unit,
     modifier: Modifier,
     onFocus: ((Stream) -> Unit)? = null,
+    /** recibe el foco el primer póster (la grilla de "Mostrar todo") */
+    firstFocus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     val tv = isTv()
     Box(modifier.fillMaxHeight()) {
@@ -112,8 +116,9 @@ fun PosterGrid(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(streams, key = { it.streamId }, contentType = { 0 }) { s ->
-                    PosterCard(s, s.streamId in favIds, progress["${s.kind}:${s.streamId}"], onOpen, onFav, onFocus)
+                items(streams.size, key = { streams[it].streamId }, contentType = { 0 }) { i -> val s = streams[i]
+                    PosterCard(s, s.streamId in favIds, progress["${s.kind}:${s.streamId}"], onOpen, onFav, onFocus,
+                        modifier = if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
                 }
             }
         }
@@ -124,10 +129,12 @@ fun PosterGrid(
 internal fun PosterCard(
     s: Stream, fav: Boolean, progress: Float?, onOpen: (Stream) -> Unit, onFav: (Stream) -> Unit,
     onFocus: ((Stream) -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val inProgress = progress != null && progress < 1f
     val shape = RoundedCornerShape(16.dp)
     FocusBox(
+        modifier = modifier,
         onClick = { onOpen(s) }, onLongClick = { onFav(s) }, scaleOnFocus = 1.06f, shape = shape,
         onFocus = if (onFocus != null) ({ onFocus(s) }) else null,
     ) { _ ->

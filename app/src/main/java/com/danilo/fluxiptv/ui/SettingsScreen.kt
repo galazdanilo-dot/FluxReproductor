@@ -282,6 +282,10 @@ fun SettingsScreen(
             Label("Cada perfil tiene sus propios favoritos, recientes y \"continuar viendo\". Toca uno para usarlo o editarlo.")
             ProfilesSettings(vm)
         },
+        SettingsSec("inicio", "Inicio") {
+            Label("Elige qué filas salen en Inicio y en qué orden.")
+            com.danilo.fluxiptv.ui.moderna.HomeRowsSettings(vm)
+        },
         SettingsSec("equipo", "Mi equipo") {
             var teamsTxt by remember(s.myTeams) { mutableStateOf(s.myTeams) }
             val askNotif = rememberNotificationPermission()

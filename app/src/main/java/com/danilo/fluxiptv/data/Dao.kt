@@ -154,6 +154,11 @@ interface LibraryDao {
     @Query("SELECT streamId, genre, categoryId FROM streams WHERE playlistId = :p AND kind = :kind AND genre IS NOT NULL AND genre != '' ORDER BY sortOrder")
     suspend fun genresOfKind(p: Long, kind: String): List<StreamGenre>
 
+    /** Id, género, categoría y nota de todo un tipo (liviano: para "Para ti") */
+    @Transaction
+    @Query("SELECT streamId, genre, categoryId, rating FROM streams WHERE playlistId = :p AND kind = :kind")
+    suspend fun liteOfKind(p: Long, kind: String): List<StreamLite>
+
     /** Solo id y nombre (liviano: para cruzar nombres con TMDB sin cargar sinopsis de 17 mil títulos) */
     // lectura grande: dentro de una transacción para que la actualización de la lista no cambie
     // las filas a mitad de camino (13/11, TCL: "Couldn't read row 1688 from CursorWindow" y la app se cerró)

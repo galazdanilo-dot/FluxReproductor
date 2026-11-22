@@ -71,6 +71,8 @@ data class Settings(
     val autoSubs: Boolean = false,
     /** equipos favoritos, separados por coma ("Colo-Colo, Chile") */
     val myTeams: String = "",
+    /** filas de Inicio en orden ("team,-rec,cont": "-" = oculta); vacío = el orden por defecto */
+    val homeRows: String = "",
 ) {
     companion object {
         /** Muchos proveedores bloquean el agente de ExoPlayer; este funciona con casi todos. */
@@ -118,6 +120,7 @@ class Prefs(ctx: Context) {
         subsKey = sp.getString("subsKey", "")!!,
         autoSubs = sp.getBoolean("autoSubs", false),
         myTeams = sp.getString("myTeams", "")!!,
+        homeRows = sp.getString("homeRows", "")!!,
     )
 
     fun update(block: (Settings) -> Settings) {
@@ -148,6 +151,7 @@ class Prefs(ctx: Context) {
             .putString("subsKey", s.subsKey.trim())
             .putBoolean("autoSubs", s.autoSubs)
             .putString("myTeams", s.myTeams.trim())
+            .putString("homeRows", s.homeRows)
             .apply()
         if (s.timeZone != _state.value.timeZone) AppTime.apply(s.timeZone)
         _state.value = s
