@@ -147,7 +147,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     androidx.compose.runtime.LaunchedEffect(updMsg) {
         updMsg?.let { android.widget.Toast.makeText(appCtx, it, android.widget.Toast.LENGTH_LONG).show(); vm.updateMsg.value = null }
     }
-    NeonBackdrop {
+    com.danilo.fluxiptv.ui.moderna.ModernBackground(
+        if (isWide()) com.danilo.fluxiptv.ui.moderna.Backdrop.BLUE else com.danilo.fluxiptv.ui.moderna.Backdrop.BLACK,
+    ) {
         when {
             playlists == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = FluxColors.Accent)
@@ -202,7 +204,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         android.widget.Toast.makeText(ctx, "Atrás otra vez para salir", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                mainState.SaveableStateProvider("main") { MainScaffold(vm, section, active) { s ->
+                mainState.SaveableStateProvider("main") { com.danilo.fluxiptv.ui.moderna.ModernScaffold(vm, section) { s ->
                     when (s) {
                         Section.HOME -> HomeScreen(vm)
                         Section.AGENDA -> AgendaScreen(vm)
@@ -541,7 +543,7 @@ private fun NavRail(section: Section, active: Playlist?, onSelect: (Section) -> 
 }
 
 @Composable
-private fun SyncBar(vm: MainViewModel) {
+internal fun SyncBar(vm: MainViewModel) {
     val s by vm.sync.collectAsState()
     val text = s.error ?: s.message.takeIf { s.running } ?: if (s.epgRunning) "Actualizando guía de programación…" else null
     if (text != null) {
