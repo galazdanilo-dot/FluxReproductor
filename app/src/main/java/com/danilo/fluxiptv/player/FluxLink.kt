@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Los equipos Flux aparecen en la misma lista de "Enviar a la TV" (controlUrl = "flux://ip:puerto").
  */
 object FluxLink {
-    private const val TYPE = "_fluxtv._tcp."
+    private const val TYPE = com.danilo.fluxiptv.AppIdentity.NSD_TYPE
     private var registered: NsdManager.RegistrationListener? = null
 
     fun isFlux(d: DlnaDevice) = d.controlUrl.startsWith("flux://")
@@ -34,7 +34,7 @@ object FluxLink {
         if (registered != null) return
         val nsd = ctx.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
         val info = NsdServiceInfo().apply {
-            serviceName = "Flux · " + (android.os.Build.MODEL ?: "TV")
+            serviceName = com.danilo.fluxiptv.AppIdentity.NSD_NAME_PREFIX + (android.os.Build.MODEL ?: "TV")
             serviceType = TYPE
             setPort(port)
         }

@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  * El celular debe quedar con la app abierta y en la misma red mientras se ve.
  */
 object CastRelay {
-    private const val PORT = 8791
+    private const val PORT = 8795
     private var server: ServerSocket? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.background)
     private val streams = ConcurrentHashMap<String, Pair<String, String>>() // token -> (url, userAgent)

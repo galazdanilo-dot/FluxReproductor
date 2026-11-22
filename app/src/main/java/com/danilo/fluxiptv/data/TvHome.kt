@@ -25,7 +25,7 @@ object TvHome {
 
     /** Enlace que abre un canal: flux://play?pid=1&cat=xx&sid=yy */
     fun deepLink(pid: Long, categoryId: String, streamId: String): Uri =
-        Uri.Builder().scheme("flux").authority("play")
+        Uri.Builder().scheme(com.danilo.fluxiptv.AppIdentity.DEEP_LINK_SCHEME).authority("play")
             .appendQueryParameter("pid", pid.toString())
             .appendQueryParameter("cat", categoryId)
             .appendQueryParameter("sid", streamId)

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banner de Android TV de Flux 2: el de Flux con una insignia azul en la esquina -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/banner" />
+    <item android:width="48dp" android:height="48dp" android:gravity="bottom|end"
+        android:right="16dp" android:bottom="16dp">
+        <shape android:shape="oval"><solid android:color="#FF0A84FF" /></shape>
+    </item>
+</layer-list>

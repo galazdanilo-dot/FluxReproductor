@@ -19,7 +19,7 @@ import java.io.File
  */
 object Updater {
     /** Archivo de versión publicado en GitHub; se usa si en Ajustes no se escribió otra URL */
-    const val DEFAULT_URL = "https://raw.githubusercontent.com/galazdanilo-dot/fluxiptv-releases/main/version.json"
+    const val DEFAULT_URL = ""  // Flux 2: sin actualizaciones automáticas (antes apuntaba al repo de Flux)
 
     data class Info(val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String)
 

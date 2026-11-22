@@ -26,7 +26,7 @@ import java.net.URLDecoder
  * (protegida con un código de 4 dígitos) con flechas, OK, canales, volumen, teclado y favoritos.
  */
 object RemoteServer {
-    const val PORT = 8790
+    const val PORT = 8794
     private var server: ServerSocket? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashLog.background)
     private val main = Handler(Looper.getMainLooper())

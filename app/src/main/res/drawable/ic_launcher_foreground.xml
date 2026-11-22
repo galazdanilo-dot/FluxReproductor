@@ -19,4 +19,6 @@
       <path android:fillColor="#FFFF3B8A" android:pathData="M86.2,54 a2.2,2.2 0 1,0 -4.4,0 a2.2,2.2 0 1,0 4.4,0"/>
     </group>
   </group>
+  <!-- insignia de Flux 2 -->
+  <path android:fillColor="#FF0A84FF" android:pathData="M88,74 a14,14 0 1,0 -28,0 a14,14 0 1,0 28,0"/>
 </vector>

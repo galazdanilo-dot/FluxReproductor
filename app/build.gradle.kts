@@ -10,11 +10,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.danilo.fluxiptv"
+        applicationId = "com.danilo.fluxiptv2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 31
-        versionName = "1.30"
+        versionCode = 1
+        versionName = "0.1"
     }
 
     buildTypes {
@@ -78,4 +78,5 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }
