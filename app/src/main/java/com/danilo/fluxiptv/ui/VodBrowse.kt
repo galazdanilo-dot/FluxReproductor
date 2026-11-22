@@ -729,9 +729,9 @@ private fun RowPoster(
 
 /** Pósters 2:3 de las filas: más grandes en la tele (sin portada arriba hay lugar) */
 @Composable
-private fun posterW() = if (isWide()) 140.dp else 108.dp
+internal fun posterW() = if (isWide()) 140.dp else 108.dp
 @Composable
-private fun posterH() = if (isWide()) 210.dp else 162.dp
+internal fun posterH() = if (isWide()) 210.dp else 162.dp
 
 /** Tarjeta al final de cada fila: abre la grilla completa */
 @Composable

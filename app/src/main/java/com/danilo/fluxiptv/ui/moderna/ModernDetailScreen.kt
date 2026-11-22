@@ -1,0 +1,277 @@
+package com.danilo.fluxiptv.ui.moderna
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.danilo.fluxiptv.data.ForYou
+import com.danilo.fluxiptv.data.Kind
+import com.danilo.fluxiptv.data.Stream
+import com.danilo.fluxiptv.data.Tmdb
+import com.danilo.fluxiptv.data.XtreamApi
+import com.danilo.fluxiptv.player.PlayerActivity
+import com.danilo.fluxiptv.ui.FocusBox
+import com.danilo.fluxiptv.ui.Logo
+import com.danilo.fluxiptv.ui.MainViewModel
+import com.danilo.fluxiptv.ui.PosterCard
+import com.danilo.fluxiptv.ui.SeriesUi
+import com.danilo.fluxiptv.ui.TrailerDialog
+import com.danilo.fluxiptv.ui.WatchBar
+import com.danilo.fluxiptv.ui.isWide
+import com.danilo.fluxiptv.ui.navInset
+import com.danilo.fluxiptv.ui.posterW
+
+/** Lógica sin pantalla de la ficha y del buscador (se prueba aparte) */
+object DetailModel {
+    /** El episodio que toca: el que vas viendo, o el siguiente al último visto (el primero si no viste nada) */
+    fun nextEpisode(seasons: Map<Int, List<XtreamApi.Episode>>, progress: Map<String, Float>): XtreamApi.Episode? {
+        val all = seasons.toSortedMap().values.flatten()
+        val last = all.indexOfLast { progress["ep:${it.id}"] != null }
+        return when {
+            all.isEmpty() -> null
+            last < 0 -> all.first()
+            progress["ep:${all[last].id}"] == 1f -> all.getOrNull(last + 1) ?: all[last]
+            else -> all[last]
+        }
+    }
+
+    fun movieLabel(progress: Float?): String = when {
+        progress == null -> "▶  Ver ahora"
+        progress >= 1f -> "▶  Ver de nuevo"
+        else -> "▶  Continuar ${(progress * 100).toInt().coerceAtLeast(1)} %"
+    }
+
+    fun seriesLabel(ep: XtreamApi.Episode?, progress: Float?): String = when {
+        ep == null -> "▶  Ver episodios"
+        progress != null && progress < 1f -> "▶  Continuar T${ep.season} E${ep.number}"
+        else -> "▶  T${ep.season} E${ep.number}"
+    }
+
+    fun facts(year: String?, rating: Double?, runtime: Int?, genres: List<String>): String = listOfNotNull(
+        year?.takeIf { it.isNotBlank() },
+        rating?.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "★ %.1f", it) },
+        runtime?.takeIf { it > 0 }?.let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" },
+        genres.take(2).joinToString(" · ").ifBlank { null },
+    ).joinToString(" · ")
+
+    /** Búsquedas recientes: la nueva primero, sin repetir, máximo [max]; se ignoran las de menos de 2 letras */
+    fun pushRecent(list: List<String>, q: String, max: Int = 8): List<String> {
+        val t = q.trim().lowercase()
+        if (t.length < 2) return list
+        return (listOf(t) + list.filter { it.lowercase() != t }).take(max)
+    }
+}
+
+/** Ficha de película o serie: fondo a pantalla completa, datos, botones y (series) temporadas y episodios */
+@Composable
+fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
+    val series = s.kind == Kind.SERIES
+    val ctx = LocalContext.current
+    val wide = isWide()
+    val meta by produceState(Tmdb.cached(s.name, series), s.name) { value = vm.meta(s.name, series) }
+    val favIds by (if (series) vm.series else vm.movies).favIds.collectAsState()
+    val progress by remember(s.playlistId) { vm.progressOf(s.playlistId) }.collectAsState(emptyMap())
+    val seriesUi by vm.seriesUi.collectAsState()
+    val ready = (seriesUi as? SeriesUi.Ready)?.takeIf { series }
+    val seasons = ready?.info?.seasons.orEmpty()
+    val next = remember(seasons, progress) { DetailModel.nextEpisode(seasons, progress) }
+    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { playFocus.requestFocus() } }
+    var season by remember(s.streamId) { mutableIntStateOf(-1) }
+    val current = if (season in seasons.keys) season else next?.season ?: seasons.keys.minOrNull() ?: -1
+    // series M3U: solo traen "S01E02"; nombre, sinopsis e imagen de cada episodio desde TMDB
+    val m3u = s.streamId.contains("m3us:")
+    val epMeta by produceState<Map<Int, Tmdb.EpMeta>?>(null, current, s.name) {
+        if (series && m3u && current >= 0) value = Tmdb.season(ctx, s.name, current)
+    }
+    fun epTitle(e: XtreamApi.Episode) = epMeta?.get(e.number)?.name?.takeIf { m3u && e.title.startsWith("Episodio ") } ?: e.title
+    fun playEpisode(e: XtreamApi.Episode) {
+        val eps = seasons[e.season].orEmpty()
+        val p = vm.playlistOf(s) ?: return
+        PlayerActivity.startQueue(
+            ctx, p.id,
+            titles = eps.map { "${s.name} · T${it.season}E${it.number} ${epTitle(it)}".trim() },
+            urls = eps.map { XtreamApi.episodeUrl(vm.repo.resolvePlaylist(p, s.streamId), it.id, it.ext) },
+            keys = eps.map { "ep:${it.id}" }, index = eps.indexOf(e).coerceAtLeast(0), logo = s.logo,
+        )
+    }
+    // más como esta: del mismo género, con la lógica de «Para ti» (sin pedir nada a internet)
+    val similar by produceState(emptyList<Stream>(), s.streamId) {
+        value = runCatching {
+            val all = vm.repo.library.liteOfKind(s.playlistId, s.kind)
+            val seed = all.filter { it.streamId == s.streamId }
+            val ids = ForYou.pick(seed, all, setOf(s.streamId), 15)
+            val found = vm.repo.library.listByIds(s.playlistId, s.kind, ids).associateBy { it.streamId }
+            ids.mapNotNull { found[it] }
+        }.getOrDefault(emptyList())
+    }
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF05070C))) {
+        val heroH = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(300.dp)
+        Logo(meta?.backdrop ?: meta?.poster ?: s.logo, heroH, contentScale = ContentScale.Crop)
+        Box(heroH.background(Brush.horizontalGradient(listOf(Color(0xF205070C), Color(0x9905070C), Color(0x3305070C)))))
+        Box(heroH.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x8005070C), Color(0xFF05070C)))))
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+                .padding(start = if (wide) 56.dp else 18.dp, end = if (wide) 40.dp else 18.dp, top = if (wide) 60.dp else 170.dp),
+        ) {
+            Text(meta?.title ?: s.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
+                fontSize = if (wide) 40.sp else 28.sp, lineHeight = if (wide) 44.sp else 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 760.dp))
+            val facts = DetailModel.facts(meta?.year, meta?.rating ?: s.rating?.toDoubleOrNull(), meta?.runtime.takeIf { !series },
+                meta?.genres.orEmpty())
+            if (facts.isNotEmpty()) Text(facts, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 15.sp,
+                modifier = Modifier.padding(top = 6.dp))
+            val overview = meta?.overview ?: ready?.info?.plot ?: s.plot
+            Text(
+                overview ?: if (vm.settings.value.tmdbKey.isBlank()) "Agrega tu clave gratuita de TMDB en Ajustes → Reproductor para ver sinopsis, pósters y tráileres." else "",
+                color = if (overview != null) Color(0xDDFFFFFF) else ModernColors.TextDim, fontFamily = ModernFonts.Inter,
+                fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 12.dp).widthIn(max = 640.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                val label = if (series) DetailModel.seriesLabel(next, next?.let { progress["ep:${it.id}"] })
+                else DetailModel.movieLabel(progress["${s.kind}:${s.streamId}"])
+                DetailButton(label, primary = true, modifier = Modifier.focusRequester(playFocus)) {
+                    if (!series) PlayerActivity.startStream(ctx, s, s.categoryId) else next?.let { playEpisode(it) }
+                }
+                meta?.trailerKey?.let { k ->
+                    var show by remember { mutableStateOf(false) }
+                    DetailButton("Tráiler") { show = true }
+                    if (show) TrailerDialog(k) { show = false }
+                }
+                val fav = s.streamId in favIds
+                DetailButton(if (fav) "★  Favorito" else "☆  Favorito") { vm.toggleFavorite(s) { } }
+            }
+            if (series) {
+                Spacer(Modifier.height(26.dp))
+                when (val u = seriesUi) {
+                    SeriesUi.Loading -> CircularProgressIndicator(color = ModernColors.Accent, modifier = Modifier.size(28.dp))
+                    is SeriesUi.Error -> Text(u.msg, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter)
+                    is SeriesUi.Ready -> if (seasons.isEmpty()) Text("Esta serie no tiene episodios", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter)
+                    else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                            items(seasons.keys.sorted()) { n -> Pill("Temporada $n", n == current) { season = n } }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        val eps = seasons[current].orEmpty()
+                        val epState = remember(current) {
+                            androidx.compose.foundation.lazy.LazyListState(eps.indexOfFirst { it.id == next?.id }.coerceAtLeast(0))
+                        }
+                        LazyRow(state = epState, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                            items(eps, key = { it.id }) { e ->
+                                EpisodeCard(e, epTitle(e), e.image ?: epMeta?.get(e.number)?.still ?: meta?.backdrop ?: s.logo,
+                                    progress["ep:${e.id}"], wide) { playEpisode(e) }
+                            }
+                        }
+                    }
+                }
+            }
+            meta?.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
+                Header("Reparto")
+                Text(cast.take(8).joinToString(" · "), color = Color(0xCCFFFFFF), fontFamily = ModernFonts.Inter, fontSize = 14.sp,
+                    modifier = Modifier.widthIn(max = 760.dp))
+            }
+            if (similar.isNotEmpty()) {
+                Header("Más como esta")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(similar, key = { it.streamId }) { m ->
+                        PosterCard(m, m.streamId in favIds, progress["${m.kind}:${m.streamId}"],
+                            onOpen = { if (series) vm.openSeries(it) else vm.openMovie(it) }, onFav = { vm.toggleFavorite(it) { } },
+                            modifier = Modifier.width(posterW()))
+                    }
+                }
+            }
+            Spacer(Modifier.height(navInset() + 24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Header(t: String) = Text(t.uppercase(), color = ModernColors.TextDim, fontFamily = ModernFonts.Inter,
+    fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 26.dp, bottom = 6.dp))
+
+/** Botón en píldora: con el foco se pinta blanco con texto oscuro */
+@Composable
+internal fun DetailButton(text: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    // en el celular no hay foco: el botón principal va siempre blanco
+    val solid = primary && !isWide()
+    FocusBox(onClick = onClick, shape = shape, modifier = modifier) { focused ->
+        val f = focused || solid
+        Text(
+            text, color = if (f) ModernColors.OnFocused else Color.White, fontFamily = ModernFonts.Inter,
+            fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1,
+            modifier = Modifier.clip(shape)
+                .background(if (f) ModernColors.SurfaceFocused else if (primary) Color(0x40FFFFFF) else Color(0x24FFFFFF))
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun EpisodeCard(e: XtreamApi.Episode, title: String, image: String?, progress: Float?, wide: Boolean, onClick: () -> Unit) {
+    val w = if (wide) 260.dp else 210.dp
+    val shape = RoundedCornerShape(14.dp)
+    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(w)) { f ->
+        Column {
+            Box(Modifier.fillMaxWidth().height(w * 9 / 16).clip(shape).background(ModernColors.Surface)) {
+                Logo(image, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (progress == 1f) {
+                    Box(Modifier.fillMaxSize().background(Color(0x88000000)))
+                    Text("✓ Visto", color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xAA000000), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp))
+                } else if (progress != null) WatchBar(progress, Modifier.align(Alignment.BottomStart))
+            }
+            Text("${e.number}. $title", color = if (f) Color.White else Color(0xDDFFFFFF), fontFamily = ModernFonts.Inter,
+                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp, start = 2.dp))
+            e.duration?.takeIf { d -> d.any { it in '1'..'9' } }?.let {
+                Text(it, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, modifier = Modifier.padding(start = 2.dp))
+            }
+        }
+    }
+}

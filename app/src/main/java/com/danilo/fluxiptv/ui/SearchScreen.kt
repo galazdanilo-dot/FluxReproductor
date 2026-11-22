@@ -251,7 +251,7 @@ private fun GuideResults(vm: MainViewModel, q: String) {
 }
 
 @Composable
-private fun ProgramHitDialog(vm: MainViewModel, h: ProgramHit, active: com.danilo.fluxiptv.data.Playlist?, onClose: () -> Unit) {
+internal fun ProgramHitDialog(vm: MainViewModel, h: ProgramHit, active: com.danilo.fluxiptv.data.Playlist?, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val askNotif = rememberNotificationPermission()

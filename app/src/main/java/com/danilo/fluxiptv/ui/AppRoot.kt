@@ -185,11 +185,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             }
             movieOpen != null -> {
                 BackHandler { vm.closeMovie() }
-                MovieDetailScreen(vm, movieOpen!!)
+                com.danilo.fluxiptv.ui.moderna.ModernDetailScreen(vm, movieOpen!!)
             }
             seriesOpen != null -> {
                 BackHandler { vm.closeSeries() }
-                SeriesDetailScreen(vm, seriesOpen!!)
+                com.danilo.fluxiptv.ui.moderna.ModernDetailScreen(vm, seriesOpen!!)
             }
             else -> {
                 // en Inicio, Atrás pide confirmar (otra vez antes de 2,5 s) para no salir de la app sin querer
@@ -214,7 +214,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         Section.MOVIES -> VodScreen(vm, vm.movies, isSeries = false)
                         Section.SERIES -> VodScreen(vm, vm.series, isSeries = true)
                         Section.FAVORITES -> FavoritesScreen(vm)
-                        Section.SEARCH -> SearchScreen(vm)
+                        Section.SEARCH -> com.danilo.fluxiptv.ui.moderna.ModernSearchScreen(vm)
                         Section.SETTINGS -> com.danilo.fluxiptv.ui.moderna.ModernSettingsScreen(
                             vm, com.danilo.fluxiptv.ui.moderna.SettingsActions(
                                 onAdd = { adding = true }, onEdit = { editing = it },
