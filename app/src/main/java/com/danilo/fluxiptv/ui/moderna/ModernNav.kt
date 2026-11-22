@@ -51,14 +51,14 @@ fun tabFor(section: Section, phone: Boolean): ModernTab {
  * Así Guía, Ligas y Favoritos siguen accesibles hasta que las etapas 3–4 las integren.
  */
 fun subSections(tab: ModernTab): List<Section> = when (tab) {
-    ModernTab.LIVE -> listOf(Section.LIVE, Section.GUIDE)
+    ModernTab.LIVE -> listOf(Section.GUIDE, Section.LIVE)
     ModernTab.SPORTS -> listOf(Section.AGENDA, Section.LEAGUES)
     ModernTab.HOME -> listOf(Section.HOME, Section.FAVORITES)
     else -> listOfNotNull(tab.section)
 }
 
 fun subLabel(section: Section): String = when (section) {
-    Section.LIVE -> "Canales"
+    Section.LIVE -> "Lista"
     Section.GUIDE -> "Guía"
     Section.AGENDA -> "Partidos"
     Section.LEAGUES -> "Gestionar"
@@ -66,3 +66,8 @@ fun subLabel(section: Section): String = when (section) {
     Section.FAVORITES -> "Favoritos"
     else -> section.label
 }
+
+
+/** Sección que abre cada pestaña: TV en directo abre la Guía en la tele y la Lista en el celular */
+fun defaultSection(tab: ModernTab, phone: Boolean): Section? =
+    if (tab == ModernTab.LIVE) (if (phone) Section.LIVE else Section.GUIDE) else tab.section

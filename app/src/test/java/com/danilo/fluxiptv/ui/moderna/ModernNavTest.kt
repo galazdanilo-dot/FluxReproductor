@@ -15,3 +15,15 @@ class ModernNavTest {
     @Test fun favoritesMarksHome() = assertEquals(HOME, tabFor(Section.FAVORITES, phone = true))
     @Test fun settingsMarksMoreOnPhone() = assertEquals(MORE, tabFor(Section.SETTINGS, phone = true))
 }
+
+class LiveTabTest {
+    @Test fun labels() {
+        assertEquals("Guía", subLabel(Section.GUIDE))
+        assertEquals("Lista", subLabel(Section.LIVE))
+    }
+    @Test fun tvOpensGuidePhoneOpensList() {
+        assertEquals(Section.GUIDE, defaultSection(LIVE, phone = false))
+        assertEquals(Section.LIVE, defaultSection(LIVE, phone = true))
+        assertEquals(Section.HOME, defaultSection(HOME, phone = false))
+    }
+}

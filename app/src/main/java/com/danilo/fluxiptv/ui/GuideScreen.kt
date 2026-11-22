@@ -95,16 +95,24 @@ fun GuideScreen(vm: MainViewModel) {
     if (wide) {
         Row(Modifier.fillMaxSize()) {
             CategoryColumn(allCats, selected, Modifier.width(220.dp), onFocusSelect = { b.selectIfOpen(it) }) { b.select(it) }
-            GuideGrid(vm, streams, Modifier.weight(1f), play, replay) { s, p -> detail = s to p }
+            GuideGrid(vm, streams, Modifier.weight(1f), play, replay, onProgram = { s, p -> detail = s to p })
         }
     } else {
         Column(Modifier.fillMaxSize()) {
             CategoryChips(allCats, selected) { b.select(it) }
-            GuideGrid(vm, streams, Modifier.weight(1f), play, replay) { s, p -> detail = s to p }
+            GuideGrid(vm, streams, Modifier.weight(1f), play, replay, onProgram = { s, p -> detail = s to p })
         }
     }
 
-    detail?.let { (s, p) ->
+    detail?.let { (s, p) -> GuideDetail(vm, s, p, onDismiss = { detail = null }, play = play, replay = replay) }
+}
+
+/** Detalle de un programa de la guía: grabar, recordar, repetición o ir al canal */
+@Composable
+internal fun GuideDetail(vm: MainViewModel, s: Stream, p: Program, onDismiss: () -> Unit, play: (Stream) -> Unit, replay: (Stream, Program) -> Unit) {
+    val ctx = LocalContext.current
+    val active by vm.active.collectAsState()
+    val askNotif = rememberNotificationPermission()
         val t = System.currentTimeMillis()
         val live = p.start <= t && p.stop > t
         val canReplay = vm.repo.canCatchup(active, s, p, t)
@@ -112,7 +120,7 @@ fun GuideScreen(vm: MainViewModel) {
         val remTick by Reminders.changes.collectAsState()
         val hasRem = remember(remTick, p.id) { Reminders.has(ctx, s.playlistId, s.streamId, p.start) }
         AlertDialog(
-            onDismissRequest = { detail = null },
+            onDismissRequest = onDismiss,
             containerColor = FluxColors.Surface,
             title = { Text(p.title, fontWeight = FontWeight.Bold) },
             text = {
@@ -134,26 +142,27 @@ fun GuideScreen(vm: MainViewModel) {
                         askNotif()
                         Reminders.toggle(ctx, Reminder(s.playlistId, s.streamId, s.categoryId, p.start, p.title, s.name))
                     }) { Text(if (hasRem) "Quitar aviso" else "🔔 Recordarme") }
-                    if (canReplay) TvButton(onClick = { detail = null; replay(s, p) }) {
+                    if (canReplay) TvButton(onClick = { onDismiss(); replay(s, p) }) {
                         Text(if (live) "Ver desde el inicio" else "Ver repetición")
                     }
-                    TvButton(onClick = { detail = null; play(s) }) { Text(if (live) "Ver en vivo" else "Ir al canal") }
+                    TvButton(onClick = { onDismiss(); play(s) }) { Text(if (live) "Ver en vivo" else "Ir al canal") }
                 }
             },
-            dismissButton = { TvButton(onClick = { detail = null }) { Text("Cerrar") } },
+            dismissButton = { TvButton(onClick = { onDismiss() }) { Text("Cerrar") } },
         )
-    }
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun GuideGrid(
+internal fun GuideGrid(
     vm: MainViewModel,
     streams: List<Stream>?,
     modifier: Modifier,
     onPlay: (Stream) -> Unit,
     onReplay: (Stream, Program) -> Unit,
     onProgram: (Stream, Program) -> Unit,
+    onFocusChannel: ((Stream) -> Unit)? = null,
+    onChannelLong: ((Stream) -> Unit)? = null,
 ) {
     val wide = isWide()
     val start = remember { floor30(System.currentTimeMillis()) - PAST_HOURS * 3_600_000L }
@@ -173,6 +182,9 @@ private fun GuideGrid(
     val ctx = LocalContext.current
     val remTick by Reminders.changes.collectAsState()
     val remKeys = remember(remTick) { Reminders.all(ctx).map { "${it.streamId}|${it.start}" }.toHashSet() }
+    // al cambiar de categoría vuelve arriba (si no, la lista se queda anclada al canal de antes y el primero queda oculto)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(streams?.firstOrNull()?.streamId) { if (streams != null) listState.scrollToItem(0) }
 
     Column(modifier.fillMaxHeight().padding(start = 10.dp, end = 4.dp)) {
         TimeHeader(start, end, perMin, chanW, hScroll)
@@ -194,6 +206,7 @@ private fun GuideGrid(
                         }
                     }
                     .focusGroup(),
+                state = listState,
                 contentPadding = PaddingValues(bottom = navInset()),
             ) {
                 items(streams, key = { it.streamId }, contentType = { 0 }) { s ->
@@ -204,6 +217,8 @@ private fun GuideGrid(
                         onChannel = { onPlay(s) },
                         onReplay = { p -> onReplay(s, p) },
                         onProgram = { p -> onProgram(s, p) },
+                        onFocus = onFocusChannel?.let { f -> { f(s) } },
+                        onChannelLong = onChannelLong?.let { f -> { f(s) } },
                     )
                 }
             }
@@ -218,7 +233,7 @@ private fun TimeHeader(start: Long, end: Long, perMin: Dp, chanW: Dp, hScroll: S
             Text("Hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))
             Text(hhmm(System.currentTimeMillis()), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.background(FluxColors.Live, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                modifier = Modifier.background(com.danilo.fluxiptv.ui.moderna.ModernColors.Accent, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
         Row(Modifier.horizontalScroll(hScroll)) {
             val slots = ((end - start) / (SLOT_MIN * 60_000L)).toInt()
@@ -248,6 +263,8 @@ private fun GuideRow(
     onChannel: () -> Unit,
     onReplay: (Program) -> Unit,
     onProgram: (Program) -> Unit,
+    onFocus: (() -> Unit)? = null,
+    onChannelLong: (() -> Unit)? = null,
 ) {
     val epg = s.epgId
     val progs by produceState<List<Program>?>(initialValue = vm.guideCached(epg), epg) {
@@ -257,7 +274,7 @@ private fun GuideRow(
     Row(Modifier.fillMaxWidth().height(60.dp).padding(vertical = 2.dp)) {
         // canal (fijo a la izquierda)
         FocusBox(
-            onClick = onChannel, shape = cell,
+            onClick = onChannel, onLongClick = onChannelLong, onFocus = onFocus, shape = cell,
             modifier = Modifier.width(chanW).fillMaxHeight().padding(end = 4.dp).glass(cell),
         ) { _ ->
             Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +294,11 @@ private fun GuideRow(
                 if (list == null) {
                     Box(Modifier.fillMaxSize().padding(1.dp).glass(cell))
                 } else if (list.isEmpty()) {
-                    FocusBox(onClick = onChannel, shape = cell, modifier = Modifier.fillMaxSize().padding(1.dp).glass(cell)) { _ ->
+                    // empieza un poco antes de ahora: al enfocarla, la cuadrícula no se va 6 horas atrás (y se ve la línea de ahora)
+                    val from = (now - 20 * 60_000L).coerceIn(start, end)
+                    FocusBox(onClick = onChannel, onLongClick = onChannelLong, onFocus = onFocus, shape = cell,
+                        modifier = Modifier.offset(x = perMin * ((from - start) / 60_000f)).width(perMin * ((end - from) / 60_000f))
+                            .fillMaxHeight().padding(1.dp).glass(cell)) { _ ->
                         Text("Sin guía · toca para ver el canal", color = FluxColors.TextDim, fontSize = 11.sp,
                             modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp))
                     }
@@ -292,6 +313,7 @@ private fun GuideRow(
                             FocusBox(
                                 onClick = { if (live) onChannel() else if (replayable) onReplay(p) else onProgram(p) },
                                 onLongClick = { onProgram(p) },
+                                onFocus = onFocus,
                                 shape = cell,
                                 modifier = Modifier
                                     .offset(x = perMin * ((ps - start) / 60_000f))
@@ -322,11 +344,11 @@ private fun GuideRow(
                         }
                     }
                 }
-                // línea roja de "ahora"
+                // línea azul de "ahora"
                 if (now in start until end) {
                     Box(
                         Modifier.offset(x = perMin * ((now - start) / 60_000f)).width(2.dp).fillMaxHeight()
-                            .background(FluxColors.Live)
+                            .background(com.danilo.fluxiptv.ui.moderna.ModernColors.Accent)
                     )
                 }
             }

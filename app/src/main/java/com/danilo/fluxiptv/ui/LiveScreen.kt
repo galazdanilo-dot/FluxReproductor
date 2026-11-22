@@ -117,10 +117,10 @@ fun LiveScreen(vm: MainViewModel) {
 @Composable
 fun CategoryColumn(
     cats: List<Category>, selected: String, modifier: Modifier,
-    onFocusSelect: (String) -> Unit = {}, onSelect: (String) -> Unit,
+    onFocusSelect: (String) -> Unit = {}, wrap: Boolean = true, onSelect: (String) -> Unit,
 ) {
     val state = rememberLazyListState()
-    val wrap = rememberWrapNav(state)
+    val wrapNav = rememberWrapNav(state)
     // al volver desde los canales (←), el foco entra en la categoría abierta y no en la que quede al lado
     val selReq = remember { androidx.compose.ui.focus.FocusRequester() }
     LazyColumn(
@@ -133,7 +133,7 @@ fun CategoryColumn(
                 selected = c.categoryId == selected,
                 bar = true,
                 shape = androidx.compose.ui.graphics.RectangleShape,
-                modifier = Modifier.wrapNav(wrap, i, cats.size)
+                modifier = (if (wrap) Modifier.wrapNav(wrapNav, i, cats.size) else Modifier)
                     .then(if (c.categoryId == selected) Modifier.focusRequester(selReq) else Modifier)
                     .fillMaxWidth().padding(end = 1.dp),
                 onFocus = { onFocusSelect(c.categoryId) }, // como TiviMate: al recorrer las categorías cambia la lista (las bloqueadas no)
@@ -175,7 +175,7 @@ fun CategoryChips(cats: List<Category>, selected: String, onSelect: (String) -> 
 }
 
 @Composable
-private fun ChannelList(
+internal fun ChannelList(
     streams: List<Stream>?,
     favIds: Set<String>,
     now: Map<String, Program>,
@@ -189,6 +189,8 @@ private fun ChannelList(
 ) {
     val listState = rememberLazyListState()
     val wrap = rememberWrapNav(listState)
+    // al cambiar de categoría vuelve arriba (la lista se anclaba al canal de antes)
+    androidx.compose.runtime.LaunchedEffect(streams?.firstOrNull()?.streamId) { if (streams != null) listState.scrollToItem(0) }
     Box(modifier.fillMaxHeight()) {
         when {
             streams == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = FluxColors.Accent)

@@ -36,8 +36,10 @@ import com.danilo.fluxiptv.ui.isWide
  */
 @Composable
 fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Section) -> Unit) {
-    val open: (ModernTab) -> Unit = { t -> t.section?.let { vm.section.value = it } }
-    if (isWide()) {
+    val phone = !isWide()
+    // la pestaña en la que ya estás no cambia de sub-sección (Guía/Lista) al volver a elegirla
+    val open: (ModernTab) -> Unit = { t -> if (tabFor(section, phone) != t) defaultSection(t, phone)?.let { vm.section.value = it } }
+    if (!phone) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(top = 80.dp)) {
                 SyncBar(vm)
