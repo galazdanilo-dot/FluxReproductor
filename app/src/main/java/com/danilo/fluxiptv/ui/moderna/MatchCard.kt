@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,9 @@ import com.danilo.fluxiptv.ui.hhmm
 
 private val Neutral = Color(0xFF26303A)
 
+/** Nombre corto del equipo ("U Católica"), salvo siglas de 3 letras ("ROS"): ahí el nombre completo */
+private fun shortName(names: List<String>): String = names.getOrNull(1)?.takeIf { it.length > 3 } ?: names.first()
+
 /**
  * Tarjeta de partido: fondo con los colores de los dos equipos, escudos a los lados y al centro el
  * marcador (o la hora si no empieza), logo de la liga arriba a la izquierda y "EN DIRECTO" en rojo.
@@ -53,11 +57,16 @@ fun MatchCard(
     channel: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    /** sin canal en tus listas: la tarjeta se ve más apagada */
+    dim: Boolean = false,
+    /** marca arriba a la derecha en vez de "EN DIRECTO" (mosaico: ✓ / +) */
+    mark: String? = null,
 ) {
     val shape = RoundedCornerShape(18.dp)
     val sides = remember(title) { com.danilo.fluxiptv.data.Agenda.matchSides(title) }
-    val homeName = game?.home?.let { it.getOrNull(1) ?: it.first() } ?: sides?.getOrNull(0)?.trim() ?: title
-    val awayName = game?.away?.let { it.getOrNull(1) ?: it.first() } ?: sides?.getOrNull(1)?.trim().orEmpty()
+    val homeName = game?.home?.let { shortName(it) } ?: sides?.getOrNull(0)?.trim() ?: title
+    val awayName = game?.away?.let { shortName(it) } ?: sides?.getOrNull(1)?.trim().orEmpty()
     val bg = remember(game?.id) {
         val h = MatchArt.cardColor(game?.homeColor, game?.homeAlt)?.let { Color(it) } ?: Neutral
         val a = MatchArt.cardColor(game?.awayColor, game?.awayAlt)?.let { Color(it) } ?: Neutral
@@ -68,10 +77,10 @@ fun MatchCard(
         else -> hhmm(start)
     }
     val bigCenter = center.contains('–')
-    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.08f, modifier = modifier.width(280.dp).height(140.dp)) { focused ->
+    FocusBox(onClick = onClick, onLongClick = onLongClick, shape = shape, scaleOnFocus = 1.08f, modifier = modifier.width(280.dp).height(140.dp)) { focused ->
         Box(
             // el borde blanco del foco lo pone FocusBox (por fuera de la tarjeta)
-            Modifier.fillMaxSize().clip(shape).background(bg)
+            Modifier.fillMaxSize().clip(shape).background(bg).then(if (dim && !focused) Modifier.alpha(0.55f) else Modifier)
         ) {
             // velo oscuro abajo para que el texto se lea sobre cualquier color
             if (!Perf.lite) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x66000000)))))
@@ -80,7 +89,8 @@ fun MatchCard(
                 Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Leagues.leagueLogo(game?.league)?.let { Logo(it, Modifier.size(22.dp)) }
                     Spacer(Modifier.weight(1f))
-                    if (live) LivePill()
+                    if (mark != null) Text(mark, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    else if (live) LivePill()
                 }
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

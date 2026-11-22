@@ -1,0 +1,78 @@
+package com.danilo.fluxiptv
+
+import com.danilo.fluxiptv.data.AgendaItem
+import com.danilo.fluxiptv.data.Leagues
+import com.danilo.fluxiptv.data.SportsBoard
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SportsBoardTest {
+    private fun g(id: String, home: String, away: String, start: Long, league: String?, slug: String? = null) =
+        Leagues.Game(id, listOf(home), listOf(away), start, "pre", "", null, null, league = league, leagueSlug = slug)
+
+    private fun item(title: String, start: Long) = AgendaItem(title, start, start + 7_200_000L, emptyList(), isMatch = true)
+
+    private val t0 = 1_800_000_000_000L
+    private val cc = g("1", "Colo Colo", "Universidad Católica", t0, "640")
+    private val hua = g("2", "Huachipato", "Deportes Concepcion", t0 - 3_600_000L, "640")
+    private val rm = g("3", "Real Madrid", "Barcelona", t0, "740")
+    private val nba = g("4", "Lakers", "Celtics", t0, "46")
+    private val odd = g("5", "Alpha FC", "Beta FC", t0, "99999", "2025-26-liga-de-prueba")
+
+    @Test fun parseReadsSeasonSlug() {
+        val games = Leagues.parse(javaClass.getResource("/espn_chi1.json")!!.readText())
+        assertEquals("2026-primera-division-de-chile", games.first().leagueSlug)
+    }
+
+    @Test fun leagueNames() {
+        assertEquals("Chile · Primera División", SportsBoard.leagueName("640", null))
+        assertEquals("NBA", SportsBoard.leagueName("46", null))
+        assertEquals("Liga de prueba", SportsBoard.leagueName("99999", "2025-26-liga-de-prueba"))
+        assertEquals("Otra liga", SportsBoard.leagueName(null, null))
+    }
+
+    @Test fun pairJoinsGuideChannelsAndKeepsLeftovers() {
+        val cards = SportsBoard.pair(listOf(item("Colo Colo vs U. Católica", t0), item("Santiago Wanderers vs Cobreloa", t0)), listOf(cc, hua))
+        val ccCard = cards.first { it.game?.id == "1" }
+        assertEquals("Colo Colo vs U. Católica", ccCard.item?.title)
+        assertNull(cards.first { it.game?.id == "2" }.item)
+        // el de la guía que ESPN no trae queda solo
+        assertTrue(cards.any { it.game == null && it.item?.title == "Santiago Wanderers vs Cobreloa" })
+        assertEquals(3, cards.size)
+    }
+
+    @Test fun rowsMineFirstThenLeaguesInOrderThenOthers() {
+        val cards = SportsBoard.pair(listOf(item("Wanderers vs Cobreloa", t0)), listOf(cc, hua, rm, nba))
+        val rows = SportsBoard.rows(cards, order = listOf("740", "640"), hidden = emptySet(), mine = { it.contains("Colo Colo") }, onlyMine = false)
+        assertEquals(listOf("mine", "740", "640", "46", "otros"), rows.map { it.key })
+        assertEquals("Tus equipos", rows[0].title)
+        // en su liga también aparece
+        assertEquals(listOf("2", "1"), rows.first { it.key == "640" }.cards.map { it.game?.id })
+        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500/15.png", rows[1].logo)
+    }
+
+    @Test fun hiddenLeagueGoneButMineStays() {
+        val rows = SportsBoard.rows(SportsBoard.pair(emptyList(), listOf(cc, rm)), emptyList(), setOf("640"), { it.contains("Colo Colo") }, false)
+        assertEquals(listOf("mine", "740"), rows.map { it.key })
+    }
+
+    @Test fun onlyMine() {
+        val rows = SportsBoard.rows(SportsBoard.pair(emptyList(), listOf(cc, rm, odd)), emptyList(), emptySet(), { it.contains("Colo Colo") }, true)
+        assertEquals(listOf("mine"), rows.map { it.key })
+    }
+
+    @Test fun unknownLeaguesAfterOrderedOnes() {
+        val rows = SportsBoard.rows(SportsBoard.pair(emptyList(), listOf(odd, rm)), listOf("740"), emptySet(), { false }, false)
+        assertEquals(listOf("740", "99999"), rows.map { it.key })
+    }
+
+    @Test fun moveInOrder() {
+        val all = listOf("640", "740", "46")
+        assertEquals(listOf("740", "640", "46"), SportsBoard.move(all, "740", -1))
+        assertEquals(listOf("640", "46", "740"), SportsBoard.move(all, "740", 1))
+        assertEquals(all, SportsBoard.move(all, "640", -1))
+        assertEquals(all, SportsBoard.move(all, "nope", 1))
+    }
+}

@@ -69,6 +69,8 @@ object Leagues {
         val homeColor: String? = null, val awayColor: String? = null,
         val homeAlt: String? = null, val awayAlt: String? = null,
         val league: String? = null,
+        /** nombre de la temporada en ESPN ("2026-primera-division-de-chile"): da el nombre de ligas no conocidas */
+        val leagueSlug: String? = null,
     ) {
         val live get() = state == "in"
         val done get() = state == "post"
@@ -143,6 +145,17 @@ object Leagues {
         "710" to "https://a.espncdn.com/i/leaguelogos/soccer/500/9.png", // fra.1
         "770" to "https://a.espncdn.com/i/leaguelogos/soccer/500/19.png", // usa.1
         "606" to "https://a.espncdn.com/i/leaguelogos/soccer/500/4.png", // mundial
+        "46" to "https://a.espncdn.com/i/teamlogos/leagues/500/nba.png",
+        "28" to "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png",
+    )
+
+    /** Número de liga de ESPN → id de la liga fija (para usar su nombre) */
+    val uidToId = mapOf(
+        "640" to "chi.1", "3909" to "chi.2", "8312" to "chi.copa_chi", "783" to "conmebol.libertadores",
+        "5454" to "conmebol.sudamericana", "787" to "fifa.worldq.conmebol", "3922" to "fifa.friendly,club.friendly",
+        "19834" to "fifa.friendly,club.friendly", "745" to "arg.1", "630" to "bra.1", "760" to "mex.1",
+        "775" to "uefa.champions", "776" to "uefa.europa", "740" to "esp.1", "700" to "eng.1", "730" to "ita.1",
+        "720" to "ger.1", "710" to "fra.1", "770" to "usa.1", "46" to "nba", "28" to "nfl",
     )
     // los que trae cada pedido por liga (pantalla Ligas): se suman a los conocidos
     private val seenLogos = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -189,6 +202,7 @@ object Leagues {
                 team(home, "logo"), team(away, "logo"), team(home, "color"), team(away, "color"),
                 team(home, "alternateColor"), team(away, "alternateColor"),
                 e.optString("uid").substringAfter("~l:", "").substringBefore('~').ifEmpty { null },
+                e.optJSONObject("season")?.optString("slug")?.takeIf { it.isNotBlank() && it != "null" },
             )
         }
         return out

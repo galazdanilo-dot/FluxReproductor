@@ -1,0 +1,255 @@
+package com.danilo.fluxiptv.ui.moderna
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.danilo.fluxiptv.data.AgendaItem
+import com.danilo.fluxiptv.data.Kind
+import com.danilo.fluxiptv.data.Leagues
+import com.danilo.fluxiptv.data.Reminder
+import com.danilo.fluxiptv.data.Reminders
+import com.danilo.fluxiptv.data.SportsBoard
+import com.danilo.fluxiptv.player.PlayerActivity
+import com.danilo.fluxiptv.ui.FocusBox
+import com.danilo.fluxiptv.ui.MainViewModel
+import com.danilo.fluxiptv.ui.MatchDialog
+import com.danilo.fluxiptv.ui.Perf
+import com.danilo.fluxiptv.ui.bestChannel
+import com.danilo.fluxiptv.ui.dayLabel
+import com.danilo.fluxiptv.ui.navInset
+import com.danilo.fluxiptv.ui.rememberNotificationPermission
+import kotlinx.coroutines.launch
+
+private enum class SportsDay(val label: String) { YESTERDAY("Ayer"), TODAY("Hoy"), UPCOMING("Próximamente") }
+
+private fun dayStart(offset: Int): Long = java.util.Calendar.getInstance().apply {
+    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    add(java.util.Calendar.DAY_OF_YEAR, offset)
+}.timeInMillis
+
+/** Próximamente: primero tus ligas en tu orden, después lo que tiene canal en tus listas, al final el resto */
+private fun upcomingRank(c: SportsBoard.Card, order: List<String>): Int {
+    val i = c.game?.league?.let { order.indexOf(it) } ?: -1
+    return when { i >= 0 -> i; c.item != null -> 1_000; else -> 2_000 }
+}
+
+/**
+ * Deportes al estilo de Flux 2: Ayer / Hoy / Próximamente, "Tus equipos" arriba y una fila por liga con
+ * las tarjetas de partido. Hoy: OK en vivo abre el mejor canal, OK en uno que viene pone el aviso,
+ * mantener OK = todos los canales. Próximamente: una fila por día.
+ */
+@Composable
+fun SportsScreen(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { SportsPrefs.load(ctx) }
+    var day by remember { mutableStateOf(SportsDay.TODAY) }
+    var rows by remember { mutableStateOf<List<SportsBoard.Row>?>(null) }
+    var detail by remember { mutableStateOf<AgendaItem?>(null) }
+    val active by vm.active.collectAsState()
+    val sync by vm.sync.collectAsState()
+    val webVer by vm.webAgendaVersion.collectAsState()
+    val settings by vm.settings.collectAsState()
+    val teams = remember(settings.myTeams) { vm.myTeamList() }
+    val order = SportsPrefs.order
+    val hidden = SportsPrefs.hidden
+    val onlyMine = SportsPrefs.onlyMine
+    val mine: (String) -> Boolean = { vm.isMyTeam(it, teams) }
+
+    LaunchedEffect(day, active?.id, sync.epgRunning, webVer, order, hidden, onlyMine, teams) {
+        rows = null
+        while (true) {
+            val built: List<SportsBoard.Row> = when (day) {
+                SportsDay.YESTERDAY -> {
+                    val games = Leagues.allGames(dayStart(-1), dayStart(0))
+                    SportsBoard.rows(SportsBoard.pair(emptyList(), games), order, hidden, mine, onlyMine)
+                }
+                SportsDay.TODAY -> {
+                    val now = System.currentTimeMillis()
+                    // hoy: también lo que empezó anoche y sigue en juego
+                    val games = Leagues.allGames(dayStart(0), dayStart(1)) +
+                        Leagues.allGames(dayStart(-1), dayStart(0)).filter { it.live }
+                    val items = vm.agendaShared(0, 2 * 60_000L).filter { it.stop > now }
+                    SportsBoard.rows(SportsBoard.pair(items, games.distinctBy { it.id }), order, hidden, mine, onlyMine)
+                }
+                SportsDay.UPCOMING -> (1..6).mapNotNull { d ->
+                    val games = Leagues.allGames(dayStart(d), dayStart(d + 1))
+                    val items = vm.agendaShared(d, 10 * 60_000L)
+                    val cards = SportsBoard.pair(items, games).filter { c ->
+                        val g = c.game
+                        mine(c.title) || (!onlyMine && (g == null || (g.league ?: "?") !in hidden))
+                    }.sortedWith(compareBy({ c -> upcomingRank(c, order) }, { it.start }))
+                    if (cards.isEmpty()) null
+                    else SportsBoard.Row("d$d", dayLabel(dayStart(d) + 12 * 3_600_000L), null, cards.take(60))
+                }
+            }
+            rows = built
+            if (day != SportsDay.TODAY) break
+            val anyLive = built.any { r -> r.cards.any { it.game?.live == true } }
+            kotlinx.coroutines.delay(if (anyLive) 2 * 60_000L else 10 * 60_000L)
+        }
+    }
+
+    // mosaico: hasta 4 partidos en vivo juntos
+    var mosaic by remember { mutableStateOf(false) }
+    val picked = remember { mutableStateListOf<String>() }
+    val scope = rememberCoroutineScope()
+    val askNotif = rememberNotificationPermission()
+    val remTick by Reminders.changes.collectAsState()
+    val remKeys = remember(remTick) { Reminders.all(ctx).filter { it.lead == Reminders.LEAD_MIN }.map { it.streamId + "|" + it.start }.toSet() }
+
+    fun open(c: SportsBoard.Card) {
+        val m = c.item
+        val now = System.currentTimeMillis()
+        if (m == null) {
+            Toast.makeText(ctx, if (day == SportsDay.YESTERDAY) c.game?.detail?.ifBlank { null } ?: "Partido terminado"
+                else "No encontré este partido en tus listas", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val best = bestChannel(m)
+        val live = (c.game?.live == true) || (m.start <= now && m.stop > now)
+        if (mosaic) {
+            when {
+                !live -> Toast.makeText(ctx, "Ese partido todavía no empieza", Toast.LENGTH_SHORT).show()
+                best.sStreamId in picked -> picked.remove(best.sStreamId)
+                picked.size < 4 -> picked.add(best.sStreamId)
+                else -> Toast.makeText(ctx, "Máximo 4 partidos", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        if (live) scope.launch {
+            val st = vm.repo.library.listByIds(best.program.playlistId, Kind.LIVE, listOf(best.sStreamId)).firstOrNull()
+            if (st != null) PlayerActivity.startStream(ctx, st, st.categoryId) else detail = m
+        } else {
+            askNotif()
+            val on = Reminders.toggle(ctx, Reminder(best.program.playlistId, best.sStreamId, best.sCategoryId, m.start, m.title, best.sName))
+            Toast.makeText(ctx, if (on) "🔔 Te aviso ${Reminders.LEAD_MIN} min antes: ${m.title}" else "Aviso quitado", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            SportsDay.values().forEach { d ->
+                Pill(d.label, d == day) { day = d; mosaic = false; picked.clear() }
+                Spacer(Modifier.width(8.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Pill(if (onlyMine) "Mis equipos ⌄" else "Todos los partidos ⌄", onlyMine) { SportsPrefs.setOnlyMine(ctx, !onlyMine) }
+            if (day == SportsDay.TODAY) {
+                Spacer(Modifier.width(8.dp))
+                Pill(if (mosaic) "✕ Cancelar mosaico" else "🔲 Mosaico", mosaic) { mosaic = !mosaic; picked.clear() }
+                if (mosaic && picked.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Pill("▶ Ver ${picked.size} juntos", true) {
+                        val pid = active?.id ?: return@Pill
+                        ctx.startActivity(android.content.Intent(ctx, com.danilo.fluxiptv.player.MultiViewActivity::class.java).apply {
+                            putExtra(PlayerActivity.EXTRA_PLAYLIST, pid)
+                            putStringArrayListExtra(com.danilo.fluxiptv.player.MultiViewActivity.EXTRA_STREAM_IDS, ArrayList(picked))
+                        })
+                        mosaic = false; picked.clear()
+                    }
+                }
+            }
+        }
+        val list = rows
+        when {
+            list == null -> Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = ModernColors.Accent, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Buscando partidos…", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter)
+            }
+            list.isEmpty() -> Text(
+                if (onlyMine) "Tus equipos no juegan estos días. Agrégalos o cámbialos en Gestionar."
+                else "No hay partidos (o no hay internet para consultar el calendario).",
+                color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, modifier = Modifier.padding(24.dp),
+            )
+            else -> LazyColumn(contentPadding = PaddingValues(bottom = navInset() + 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(list, key = { it.key }) { r ->
+                    Column {
+                        Row(Modifier.padding(start = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            r.logo?.let { AsyncImage(model = it, contentDescription = null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+                            Text((if (r.key == "mine") "★ " else "") + r.title.uppercase(), color = ModernColors.TextDim, fontFamily = ModernFonts.Inter,
+                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp)
+                        }
+                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            items(r.cards, key = { r.key + "|" + it.key }) { c ->
+                                val m = c.item
+                                val now = System.currentTimeMillis()
+                                val live = c.game?.live ?: (m != null && m.start <= now && m.stop > now)
+                                val best = m?.let { bestChannel(it) }
+                                val mark = when {
+                                    mosaic && best != null && best.sStreamId in picked -> "✓"
+                                    mosaic && live && m != null -> "+"
+                                    !live && best != null && "${best.sStreamId}|${m.start}" in remKeys -> "🔔"
+                                    else -> null
+                                }
+                                MatchCard(
+                                    title = c.title, start = c.start, live = live, game = c.game,
+                                    channel = best?.sName ?: if (day == SportsDay.YESTERDAY) (if (c.game?.done == true) "Final" else c.game?.detail) else "sin canal",
+                                    dim = m == null && day != SportsDay.YESTERDAY, mark = mark,
+                                    onClick = { open(c) },
+                                    onLongClick = m?.let { { detail = it } },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    detail?.let { m -> MatchDialog(vm, m) { detail = null } }
+}
+
+/** Botón píldora de la barra de Deportes (blanco si está elegido) */
+@Composable
+internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f) { focused ->
+        Box(
+            Modifier.clip(shape).background(
+                when {
+                    selected -> ModernColors.SurfaceFocused
+                    focused -> Color(0x40FFFFFF)
+                    else -> if (Perf.lite) Color(0xFF26303A) else ModernColors.Surface
+                }
+            ).padding(horizontal = 18.dp, vertical = 9.dp)
+        ) {
+            Text(text, color = if (selected) ModernColors.OnFocused else Color.White, fontFamily = ModernFonts.Inter,
+                fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+    }
+}

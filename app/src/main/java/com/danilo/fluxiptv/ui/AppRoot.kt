@@ -207,8 +207,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 mainState.SaveableStateProvider("main") { com.danilo.fluxiptv.ui.moderna.ModernScaffold(vm, section) { s ->
                     when (s) {
                         Section.HOME -> HomeScreen(vm)
-                        Section.AGENDA -> AgendaScreen(vm)
-                        Section.LEAGUES -> LeaguesScreen(vm)
+                        Section.AGENDA -> com.danilo.fluxiptv.ui.moderna.SportsScreen(vm)
+                        Section.LEAGUES -> com.danilo.fluxiptv.ui.moderna.ManageSportsScreen(vm)
                         Section.LIVE -> LiveScreen(vm)
                         Section.GUIDE -> GuideScreen(vm)
                         Section.MOVIES -> VodScreen(vm, vm.movies, isSeries = false)

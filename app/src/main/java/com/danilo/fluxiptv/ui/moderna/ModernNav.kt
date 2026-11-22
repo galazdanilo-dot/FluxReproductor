@@ -61,7 +61,7 @@ fun subLabel(section: Section): String = when (section) {
     Section.LIVE -> "Canales"
     Section.GUIDE -> "Guía"
     Section.AGENDA -> "Partidos"
-    Section.LEAGUES -> "Ligas"
+    Section.LEAGUES -> "Gestionar"
     Section.HOME -> "Inicio"
     Section.FAVORITES -> "Favoritos"
     else -> section.label
