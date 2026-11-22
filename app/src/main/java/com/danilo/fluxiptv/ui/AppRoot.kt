@@ -215,10 +215,12 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         Section.SERIES -> VodScreen(vm, vm.series, isSeries = true)
                         Section.FAVORITES -> FavoritesScreen(vm)
                         Section.SEARCH -> SearchScreen(vm)
-                        Section.SETTINGS -> SettingsScreen(
-                            vm, onAdd = { adding = true }, onEdit = { editing = it },
-                            onOrganize = { organizing = true }, onReceive = { receiving = true },
-                            onDiagnose = { diagnosing = true },
+                        Section.SETTINGS -> com.danilo.fluxiptv.ui.moderna.ModernSettingsScreen(
+                            vm, com.danilo.fluxiptv.ui.moderna.SettingsActions(
+                                onAdd = { adding = true }, onEdit = { editing = it },
+                                onOrganize = { organizing = true }, onReceive = { receiving = true },
+                                onDiagnose = { diagnosing = true },
+                            ),
                         )
                     }
                 } }

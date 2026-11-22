@@ -541,7 +541,7 @@ fun SettingsScreen(
 @Composable
 private fun Label(t: String) = Text(t, color = FluxColors.TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
 
-private fun fmtDate(t: Long): String =
+internal fun fmtDate(t: Long): String =
     if (t <= 0) "nunca" else SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(t))
 
 /** QR para usar el celular como control remoto de esta TV box */
@@ -579,7 +579,7 @@ private fun RemoteSettings() {
 /** Menú "Mis listas": todas las listas, cambiar la que se usa, agregar, plugins, etc. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ListsDialog(
+internal fun ListsDialog(
     vm: MainViewModel, playlists: List<Playlist>, activeId: Long?,
     onAdd: () -> Unit, onEdit: (Playlist) -> Unit, onReceive: () -> Unit, onPlugins: () -> Unit,
     onDelete: (Playlist) -> Unit, onClose: () -> Unit,
@@ -664,7 +664,7 @@ private fun ListsDialog(
     }
 }
 
-private fun typeLabel(t: String) = when (t) {
+internal fun typeLabel(t: String) = when (t) {
     PlaylistType.XTREAM -> "Xtream"
     PlaylistType.MASTER -> "Lista maestra"
     else -> "M3U"
@@ -675,7 +675,7 @@ private fun inInUse(activeId: Long?, p: Playlist) = activeId == p.id
 
 /** Ordenar favoritos (▲ ▼) y ponerles nombre, número y logo propios */
 @Composable
-private fun FavOrganizerDialog(vm: MainViewModel, pid: Long, onClose: () -> Unit) {
+internal fun FavOrganizerDialog(vm: MainViewModel, pid: Long, onClose: () -> Unit) {
     val favs by vm.live.favorites.collectAsState()
     var editing by remember { mutableStateOf<com.danilo.fluxiptv.data.Stream?>(null) }
     fun move(i: Int, d: Int) {
@@ -749,7 +749,7 @@ private fun FavOrganizerDialog(vm: MainViewModel, pid: Long, onClose: () -> Unit
 
 /** Canales que fallan (ofrece ocultarlos) o canales ocultos (para volver a mostrarlos) */
 @Composable
-private fun ChannelSetDialog(vm: MainViewModel, pid: Long, failed: Boolean, onClose: () -> Unit) {
+internal fun ChannelSetDialog(vm: MainViewModel, pid: Long, failed: Boolean, onClose: () -> Unit) {
     val tick by vm.store.changes.collectAsState()
     val ids = remember(tick) { if (failed) vm.store.failures(pid).entries.sortedByDescending { it.value }.map { it.key } else vm.store.hiddenChannels(pid).toList() }
     val counts = remember(tick) { vm.store.failures(pid) }
