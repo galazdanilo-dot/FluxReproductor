@@ -24,6 +24,9 @@ object FluxLink {
     private const val TYPE = com.danilo.fluxiptv.AppIdentity.NSD_TYPE
     private var registered: NsdManager.RegistrationListener? = null
 
+    /** ¿El servicio encontrado es de esta app? (Flux anuncia _fluxtv, Flux 2 _flux2tv) */
+    fun isOwnService(type: String): Boolean = type.contains(TYPE.trim('.').substringBefore('.'))
+
     fun isFlux(d: DlnaDevice) = d.controlUrl.startsWith("flux://")
     private fun base(d: DlnaDevice) = "http://" + d.controlUrl.removePrefix("flux://")
 
@@ -59,7 +62,7 @@ object FluxLink {
         val myIp = TransferServer.localIp()
         val disc = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(t: String) {}
-            override fun onServiceFound(i: NsdServiceInfo) { if (i.serviceType.contains("_fluxtv")) found += i }
+            override fun onServiceFound(i: NsdServiceInfo) { if (isOwnService(i.serviceType)) found += i }
             override fun onServiceLost(i: NsdServiceInfo) {}
             override fun onDiscoveryStopped(t: String) {}
             override fun onStartDiscoveryFailed(t: String, e: Int) {}

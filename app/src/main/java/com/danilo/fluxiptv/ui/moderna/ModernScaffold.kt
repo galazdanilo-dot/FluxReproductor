@@ -41,6 +41,7 @@ fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Se
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(top = 80.dp)) {
                 SyncBar(vm)
+                SubTabsFor(section, onSelect = { vm.section.value = it }, modifier = Modifier.padding(start = 40.dp, top = 6.dp))
                 Box(Modifier.weight(1f)) { SectionContent(section, content) }
             }
             TopPillBar(
@@ -57,7 +58,10 @@ fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Se
                 Box(Modifier.statusBarsPadding()) { SyncBar(vm) }
                 Box(Modifier.weight(1f)) {
                     if (moreOpen) MoreScreen(onOpen = { t -> moreOpen = false; open(t) })
-                    else Box(Modifier.statusBarsPadding()) { content(section) }
+                    else Column(Modifier.statusBarsPadding()) {
+                        SubTabsFor(section, onSelect = { vm.section.value = it }, modifier = Modifier.padding(start = 16.dp, top = 8.dp), backdrop = Backdrop.BLACK)
+                        Box(Modifier.weight(1f)) { content(section) }
+                    }
                 }
             }
             BottomPillBar(
@@ -80,4 +84,11 @@ private fun SectionContent(section: Section, content: @Composable (Section) -> U
         },
         label = "section",
     ) { s -> content(s) }
+}
+
+/** Fila de sub-pestañas cuando la pestaña actual contiene más de una sección (p. ej. Canales · Guía). */
+@Composable
+private fun SubTabsFor(section: Section, onSelect: (Section) -> Unit, modifier: Modifier = Modifier, backdrop: Backdrop = Backdrop.BLUE) {
+    val subs = subSections(tabFor(section, phone = false))
+    if (subs.size > 1) SubTabs(subs, section, onSelect, modifier, backdrop)
 }

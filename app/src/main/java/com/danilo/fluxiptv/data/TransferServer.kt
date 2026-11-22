@@ -97,10 +97,13 @@ class TransferServer(private val app: FluxApp, private val onEvent: (String) -> 
                     } else page("❌ La clave no funcionó", err, back = true)
                 }
                 "/update" -> {
-                    val url = form["url"].orEmpty().trim()
-                    app.prefs.update { it.copy(updateUrl = url) }
-                    onEvent("URL de actualizaciones guardada")
-                    page("✅ Guardado", "La TV revisará actualizaciones en esa dirección.")
+                    if (!Updater.ENABLED) page("Actualizaciones desactivadas", "Flux 2 no busca versiones nuevas.", back = true)
+                    else {
+                        val url = form["url"].orEmpty().trim()
+                        app.prefs.update { it.copy(updateUrl = url) }
+                        onEvent("URL de actualizaciones guardada")
+                        page("✅ Guardado", "La TV revisará actualizaciones en esa dirección.")
+                    }
                 }
                 "/import" -> try {
                     val n = ConfigTransfer.import(app, form["code"].orEmpty())

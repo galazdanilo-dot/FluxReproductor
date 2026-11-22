@@ -18,6 +18,9 @@ import kotlinx.coroutines.withContext
  * Cada favorito en vivo aparece como tarjeta; al elegirla se abre el canal directo.
  */
 object TvHome {
+    /** Enlace del encabezado de la fila en el inicio de Android TV (abre esta app, no Flux). */
+    const val HOME_LINK = "${com.danilo.fluxiptv.AppIdentity.DEEP_LINK_SCHEME}://home"
+
     private const val PREFS = "tvhome"
 
     fun supported(ctx: Context): Boolean =
@@ -42,7 +45,7 @@ object TvHome {
                 val logo = ContextCompat.getDrawable(ctx, R.drawable.ic_launcher)!!.toBitmap(256, 256)
                 val channel = PreviewChannel.Builder()
                     .setDisplayName("Flux · Favoritos")
-                    .setAppLinkIntentUri(Uri.parse("flux://home"))
+                    .setAppLinkIntentUri(Uri.parse(HOME_LINK))
                     .setLogo(logo)
                     .build()
                 channelId = helper.publishChannel(channel)

@@ -459,6 +459,9 @@ fun SettingsScreen(
         },
         SettingsSec("sistema", "Actualizaciones e informes") {
             SubTitle("Actualizaciones")
+            if (!com.danilo.fluxiptv.data.Updater.ENABLED) {
+                Label("Versión instalada: ${com.danilo.fluxiptv.data.Updater.currentVersionName(ctx)}. Flux 2 es una versión de prueba: no busca actualizaciones.")
+            } else {
             var updUrl by remember(s.updateUrl) { mutableStateOf(s.updateUrl) }
             Label("Versión instalada: ${com.danilo.fluxiptv.data.Updater.currentVersionName(ctx)}. " +
                 "La app busca versiones nuevas en GitHub y avisa sola. Solo escribe una URL si publicas las versiones en otro lado.")
@@ -470,6 +473,7 @@ fun SettingsScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (updUrl.trim() != s.updateUrl) Chip("Guardar URL", false) { vm.prefs.update { it.copy(updateUrl = updUrl.trim()) } }
                 Chip("Buscar actualización", false) { vm.checkUpdates(manual = true) }
+            }
             }
             SubTitle("Grabaciones e informes")
             var crashOpen by remember { mutableStateOf(false) }

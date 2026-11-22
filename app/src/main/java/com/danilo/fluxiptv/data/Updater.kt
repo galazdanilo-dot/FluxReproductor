@@ -19,6 +19,8 @@ import java.io.File
  */
 object Updater {
     /** Archivo de versión publicado en GitHub; se usa si en Ajustes no se escribió otra URL */
+    /** Flux 2 no busca ni instala versiones: cualquier URL (p. ej. la de Flux) instalaría la otra app. */
+    const val ENABLED = false
     const val DEFAULT_URL = ""  // Flux 2: sin actualizaciones automáticas (antes apuntaba al repo de Flux)
 
     data class Info(val versionCode: Long, val versionName: String, val apkUrl: String, val notes: String)
@@ -86,6 +88,9 @@ object Updater {
     }
 
     fun install(ctx: Context, apk: File) {
+        // nunca instalar el APK de otra app (por ejemplo Flux IPTV encima de Flux 2)
+        val pkg = ctx.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName
+        if (pkg != ctx.packageName) throw IllegalStateException("El archivo descargado es de otra app ($pkg)")
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", apk)
         ctx.startActivity(
             Intent(Intent.ACTION_VIEW)

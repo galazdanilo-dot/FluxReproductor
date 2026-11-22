@@ -45,3 +45,24 @@ fun tabFor(section: Section, phone: Boolean): ModernTab {
     }
     return if (phone && tab in moreItems()) ModernTab.MORE else tab
 }
+
+/**
+ * Secciones que viven dentro de una pestaña (se eligen con la fila de sub-pestañas).
+ * Así Guía, Ligas y Favoritos siguen accesibles hasta que las etapas 3–4 las integren.
+ */
+fun subSections(tab: ModernTab): List<Section> = when (tab) {
+    ModernTab.LIVE -> listOf(Section.LIVE, Section.GUIDE)
+    ModernTab.SPORTS -> listOf(Section.AGENDA, Section.LEAGUES)
+    ModernTab.HOME -> listOf(Section.HOME, Section.FAVORITES)
+    else -> listOfNotNull(tab.section)
+}
+
+fun subLabel(section: Section): String = when (section) {
+    Section.LIVE -> "Canales"
+    Section.GUIDE -> "Guía"
+    Section.AGENDA -> "Partidos"
+    Section.LEAGUES -> "Ligas"
+    Section.HOME -> "Inicio"
+    Section.FAVORITES -> "Favoritos"
+    else -> section.label
+}

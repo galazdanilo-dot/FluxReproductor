@@ -490,8 +490,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** [manual] = el usuario tocó "Buscar actualización" (muestra "ya está al día") */
     fun checkUpdates(manual: Boolean) {
         val url = settings.value.updateUrl.ifBlank { com.danilo.fluxiptv.data.Updater.DEFAULT_URL }
-        // Flux 2 no tiene repositorio de versiones propio: sin URL no se busca nada (si no, ofrecería el APK de Flux)
-        if (url.isBlank()) {
+        // Flux 2 no tiene repositorio de versiones propio: no se busca nada (si no, ofrecería el APK de Flux)
+        if (!com.danilo.fluxiptv.data.Updater.ENABLED || url.isBlank()) {
             if (manual) updateMsg.value = "Las actualizaciones están desactivadas en Flux 2"
             return
         }
