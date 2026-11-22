@@ -103,6 +103,21 @@ fun HomeScreen(vm: MainViewModel) {
     // la lista se arma cada 30 min: los partidos que ya terminaron se quitan solos cada minuto
     val minute by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() } }
     val team = androidx.compose.runtime.remember(teamAll, minute) { teamAll.filter { it.stop > minute } }
+    // ESPN de los días en que juega tu equipo (escudos y colores de la fila "Tu equipo")
+    val teamDays = androidx.compose.runtime.remember(team) {
+        team.map { java.util.Calendar.getInstance().apply { timeInMillis = it.start
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }.distinct()
+    }
+    val espnTeam by produceState<List<com.danilo.fluxiptv.data.Leagues.Game>>(emptyList(), teamDays) {
+        if (teamDays.isEmpty()) return@produceState
+        kotlinx.coroutines.delay(4_000)
+        while (true) {
+            val got = teamDays.flatMap { d -> try { com.danilo.fluxiptv.data.Leagues.allGames(d, d + 86_400_000L) } catch (_: Exception) { emptyList() } }
+            if (got.isNotEmpty()) value = got
+            kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 15 * 60_000L)
+        }
+    }
     var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.danilo.fluxiptv.data.AgendaItem?>(null) }
     teamDetail?.let { m -> MatchDialog(vm, m) { teamDetail = null } }
     // partido: abre el mejor canal (Chile, FHD…), como en la Agenda; si no se encuentra, el detalle
@@ -189,32 +204,16 @@ fun HomeScreen(vm: MainViewModel) {
                 items(team.size, key = { "tm_$it" }) { i ->
                     val m = team[i]
                     val t = System.currentTimeMillis()
-                    val live = m.start <= t && m.stop > t
-                    val h = bestChannel(m)
-                    val shape = RoundedCornerShape(18.dp)
-                    FocusBox(
+                    val game = androidx.compose.runtime.remember(m, espnTeam) { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, m.title, m.start) }
+                    val live = game?.live ?: (m.start <= t && m.stop > t)
+                    val day = dayLabel(m.start)
+                    com.danilo.fluxiptv.ui.moderna.MatchCard(
+                        title = m.title, start = m.start, live = live, game = game,
+                        channel = bestChannel(m).sName,
                         // en vivo: directo al mejor canal; si no, el detalle (otros canales, aviso, grabar)
-                        onClick = { if (live) playMatch(m) else teamDetail = m },
-                        shape = shape, scaleOnFocus = 1.05f,
-                        modifier = Modifier.width(260.dp).height(118.dp)
-                            .background(FluxColors.Surface, shape)
-                            .border(1.dp, FluxColors.Accent.copy(alpha = 0.5f), shape),
-                    ) { _ ->
-                        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text((if (dayLabel(m.start) == "Hoy") "" else dayLabel(m.start) + " ") + hhmm(m.start),
-                                    color = FluxColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(8.dp))
-                                if (live) LiveBadge()
-                            }
-                            Text(m.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Logo(h.sLogo, Modifier.size(width = 38.dp, height = 24.dp), fallback = h.sName)
-                                Spacer(Modifier.width(8.dp))
-                                Text(h.sName, color = FluxColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
+                        onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
+                        dateLabel = if (day == "Hoy") null else day,
+                    )
                 }
             }
         }

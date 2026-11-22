@@ -62,6 +62,8 @@ fun MatchCard(
     dim: Boolean = false,
     /** marca arriba a la derecha en vez de "EN DIRECTO" (mosaico: ✓ / +) */
     mark: String? = null,
+    /** día del partido sobre la hora ("sáb 28/11") cuando no es hoy */
+    dateLabel: String? = null,
 ) {
     val shape = RoundedCornerShape(18.dp)
     val sides = remember(title) { com.danilo.fluxiptv.data.Agenda.matchSides(title) }
@@ -95,9 +97,12 @@ fun MatchCard(
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Crest(game?.homeLogo, homeName)
-                    Text(center, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
-                        fontSize = if (bigCenter) 28.sp else 22.sp, textAlign = TextAlign.Center, maxLines = 1,
-                        modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (dateLabel != null && !bigCenter) Text(dateLabel, color = Color(0xCCFFFFFF), fontFamily = ModernFonts.Inter,
+                            fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                        Text(center, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
+                            fontSize = if (bigCenter) 28.sp else 22.sp, textAlign = TextAlign.Center, maxLines = 1)
+                    }
                     Crest(game?.awayLogo, awayName)
                 }
                 Spacer(Modifier.height(6.dp))
