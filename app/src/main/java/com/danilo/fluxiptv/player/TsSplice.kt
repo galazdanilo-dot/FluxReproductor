@@ -239,6 +239,9 @@ class TsSplice {
         const val RESET = 90_000L * 60                  // más de 1 min atrás: reloj nuevo, no repetición
         const val MAX_DROP = 40L * 1024 * 1024          // nunca descartar más de 40 MB seguidos
         const val MAX_HELD = 2 * 1024 * 1024            // un PES nunca mide tanto: si pasa, se entrega
-        const val BIG_JUMP_MS = 1_000L                  // salto hacia adelante que ya no se arregla renovando el audio
+        // salto hacia adelante que ya no se arregla renovando el audio. Era 1 s, pero ESPN 7 CL en la Mi Box
+        // (22/11) saltaba ~1,3 s y cada vez se recargaba el canal botando 13 s de reserva; el caso que
+        // trababa ExoPlayer ~30 s fue de 6,4 s (TCL, 15/11). Los saltos de hasta 3 s se arreglan renovando el audio.
+        const val BIG_JUMP_MS = 3_000L
     }
 }
