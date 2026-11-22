@@ -70,6 +70,9 @@ import com.danilo.fluxiptv.ui.moderna.ModernColors
 import com.danilo.fluxiptv.ui.moderna.ModernFonts
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.delay
 import com.danilo.fluxiptv.ui.TvButton
@@ -85,7 +88,13 @@ fun PlayerOverlay(a: PlayerActivity) {
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = ModernFonts.Inter),
     ) {
-    Box(Modifier.fillMaxSize()) {
+    // Atrás dentro de un panel: Compose lo usaba solo para quitar el foco (la fila quedaba sin marcar y
+    // el panel seguía abierto). Aquí se manda directo a la lógica de Atrás del reproductor.
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        if (e.key != androidx.compose.ui.input.key.Key.Back) return@onPreviewKeyEvent false
+        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) a.onBackPressedDispatcher.onBackPressed()
+        true
+    }) {
 
         // ---- barra superior táctil (visible junto con los controles del reproductor)
         val topFocus = remember { FocusRequester() }

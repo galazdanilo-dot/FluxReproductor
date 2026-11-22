@@ -1871,9 +1871,14 @@ class PlayerActivity : ComponentActivity() {
 
     internal fun setOverlayFocusable(f: Boolean) {
         overlayView.isFocusable = f
+        // En la tele se bloquea el foco del panel para que el control remoto siga en el video.
+        // En el celular no: Compose ignora los toques si sus botones no pueden tomar el foco,
+        // y la barra de arriba y «Opciones» del cartel no respondían en el celular.
         overlayView.descendantFocusability =
-            if (f) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            if (f || !onTv) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
     }
+
+    private val onTv by lazy { packageManager.hasSystemFeature("android.software.leanback") }
 
     private var diagTick = 0
     private var diagBytes = 0L
