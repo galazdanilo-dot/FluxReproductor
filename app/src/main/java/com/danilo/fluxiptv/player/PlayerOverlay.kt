@@ -66,6 +66,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danilo.fluxiptv.ui.FluxColors
+import com.danilo.fluxiptv.ui.moderna.ModernColors
+import com.danilo.fluxiptv.ui.moderna.ModernFonts
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.delay
 import com.danilo.fluxiptv.ui.TvButton
 import com.danilo.fluxiptv.ui.TvIconButton
@@ -77,6 +82,9 @@ import com.danilo.fluxiptv.ui.hhmm
 @Composable
 fun PlayerOverlay(a: PlayerActivity) {
     val item = a.items.getOrNull(a.index)
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = ModernFonts.Inter),
+    ) {
     Box(Modifier.fillMaxSize()) {
 
         // ---- barra superior táctil (visible junto con los controles del reproductor)
@@ -263,6 +271,7 @@ fun PlayerOverlay(a: PlayerActivity) {
         }
     }
 }
+}
 
 /** "● EN VIVO" en rojo si estamos al día; "−25 s · Ir al vivo" si vamos atrasados (tocar = saltar). */
 /** Etiqueta de calidad del cartel: 4K/FHD destacados, el resto discreto */
@@ -295,125 +304,84 @@ private fun OptionsPanel(a: PlayerActivity) {
     val focus = remember { FocusRequester() }
     val live = a.items.getOrNull(a.index)?.isLive == true
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xAA000000)).clickable { a.closeOptions() }, contentAlignment = Alignment.Center) {
-        // con scroll: en TV el menú es más alto que la pantalla; al bajar con ↓ se desplaza solo
-        Column(
-            Modifier.widthIn(max = 460.dp).fillMaxWidth(0.92f).fillMaxHeight(0.94f)
-                .background(FluxColors.Surface, RoundedCornerShape(20.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Text("Opciones", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            // la app cambió sola a otra versión del canal: ofrecer volver a la que estabas viendo
-            a.variantFrom?.let { o -> OptionRow("↩  Volver a ${o.name}") { a.closeOptions(); a.backToOriginal() } }
-            if (a.items.getOrNull(a.index)?.stream != null)
-                OptionRow(if (a.currentIsFav) "★  Quitar de favoritos" else "☆  Agregar a favoritos", Modifier.focusRequester(focus)) {
-                    a.toggleFavoriteCurrent(); a.closeOptions()
-                }
-            OptionRow("📺  Enviar a la TV", if (a.items.getOrNull(a.index)?.stream == null) Modifier.focusRequester(focus) else Modifier) {
-                a.closeOptions(); a.openCast()
+    PlayerPanel("Opciones", onDismiss = { a.closeOptions() }, maxWidth = 500) {
+        // la app cambió sola a otra versión del canal: ofrecer volver a la que estabas viendo
+        a.variantFrom?.let { o -> PRow("Volver a ${o.name}", icon = "↩") { a.closeOptions(); a.backToOriginal() } }
+        if (a.items.getOrNull(a.index)?.stream != null)
+            PRow(if (a.currentIsFav) "Quitar de favoritos" else "Agregar a favoritos", Modifier.focusRequester(focus),
+                icon = if (a.currentIsFav) "★" else "☆") {
+                a.toggleFavoriteCurrent(); a.closeOptions()
             }
-            val sc by com.danilo.fluxiptv.data.ChannelScanner.state.collectAsState()
-            if (live && a.items.count { it.stream != null } > 1) {
-                val s = sc
-                when {
-                    s?.running == true -> OptionRow("⏹  Detener revisión de canales (${s.done} de ${s.total})") { com.danilo.fluxiptv.data.ChannelScanner.cancel() }
-                    s != null && s.dead.isNotEmpty() -> OptionRow("🚫  Ocultar los ${s.dead.size} canales caídos") { a.closeOptions(); a.hideDeadChannels() }
-                    else -> OptionRow("🔎  Revisar canales caídos de esta categoría") { a.closeOptions(); a.scanCategory() }
-                }
-            }
-            if (live) OptionRow("🔲  Multi-vista") { a.closeOptions(); a.openMultiView() }
-            if (live) OptionRow("⏸  Pausar / retroceder el vivo") { a.closeOptions(); a.openTsBar(togglePause = !a.isPausedNow) }
-            if (live) a.lastChannelName?.let { n -> OptionRow("↩  Canal anterior: $n") { a.closeOptions(); a.lastChannel() } }
-            if (live) OptionRow("⏩  Ir al vivo") { a.closeOptions(); a.goLive() }
-            if (live) OptionRow("⏺  Grabar este programa") { a.closeOptions(); a.recordCurrent() }
-            a.channelFormat?.let { f ->
-                val other = if (f == "HLS") "MPEG-TS" else "HLS"
-                OptionRow("🔁  Formato de este canal: $f → cambiar a $other") { a.closeOptions(); a.toggleChannelFormat() }
-            }
-            OptionRow("🖼  Formato de imagen") { a.cycleResize() }
-            OptionRow("🔊  Audio y subtítulos") { a.closeOptions(); a.openTracks() }
-            if (a.items.getOrNull(a.index)?.stream != null) OptionRow("✏️  Editar canal (nombre, logo, número)") { a.closeOptions(); a.openEdit() }
-            if (live && a.items.getOrNull(a.index)?.stream != null) OptionRow("🚫  Ocultar este canal") { a.closeOptions(); a.hideCurrentChannel() }
-            if (!live) OptionRow("⏩  Velocidad: ${a.fmtSpeed(a.speed)}") { a.cycleSpeed() }
-            OptionRow(if (a.statsOn) "📶  Ocultar estadísticas" else "📶  Estadísticas de conexión") { a.statsOn = !a.statsOn; a.closeOptions() }
-            OptionRow("⚙  Ajustes de la app") { a.closeOptions(); a.openAppSettings() }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (a.sleepEndAt > 0) "🌙 Temporizador: se apaga en ${a.sleepLeftMin} min" else "🌙 Temporizador para dormir",
-                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0 to "No", 15 to "15", 30 to "30", 60 to "60", 90 to "90").forEach { (m, label) ->
-                    val sel = (m == 0 && a.sleepEndAt == 0L)
-                    FocusBox(onClick = { a.setSleep(m) }, selected = sel, shape = RoundedCornerShape(12.dp)) { _ ->
-                        Text(if (m == 0) label else "$label min", color = Color.White, fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("En TV: mantén presionado OK para abrir este menú", color = FluxColors.TextDim, fontSize = 11.sp)
+        PRow("Enviar a la TV", if (a.items.getOrNull(a.index)?.stream == null) Modifier.focusRequester(focus) else Modifier, icon = "📺") {
+            a.closeOptions(); a.openCast()
         }
-    }
-}
-
-@Composable
-private fun OptionRow(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FocusBox(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 2.dp)) { _ ->
-        Text(text, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
+        val sc by com.danilo.fluxiptv.data.ChannelScanner.state.collectAsState()
+        if (live && a.items.count { it.stream != null } > 1) {
+            val s = sc
+            when {
+                s?.running == true -> PRow("Detener revisión de canales", icon = "⏹", value = "${s.done} de ${s.total}") { com.danilo.fluxiptv.data.ChannelScanner.cancel() }
+                s != null && s.dead.isNotEmpty() -> PRow("Ocultar los ${s.dead.size} canales caídos", icon = "🚫") { a.closeOptions(); a.hideDeadChannels() }
+                else -> PRow("Revisar canales caídos de esta categoría", icon = "🔎") { a.closeOptions(); a.scanCategory() }
+            }
+        }
+        if (live) {
+            PSection("En directo")
+            PRow("Multi-vista", icon = "🔲") { a.closeOptions(); a.openMultiView() }
+            PRow("Pausar / retroceder el vivo", icon = "⏸") { a.closeOptions(); a.openTsBar(togglePause = !a.isPausedNow) }
+            a.lastChannelName?.let { n -> PRow("Canal anterior", icon = "↩", value = n) { a.closeOptions(); a.lastChannel() } }
+            PRow("Ir al vivo", icon = "⏩") { a.closeOptions(); a.goLive() }
+            PRow("Grabar este programa", icon = "⏺") { a.closeOptions(); a.recordCurrent() }
+        }
+        PSection("Imagen y sonido")
+        a.channelFormat?.let { f ->
+            val other = if (f == "HLS") "MPEG-TS" else "HLS"
+            PRow("Formato de este canal", icon = "🔁", value = "$f → $other") { a.closeOptions(); a.toggleChannelFormat() }
+        }
+        PRow("Formato de imagen", icon = "🖼") { a.cycleResize() }
+        PRow("Audio y subtítulos", icon = "🔊") { a.closeOptions(); a.openTracks() }
+        if (!live) PRow("Velocidad", icon = "⏩", value = a.fmtSpeed(a.speed)) { a.cycleSpeed() }
+        PRow("Estadísticas de conexión", icon = "📶", check = a.statsOn) { a.statsOn = !a.statsOn; a.closeOptions() }
+        if (a.items.getOrNull(a.index)?.stream != null) {
+            PSection("Canal")
+            PRow("Editar canal (nombre, logo, número)", icon = "✏️") { a.closeOptions(); a.openEdit() }
+            if (live) PRow("Ocultar este canal", icon = "🚫") { a.closeOptions(); a.hideCurrentChannel() }
+        }
+        PRow("Ajustes de la app", icon = "⚙") { a.closeOptions(); a.openAppSettings() }
+        PSection(if (a.sleepEndAt > 0) "Temporizador: se apaga en ${a.sleepLeftMin} min" else "Temporizador para dormir")
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "No", 15 to "15", 30 to "30", 60 to "60", 90 to "90").forEach { (m, label) ->
+                PPill(if (m == 0) label else "$label min", selected = m == 0 && a.sleepEndAt == 0L) { a.setSleep(m) }
+            }
+        }
+        PNote("En la tele: mantén presionado OK para abrir este menú")
     }
 }
 
 @Composable
 private fun CastPanel(a: PlayerActivity) {
     val focus = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(Color(0xAA000000)).clickable { a.closeCast() }, contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 440.dp).fillMaxWidth(0.9f)
-                .background(FluxColors.Surface, RoundedCornerShape(20.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {} // no cerrar al tocar dentro
-                .padding(20.dp),
-        ) {
-            Text("Enviar a la TV", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("El celular y la TV deben estar en la misma red Wi-Fi", color = FluxColors.TextDim, fontSize = 12.sp)
-            Spacer(Modifier.height(14.dp))
-            if (a.castScanning) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = FluxColors.Accent, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Buscando televisores…", color = Color.White, fontSize = 14.sp)
-                }
-            } else if (a.castDevices.isEmpty()) {
-                Text(
-                    "No se encontró ninguna TV. Mi Box / Android TV: abre Flux en la TV. LG: revisa que \"LG Connect Apps\" / " +
-                        "\"Compartir pantalla y DLNA\" esté activo.",
-                    color = FluxColors.TextDim, fontSize = 13.sp,
-                )
+    PlayerPanel("Enviar a la TV", onDismiss = { a.closeCast() }, maxWidth = 460) {
+        PNote("El celular y la TV deben estar en la misma red Wi-Fi")
+        if (a.castScanning) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = ModernColors.Accent, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Buscando televisores…", color = Color.White, fontSize = 15.sp)
             }
-            a.castDevices.forEachIndexed { i, d ->
-                FocusBox(
-                    onClick = { a.castTo(d) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                        .then(if (i == 0) Modifier.focusRequester(focus) else Modifier),
-                ) { _ ->
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Cast, null, tint = FluxColors.Accent)
-                        Spacer(Modifier.width(12.dp))
-                        Text(d.name, color = Color.White, fontSize = 15.sp)
-                    }
-                }
-            }
-            LaunchedEffect(a.castDevices) { if (a.castDevices.isNotEmpty()) runCatching { focus.requestFocus() } }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvButton(onClick = { a.scanCast() }, enabled = !a.castScanning) { Text("Buscar de nuevo") }
-                if (a.castTarget != null) TvButton(onClick = { a.stopCast(); a.closeCast() }) { Text("Detener en la TV") }
-                TvButton(onClick = { a.closeCast() }) { Text("Cerrar") }
-            }
+        } else if (a.castDevices.isEmpty()) {
+            PNote(
+                "No se encontró ninguna TV. Mi Box / Android TV: abre Flux en la TV. LG: revisa que \"LG Connect Apps\" / " +
+                    "\"Compartir pantalla y DLNA\" esté activo.",
+            )
+        }
+        a.castDevices.forEachIndexed { i, d ->
+            PRow(d.name, if (i == 0) Modifier.focusRequester(focus) else Modifier, icon = "📺") { a.castTo(d) }
+        }
+        LaunchedEffect(a.castDevices) { if (a.castDevices.isNotEmpty()) runCatching { focus.requestFocus() } }
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PPill("Buscar de nuevo", enabled = !a.castScanning) { a.scanCast() }
+            if (a.castTarget != null) PPill("Detener en la TV") { a.stopCast(); a.closeCast() }
+            PPill("Cerrar") { a.closeCast() }
         }
     }
 }
@@ -422,106 +390,110 @@ private fun CastPanel(a: PlayerActivity) {
 private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
     val now = a.nowNext.firstOrNull()
     val next = a.nowNext.getOrNull(1)
-    val Display = com.danilo.fluxiptv.ui.FluxFonts.Display
-    // zócalo de transmisión: bloque con el número en el color del tema + panel sólido con el canal
+    val wide = com.danilo.fluxiptv.ui.isWide()
+    // barra translúcida redondeada abajo: logo, nombre, «● EN DIRECTO», programa con su avance y lo que sigue
     Box(
         Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF20B0E14))))
-            .padding(start = 40.dp, end = 40.dp, top = 56.dp, bottom = 32.dp),
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+            .padding(start = if (wide) 40.dp else 10.dp, end = if (wide) 40.dp else 10.dp, top = 48.dp, bottom = if (wide) 30.dp else 16.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-            Box(
-                Modifier.width(120.dp).fillMaxHeight()
-                    .background(FluxColors.Accent, RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(item.num.toString(), color = FluxColors.Bg, fontSize = 40.sp, fontFamily = Display,
-                    fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(barColor())
+                .padding(horizontal = if (wide) 24.dp else 14.dp, vertical = if (wide) 18.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(width = if (wide) 112.dp else 72.dp, height = if (wide) 70.dp else 46.dp)
+                        .clip(RoundedCornerShape(14.dp)).background(Color(0x14FFFFFF)).padding(8.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Logo(item.logo, Modifier.fillMaxSize(), fallback = item.title) }
+                Spacer(Modifier.height(6.dp))
+                Text(item.num.toString(), color = ModernColors.TextDim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
-            Row(
-                Modifier.weight(1f)
-                    .background(FluxColors.Surface, RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Logo(item.logo, Modifier.size(width = 96.dp, height = 60.dp), fallback = item.title)
-                Spacer(Modifier.width(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // en vivo: nombre limpio y la bandera del país (la calidad la dan las etiquetas del video)
-                        val parts = androidx.compose.runtime.remember(item.title, item.isLive) { if (item.isLive) com.danilo.fluxiptv.ui.channelParts(item.title) else null }
-                        Text(parts?.title ?: item.title, color = Color.White, fontSize = 32.sp, fontFamily = Display, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        parts?.flag?.let { Spacer(Modifier.width(12.dp)); Text(it, fontSize = 24.sp) }
-                        Spacer(Modifier.width(14.dp))
-                        LiveChip(a)
-                        a.qualityTags.forEach { t ->
-                            Spacer(Modifier.width(8.dp))
-                            QualityTag(t)
-                        }
-                    }
-                    a.variantFrom?.let { o ->
-                        Text("Versión alternativa por cortes. Original: ${o.name} (volver desde Opciones)",
-                            color = FluxColors.Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.width(if (wide) 22.dp else 12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // en vivo: nombre limpio y la bandera del país (la calidad la dan las etiquetas del video)
+                    val parts = remember(item.title, item.isLive) { if (item.isLive) com.danilo.fluxiptv.ui.channelParts(item.title) else null }
+                    Text(parts?.title ?: item.title, color = Color.White, fontSize = if (wide) 28.sp else 19.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    parts?.flag?.let { Spacer(Modifier.width(10.dp)); Text(it, fontSize = if (wide) 22.sp else 16.sp) }
+                    if (wide) a.qualityTags.forEach { t -> Spacer(Modifier.width(8.dp)); QualityTag(t) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LiveBadge(a)
                     if (now != null) {
-                        val t = System.currentTimeMillis()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(now.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            Spacer(Modifier.width(14.dp))
-                            val left = ((now.stop - t) / 60_000).coerceAtLeast(0)
-                            Text("${hhmm(now.start)} a ${hhmm(now.stop)} · " + (if (left >= 60) "quedan ${left / 60} h ${left % 60} min" else "quedan $left min"),
-                                color = FluxColors.TextDim, fontSize = 15.sp, maxLines = 1)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        ProgressLine(((t - now.start).toFloat() / (now.stop - now.start).coerceAtLeast(1)), Modifier.widthIn(max = 520.dp))
-                        next?.let {
-                            Spacer(Modifier.height(6.dp))
-                            Text("Después, ${hhmm(it.start)}  ${it.title}", color = FluxColors.TextDim, fontSize = 15.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    } else {
-                        Text("Sin guía de programación", color = FluxColors.TextDim, fontSize = 15.sp)
-                    }
-                    a.signalLevel?.let { lv ->
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).background(
-                                when (lv) { 0 -> Color(0xFF3DDC84); 1 -> Color(0xFFF5C044); else -> Color(0xFFFF5A5A) },
-                                RoundedCornerShape(50),
-                            ))
-                            Spacer(Modifier.width(8.dp))
-                            Text(a.signalText, color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1)
-                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(now.title, color = Color.White, fontSize = if (wide) 18.sp else 15.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                a.variantFrom?.let { o ->
+                    Spacer(Modifier.height(4.dp))
+                    Text("Versión alternativa por cortes. Original: ${o.name} (volver desde Opciones)",
+                        color = ModernColors.Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(8.dp))
+                if (now != null) {
+                    val t = System.currentTimeMillis()
+                    Row(Modifier.widthIn(max = 640.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(hhmm(now.start), color = ModernColors.TextDim, fontSize = 13.sp, maxLines = 1)
+                        PBar(PlayerLook.progress(now.start, now.stop, t), Modifier.weight(1f).padding(horizontal = 10.dp))
+                        Text(hhmm(now.stop), color = ModernColors.TextDim, fontSize = 13.sp, maxLines = 1)
+                        Spacer(Modifier.width(14.dp))
+                        Text(PlayerLook.left(now.stop, t), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    }
+                    next?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text("A continuación  ·  ${hhmm(it.start)}  ${it.title}", color = ModernColors.TextDim, fontSize = 14.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    Text("Sin guía de programación", color = ModernColors.TextDim, fontSize = 14.sp)
+                }
+                a.signalLevel?.let { lv ->
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).background(
+                            when (lv) { 0 -> Color(0xFF3DDC84); 1 -> Color(0xFFF5C044); else -> Color(0xFFFF5A5A) },
+                            RoundedCornerShape(50),
+                        ))
+                        Spacer(Modifier.width(8.dp))
+                        Text(a.signalText, color = ModernColors.TextDim, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+            if (wide) {
                 // reloj: la hora local, grande, siempre a la vista en el cartel
                 val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
                     while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
                 }
                 Spacer(Modifier.width(20.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(hhmm(clock), color = Color.White, fontSize = 34.sp, fontFamily = Display, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(hhmm(clock), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(
                         java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("es")).format(java.util.Date(clock))
                             .replaceFirstChar { it.uppercase() },
-                        color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1,
+                        color = ModernColors.TextDim, fontSize = 13.sp, maxLines = 1,
                     )
                     // todo lo demás (favorito, multivista, grabar, audio, formato…) está en este menú
                     Spacer(Modifier.height(10.dp))
-                    Text("☰  Opciones (OK)", color = FluxColors.Bg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                        modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
+                    Text("Opciones  OK", color = ModernColors.OnFocused, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White)
                             .clickable { a.showBanner = false; a.openOptions() }
-                            .padding(horizontal = 12.dp, vertical = 6.dp))
+                            .padding(horizontal = 12.dp, vertical = 5.dp))
+                    a.lastChannelName?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text("→  $it", color = ModernColors.TextDim, fontSize = 12.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
+                    }
                 }
-                a.lastChannelName?.let {
-                    Spacer(Modifier.width(16.dp))
-                    Text("Flecha derecha: volver a\n$it", color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 2,
-                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                        modifier = Modifier.widthIn(max = 230.dp))
-                }
+            } else {
+                Spacer(Modifier.width(8.dp))
+                Text("⋯", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { a.showBanner = false; a.openOptions() }.padding(8.dp))
             }
         }
     }
@@ -532,30 +504,33 @@ private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
 private fun TimeshiftBar(a: PlayerActivity, modifier: Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { focus.requestFocus() } }
-    Column(
+    Box(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0000000))))
-            .padding(horizontal = 32.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
+            .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 24.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(a.items.getOrNull(a.index)?.title ?: "", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            a.tsInfo.ifEmpty { if (a.isPausedNow) "⏸ En pausa" else "● En vivo" },
-            color = if (a.liveLagSec >= 5 || a.tsPaused) FluxColors.Accent else FluxColors.Live, fontSize = 14.sp,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            TvButton(onClick = { a.tsSeek(-300_000L) }) { Text("−5 min") }
-            TvButton(onClick = { a.tsSeek(-30_000L) }) { Text("⏪ 30 s") }
-            TvButton(onClick = { a.tsTogglePause() }, modifier = Modifier.focusRequester(focus)) {
-                Text(if (a.isPausedNow) "▶ Seguir" else "⏸ Pausa")
+        Column(
+            Modifier.clip(RoundedCornerShape(24.dp)).background(barColor()).padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(a.items.getOrNull(a.index)?.title ?: "", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                a.tsInfo.ifEmpty { if (a.isPausedNow) "En pausa" else "●  EN DIRECTO" },
+                color = if (a.liveLagSec >= 5 || a.tsPaused) ModernColors.Accent else ModernColors.Live, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                PPill("−5 min", big = true) { a.tsSeek(-300_000L) }
+                PPill("⏪  30 s", big = true) { a.tsSeek(-30_000L) }
+                PPill(if (a.isPausedNow) "▶  Seguir" else "⏸  Pausa", Modifier.focusRequester(focus), big = true) { a.tsTogglePause() }
+                PPill("30 s  ⏩", big = true) { a.tsSeek(30_000L) }
+                PPill("●  En vivo", big = true) { a.goLive(); a.closeTsBar() }
             }
-            TvButton(onClick = { a.tsSeek(30_000L) }) { Text("30 s ⏩") }
-            TvButton(onClick = { a.goLive(); a.closeTsBar() }) { Text("● En vivo") }
+            Spacer(Modifier.height(10.dp))
+            Text("Atrás: ocultar esta barra (sigue en pausa o en diferido)", color = ModernColors.TextDim, fontSize = 12.sp)
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Atrás: ocultar esta barra (sigue en pausa o en diferido)", color = FluxColors.TextDim, fontSize = 11.sp)
     }
 }
 
@@ -577,31 +552,31 @@ private fun ChannelListPanel(a: PlayerActivity) {
     // al cambiar de categoría, volver arriba de la lista
     LaunchedEffect(a.listCat) { if (a.listStreams.none { it.streamId == playingId }) chState.scrollToItem(0) }
     Row(
-        Modifier.fillMaxHeight().width(620.dp)
-            .background(Brush.horizontalGradient(listOf(Color(0xFA080A12), Color(0xF00D1020))), RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+        Modifier.fillMaxHeight().width(620.dp).padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+            .clip(RoundedCornerShape(24.dp)).background(panelColor())
             .padding(vertical = 14.dp),
     ) {
         // categorías (← desde los canales)
         Column(Modifier.width(210.dp).fillMaxHeight()) {
-            Text("Categorías", color = FluxColors.TextDim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+            Text("CATEGORÍAS", color = ModernColors.TextDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
             val selReq = remember { FocusRequester() }
             LazyColumn(state = catState, modifier = Modifier.categoryEnter(catState, "c_", a.listCat, selReq).fillMaxSize()) {
                 itemsIndexed(a.listCats, key = { _, c -> "c_" + c.categoryId }) { ci, c ->
+                    val sel = c.categoryId == a.listCat
                     FocusBox(
                         onClick = { a.browseListCategory(c.categoryId, immediate = true) },
                         onFocus = { a.browseListCategory(c.categoryId) },
-                        selected = c.categoryId == a.listCat,
+                        shape = RowShape,
                         modifier = Modifier.wrapNav(catWrap, ci, a.listCats.size)
-                            .then(if (c.categoryId == a.listCat) Modifier.focusRequester(selReq) else Modifier)
-                            .fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
+                            .then(if (sel) Modifier.focusRequester(selReq) else Modifier)
+                            .fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
                     ) { f ->
-                        if (c.categoryId == a.listCat && !f) Box(
-                            Modifier.align(Alignment.CenterStart).width(3.dp).height(20.dp).background(FluxColors.Accent, RoundedCornerShape(2.dp))
-                        )
-                        Text(com.danilo.fluxiptv.ui.cleanCategoryName(c.name), color = if (f || c.categoryId == a.listCat) Color.White else FluxColors.TextDim, fontSize = 15.sp,
-                            fontWeight = if (c.categoryId == a.listCat) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+                        Text(com.danilo.fluxiptv.ui.cleanCategoryName(c.name),
+                            color = if (f) ModernColors.OnFocused else if (sel) Color.White else ModernColors.TextDim, fontSize = 15.sp,
+                            fontWeight = if (sel || f) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().clip(RowShape).background(rowBg(f, sel)).padding(horizontal = 14.dp, vertical = 10.dp))
                     }
                 }
             }
@@ -609,7 +584,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
         // canales de la categoría elegida
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Text(a.listCats.firstOrNull { it.categoryId == a.listCat }?.name?.let { com.danilo.fluxiptv.ui.cleanCategoryName(it) } ?: "Canales",
-                color = Color.White, fontSize = 22.sp, fontFamily = com.danilo.fluxiptv.ui.FluxFonts.Display,
+                color = Color.White, fontSize = 22.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
             Text(
@@ -619,7 +594,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
                     scan.dead.isEmpty() -> "revisados: todos funcionan 👍"
                     else -> "${scan.dead.size} caídos (Opciones → ocultarlos)"
                 } else "${a.listStreams.size} canales. Flecha izquierda: categorías. Atrás: cerrar",
-                color = if (scan?.running == true) FluxColors.Accent else FluxColors.TextDim, fontSize = 13.sp,
+                color = if (scan?.running == true) ModernColors.Accent else ModernColors.TextDim, fontSize = 13.sp,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp))
             if (a.listStreams.isEmpty()) Text("No hay canales aquí", color = FluxColors.TextDim, fontSize = 13.sp,
                 modifier = Modifier.padding(14.dp))
@@ -629,22 +604,25 @@ private fun ChannelListPanel(a: PlayerActivity) {
                     val isPlaying = s.streamId == playingId
                     FocusBox(
                         onClick = { a.playFromList(s) },
-                        modifier = Modifier.wrapNav(chWrap, i, a.listStreams.size).fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)
+                        shape = RowShape,
+                        modifier = Modifier.wrapNav(chWrap, i, a.listStreams.size).fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
                             .then(if (isPlaying || (playingId == null && i == 0)) Modifier.focusRequester(focus) else Modifier),
-                        selected = isPlaying,
-                    ) { _ ->
-                        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.num.toString(), color = if (isPlaying) FluxColors.Accent else FluxColors.TextDim, fontSize = 12.sp,
+                    ) { f ->
+                        val fg = if (f) ModernColors.OnFocused else Color.White
+                        val dim = if (f) ModernColors.OnFocused.copy(alpha = 0.6f) else ModernColors.TextDim
+                        Row(Modifier.fillMaxWidth().clip(RowShape).background(rowBg(f, isPlaying)).padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.num.toString(), color = if (isPlaying && !f) ModernColors.Accent else dim, fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.width(40.dp))
                             Logo(s.logo, Modifier.size(width = 52.dp, height = 34.dp), fallback = s.name)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(s.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false))
+                                    Text(s.name, color = fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (isPlaying || f) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false))
                                     if (isPlaying) {
                                         Spacer(Modifier.width(8.dp))
-                                        Text("● VIENDO", color = FluxColors.Live, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                                        Text("● VIENDO", color = ModernColors.Live, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                                     }
                                     fails[s.streamId]?.let { t ->
                                         Spacer(Modifier.width(8.dp))
@@ -654,10 +632,10 @@ private fun ChannelListPanel(a: PlayerActivity) {
                                     }
                                 }
                                 if (prog != null) {
-                                    Text(prog.title, color = FluxColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(prog.title, color = dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(4.dp))
-                                    val t = System.currentTimeMillis()
-                                    ProgressLine((t - prog.start).toFloat() / (prog.stop - prog.start).coerceAtLeast(1))
+                                    PBar(PlayerLook.progress(prog.start, prog.stop, System.currentTimeMillis()), height = 3,
+                                        color = if (f) ModernColors.OnFocused else ModernColors.Accent)
                                 }
                             }
                         }
@@ -668,6 +646,11 @@ private fun ChannelListPanel(a: PlayerActivity) {
     }
 }
 
+private val RowShape = RoundedCornerShape(12.dp)
+/** Fondo de una fila de lista: blanca con el foco, apenas marcada si es la elegida */
+private fun rowBg(focused: Boolean, selected: Boolean) =
+    if (focused) ModernColors.SurfaceFocused else if (selected) Color(0x1FFFFFFF) else Color.Transparent
+
 @Composable
 private fun SimpleChannelList(a: PlayerActivity) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (a.index - 4).coerceAtLeast(0))
@@ -675,23 +658,29 @@ private fun SimpleChannelList(a: PlayerActivity) {
     val wrap = com.danilo.fluxiptv.ui.rememberWrapNav(state)
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(
-        Modifier.fillMaxHeight().width(400.dp).background(Color(0xF00B0D12)).padding(vertical = 16.dp),
+        Modifier.fillMaxHeight().width(400.dp).padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+            .clip(RoundedCornerShape(24.dp)).background(panelColor()).padding(vertical = 14.dp),
     ) {
-        Text("Canales", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+        Text(if (a.items.firstOrNull()?.isLive == false) "Episodios" else "Canales", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             itemsIndexed(a.items, key = { i, it -> "${it.stream?.streamId ?: it.directUrl}#$i" }) { i, it ->
                 FocusBox(
                     onClick = { a.closeList(); a.play(i) },
+                    shape = RowShape,
                     modifier = Modifier.wrapNav(wrap, i, a.items.size).fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
                         .then(if (i == a.index) Modifier.focusRequester(focus) else Modifier),
-                    selected = i == a.index,
-                ) { _ ->
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(it.num.toString(), color = FluxColors.TextDim, fontSize = 13.sp, modifier = Modifier.width(44.dp))
+                ) { f ->
+                    Row(Modifier.fillMaxWidth().clip(RowShape).background(rowBg(f, i == a.index)).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(it.num.toString(), color = if (f) ModernColors.OnFocused.copy(alpha = 0.6f) else ModernColors.TextDim, fontSize = 13.sp,
+                            modifier = Modifier.width(44.dp))
                         Logo(it.logo, Modifier.size(width = 52.dp, height = 34.dp), fallback = it.title)
                         Spacer(Modifier.width(12.dp))
-                        Text(it.title, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(it.title, color = if (f) ModernColors.OnFocused else Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (f || i == a.index) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                        if (i == a.index) Text("▶", color = if (f) ModernColors.OnFocused else ModernColors.Accent, fontSize = 14.sp,
+                            modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -708,61 +697,39 @@ private fun TracksPanel(a: PlayerActivity) {
     val subs = remember(tick) { a.trackList(androidx.media3.common.C.TRACK_TYPE_TEXT) }
     val size = remember(tick) { TrackPrefs.subSize(a) }
     LaunchedEffect(Unit) { delay(80); runCatching { focus.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xAA000000)).clickable { a.closeTracks() }, contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f).fillMaxHeight(0.94f)
-                .background(FluxColors.Surface, RoundedCornerShape(20.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Text("🔊 Audio", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            if (audio.isEmpty()) Text("Este canal tiene una sola pista de audio", color = FluxColors.TextDim, fontSize = 13.sp)
-            audio.forEachIndexed { i, t ->
-                OptionRow((if (t.selected) "✓  " else "     ") + t.label, if (i == 0) Modifier.focusRequester(focus) else Modifier) {
-                    a.selectTrack(t, androidx.media3.common.C.TRACK_TYPE_AUDIO)
-                }
+    PlayerPanel("Audio y subtítulos", onDismiss = { a.closeTracks() }) {
+        PSection("Audio")
+        if (audio.isEmpty()) PNote("Este canal tiene una sola pista de audio")
+        audio.forEachIndexed { i, t ->
+            PRow(t.label, if (i == 0) Modifier.focusRequester(focus) else Modifier, check = t.selected) {
+                a.selectTrack(t, androidx.media3.common.C.TRACK_TYPE_AUDIO)
             }
-            Spacer(Modifier.height(10.dp))
-            Text("💬 Subtítulos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            if (subs.isEmpty()) Text("No hay subtítulos disponibles aquí", color = FluxColors.TextDim, fontSize = 13.sp)
-            subs.forEachIndexed { i, t ->
-                OptionRow((if (t.selected) "✓  " else "     ") + t.label,
-                    if (audio.isEmpty() && i == 0) Modifier.focusRequester(focus) else Modifier) {
-                    a.selectTrack(t, androidx.media3.common.C.TRACK_TYPE_TEXT)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            val auto = remember(tick) { a.autoSubsOn }
-            OptionRow(if (auto) "✓  Automáticos con audio en inglés" else "     Automáticos con audio en inglés") {
-                a.setAutoSubs(!auto)
-            }
-            // películas y series: buscar subtítulos en internet
-            if (a.items.getOrNull(a.index)?.isLive == false) {
-                OptionRow("🔎  Buscar subtítulos en español (internet)") { a.searchSubs() }
-                a.subsMsg?.let { Text(it, color = FluxColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp)) }
-                a.subsResults?.forEach { r ->
-                    OptionRow("⬇  ${r.release.take(60)}  ·  ${r.downloads} descargas") { a.useSub(r) }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("Tamaño de subtítulos", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Normal", "Grande", "Muy grande").forEachIndexed { i, label ->
-                    FocusBox(
-                        onClick = { a.setSubSize(i) }, selected = size == i, shape = RoundedCornerShape(12.dp),
-                        modifier = if (audio.isEmpty() && subs.isEmpty() && i == 0) Modifier.focusRequester(focus) else Modifier,
-                    ) { _ ->
-                        Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("El idioma que elijas se recuerda para los próximos canales y películas.", color = FluxColors.TextDim, fontSize = 11.sp)
         }
+        PSection("Subtítulos")
+        if (subs.isEmpty()) PNote("No hay subtítulos disponibles aquí")
+        subs.forEachIndexed { i, t ->
+            PRow(t.label, if (audio.isEmpty() && i == 0) Modifier.focusRequester(focus) else Modifier, check = t.selected) {
+                a.selectTrack(t, androidx.media3.common.C.TRACK_TYPE_TEXT)
+            }
+        }
+        val auto = remember(tick) { a.autoSubsOn }
+        PRow("Automáticos con audio en inglés", check = auto) { a.setAutoSubs(!auto) }
+        // películas y series: buscar subtítulos en internet
+        if (a.items.getOrNull(a.index)?.isLive == false) {
+            PRow("Buscar subtítulos en español (internet)", icon = "🔎") { a.searchSubs() }
+            a.subsMsg?.let { PNote(it) }
+            a.subsResults?.forEach { r ->
+                PRow(r.release.take(60), icon = "⬇", value = "${r.downloads} descargas") { a.useSub(r) }
+            }
+        }
+        PSection("Tamaño de subtítulos")
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Normal", "Grande", "Muy grande").forEachIndexed { i, label ->
+                PPill(label, selected = size == i,
+                    modifier = if (audio.isEmpty() && subs.isEmpty() && i == 0) Modifier.focusRequester(focus) else Modifier) { a.setSubSize(i) }
+            }
+        }
+        PNote("El idioma que elijas se recuerda para los próximos canales y películas.")
     }
 }
 
@@ -772,35 +739,32 @@ private fun CodePanel(a: PlayerActivity, d: DlnaDevice) {
     var code by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(100); runCatching { focus.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xAA000000)), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth(0.9f)
-                .background(FluxColors.Surface, RoundedCornerShape(20.dp)).padding(20.dp),
-        ) {
-            Text("Conectar con ${d.name}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Escribe el código de 4 dígitos que aparece en la TV: Flux → Ajustes → Control remoto desde el celular. " +
-                    "Solo se pide la primera vez.",
-                color = FluxColors.TextDim, fontSize = 13.sp,
-            )
-            Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.OutlinedTextField(
-                value = code, onValueChange = { code = it.filter(Char::isDigit).take(6) }, singleLine = true,
-                label = { Text("Código") },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
-                ),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvButton(enabled = code.length >= 4, onClick = { a.submitCode(code) }) { Text("Conectar") }
-                TvButton(onClick = { a.submitCode("") }) { Text("Cancelar") }
-            }
+    PlayerPanel("Conectar con ${d.name}", onDismiss = { a.submitCode("") }, maxWidth = 440) {
+        PNote(
+            "Escribe el código de 4 dígitos que aparece en la TV: Flux → Ajustes → Control remoto desde el celular. " +
+                "Solo se pide la primera vez.",
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = code, onValueChange = { code = it.filter(Char::isDigit).take(6) }, singleLine = true,
+            label = { Text("Código") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+            ),
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp).focusRequester(focus),
+        )
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PPill("Conectar", primary = code.length >= 4, enabled = code.length >= 4) { a.submitCode(code) }
+            PPill("Cancelar") { a.submitCode("") }
         }
     }
 }
+
+@Composable
+private fun fieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = ModernColors.Accent, cursorColor = ModernColors.Accent,
+    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+)
 
 /** Menú rápido con OK: todas las opciones a la vista; se recorren con ← → y se eligen con OK */
 private class QuickAction(val icon: String, val label: String, val run: () -> Unit)
@@ -815,49 +779,54 @@ private fun VodSeekBar(a: PlayerActivity, modifier: Modifier) {
     }
     val dur = a.vodDuration
     val target = a.seekTarget
-    val diff = target - now
+    val wide = com.danilo.fluxiptv.ui.isWide()
     Column(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF5000000))))
-            .padding(start = 40.dp, end = 40.dp, top = 48.dp, bottom = 26.dp),
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Color(0xE6000000))))
+            .padding(start = if (wide) 48.dp else 16.dp, end = if (wide) 48.dp else 16.dp, top = 56.dp, bottom = if (wide) 30.dp else 18.dp),
     ) {
+        Text(a.items.getOrNull(a.index)?.title ?: "", color = ModernColors.TextDim, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(PlayerActivity.fmt(target), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(PlayerActivity.fmt(target), color = Color.White, fontSize = if (wide) 40.sp else 30.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(14.dp))
-            val sign = if (diff >= 0) "+" else "−"
-            val ad = kotlin.math.abs(diff) / 1000
-            val txt = when {
-                ad >= 3600 -> "%d h %02d min".format(ad / 3600, ad % 3600 / 60)
-                ad >= 60 -> "%d min %02d s".format(ad / 60, ad % 60)
-                else -> "$ad s"
-            }
-            Text("$sign$txt", color = FluxColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 5.dp))
+            Text(PlayerLook.jump(target - now), color = ModernColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 6.dp))
             Spacer(Modifier.weight(1f))
-            if (dur > 0) Text("${PlayerActivity.fmt(now)} / ${PlayerActivity.fmt(dur)}", color = FluxColors.TextDim, fontSize = 15.sp,
-                modifier = Modifier.padding(bottom = 5.dp))
+            if (dur > 0) Text("${PlayerActivity.fmt(now)} / ${PlayerActivity.fmt(dur)}", color = ModernColors.TextDim, fontSize = 15.sp,
+                modifier = Modifier.padding(bottom = 6.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         if (dur > 0) {
             val fNow = (now.toFloat() / dur).coerceIn(0f, 1f)
             val fTo = (target.toFloat() / dur).coerceIn(0f, 1f)
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(20.dp)) {
                 val w = maxWidth
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).background(Color(0x40FFFFFF), RoundedCornerShape(3.dp)))
-                // lo ya visto
-                Box(Modifier.align(Alignment.CenterStart).width(w * fNow).height(6.dp).background(Color(0x99FFFFFF), RoundedCornerShape(3.dp)))
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).background(Color(0x33FFFFFF), RoundedCornerShape(3.dp)))
+                // lo ya visto, en azul
+                Box(Modifier.align(Alignment.CenterStart).width(w * fNow).height(6.dp).background(ModernColors.Accent, RoundedCornerShape(3.dp)))
                 // el tramo que se va a saltar
                 val from = minOf(fNow, fTo); val len = kotlin.math.abs(fTo - fNow)
                 Box(Modifier.align(Alignment.CenterStart).padding(start = w * from).width(w * len).height(6.dp)
-                    .background(FluxColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(3.dp)))
+                    .background(Color.White.copy(alpha = 0.45f), RoundedCornerShape(3.dp)))
                 // el punto elegido
-                Box(Modifier.align(Alignment.CenterStart).padding(start = (w * fTo - 9.dp).coerceAtLeast(0.dp)).size(18.dp)
-                    .background(FluxColors.Accent, androidx.compose.foundation.shape.CircleShape))
+                Box(Modifier.align(Alignment.CenterStart).padding(start = (w * fTo - 10.dp).coerceAtLeast(0.dp)).size(20.dp)
+                    .background(Color.White, androidx.compose.foundation.shape.CircleShape))
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("← → mover (mantener: más rápido) · ↑ ↓ 10 min · 1-9: ir al 10 %…90 % · OK: ir ahora · Atrás: cancelar",
-            color = FluxColors.TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(14.dp))
+        // ayuda en botones redondos (no se enfocan: el control remoto mueve la barra)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            listOf("← →" to "mover", "↑ ↓" to "10 min", "1-9" to "10 %…90 %", "OK" to "ir ahora", "Atrás" to "cancelar").forEach { (k, t) ->
+                Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x26FFFFFF)).padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(k, color = ModernColors.OnFocused, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 8.dp, vertical = 3.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t, color = Color.White, fontSize = 13.sp)
+                }
+            }
+        }
     }
 }
 
@@ -868,6 +837,7 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
     val paused = a.tsPaused || a.isPausedNow
+    val wide = com.danilo.fluxiptv.ui.isWide()
     val actions = buildList {
         if (live) {
             add(QuickAction("📋", "Canales") { a.quick { a.openList() } })
@@ -893,28 +863,41 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
     }
     Column(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF5000000))))
-            .padding(top = 40.dp, bottom = 22.dp),
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Color(0xE6000000))))
+            .padding(top = 48.dp, bottom = if (wide) 24.dp else 14.dp),
     ) {
         if (item != null) {
-            Row(Modifier.padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (live) {
-                    Text(item.num.toString(), color = FluxColors.Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(14.dp))
-                }
-                Logo(item.logo, Modifier.size(width = 80.dp, height = 50.dp), fallback = item.title)
+            Row(Modifier.padding(horizontal = if (wide) 48.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(width = if (wide) 96.dp else 64.dp, height = if (wide) 60.dp else 40.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)).padding(6.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Logo(item.logo, Modifier.fillMaxSize(), fallback = item.title) }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (live) com.danilo.fluxiptv.ui.channelParts(item.title).let { p -> p.title + (p.flag?.let { "  $it" } ?: "") } else item.title,
-                        color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (live) {
+                            Text(item.num.toString(), color = ModernColors.TextDim, fontSize = if (wide) 20.sp else 16.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(if (live) com.danilo.fluxiptv.ui.channelParts(item.title).let { p -> p.title + (p.flag?.let { "  $it" } ?: "") } else item.title,
+                            color = Color.White, fontSize = if (wide) 22.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false))
+                        if (live) { Spacer(Modifier.width(12.dp)); LiveBadge(a) }
+                    }
                     val now = a.nowNext.firstOrNull()
                     if (live && now != null) {
-                        Text("${hhmm(now.start)} - ${hhmm(now.stop)}  ${now.title}", color = FluxColors.Text.copy(alpha = 0.8f), fontSize = 14.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(5.dp))
-                        ProgressLine((System.currentTimeMillis() - now.start).toFloat() / (now.stop - now.start).coerceAtLeast(1), Modifier.widthIn(max = 480.dp))
+                        val t = System.currentTimeMillis()
+                        Spacer(Modifier.height(4.dp))
+                        Text(now.title, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PBar(PlayerLook.progress(now.start, now.stop, t), Modifier.weight(1f))
+                            Spacer(Modifier.width(12.dp))
+                            Text(PlayerLook.left(now.stop, t), color = ModernColors.TextDim, fontSize = 12.sp, maxLines = 1)
+                        }
                     } else if (!live) {
-                        Text(a.vodProgress, color = FluxColors.TextDim, fontSize = 13.sp)
+                        Text(a.vodProgress, color = ModernColors.TextDim, fontSize = 13.sp)
                     }
                     // la calidad real del video que se está viendo (resolución, fps, códec, audio)
                     if (!live && (a.qualityTags.isNotEmpty() || a.videoRes.isNotEmpty())) {
@@ -923,43 +906,45 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
                             a.qualityTags.forEachIndexed { i, t -> if (i > 0) Spacer(Modifier.width(6.dp)); QualityTag(t) }
                             if (a.videoRes.isNotEmpty()) {
                                 Spacer(Modifier.width(10.dp))
-                                Text(a.videoRes, color = FluxColors.TextDim, fontSize = 13.sp)
+                                Text(a.videoRes, color = ModernColors.TextDim, fontSize = 13.sp)
                             }
                         }
                     }
                 }
-                if (live) LiveChip(a)
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
         }
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = if (wide) 40.dp else 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 2.dp),
         ) {
             items(actions.size) { i ->
                 val q = actions[i]
-                val shape = RoundedCornerShape(16.dp)
-                FocusBox(
-                    onClick = q.run, shape = shape, scaleOnFocus = 1.08f,
-                    modifier = Modifier.width(96.dp).height(84.dp)
-                        .background(Color(0x1FFFFFFF), shape)
-                        .then(if (i == 0) Modifier.focusRequester(focus) else Modifier),
-                ) { f ->
-                    Column(
-                        Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(q.icon, fontSize = 24.sp, color = Color.White)
-                        Spacer(Modifier.height(4.dp))
-                        Text(q.label, color = if (f) Color.White else FluxColors.Text.copy(alpha = 0.8f), fontSize = 11.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (f) FontWeight.Bold else FontWeight.Normal)
+                var f by remember { mutableStateOf(false) }
+                Column(Modifier.width(if (wide) 92.dp else 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // botón redondo: blanco con el foco
+                    FocusBox(
+                        onClick = q.run, shape = androidx.compose.foundation.shape.CircleShape, scaleOnFocus = 1.1f,
+                        modifier = Modifier.onFocusChanged { f = it.isFocused }.size(if (wide) 64.dp else 54.dp)
+                            .then(if (i == 0) Modifier.focusRequester(focus) else Modifier),
+                    ) { focused ->
+                        Box(
+                            Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (focused) ModernColors.SurfaceFocused else Color(0x26FFFFFF)),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(q.icon, fontSize = if (wide) 24.sp else 20.sp, color = if (focused) ModernColors.OnFocused else Color.White) }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(q.label, color = if (f) Color.White else ModernColors.TextDim, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("← → para moverte · OK para elegir · Atrás para cerrar", color = FluxColors.TextDim, fontSize = 11.sp,
-            modifier = Modifier.padding(horizontal = 32.dp))
+        if (wide) {
+            Spacer(Modifier.height(8.dp))
+            Text("← → para moverte · OK para elegir · Atrás para cerrar", color = ModernColors.TextDim, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 48.dp))
+        }
     }
 }
 
@@ -973,37 +958,28 @@ private fun EditChannelPanel(a: PlayerActivity) {
     val item = a.items.getOrNull(a.index)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(100); runCatching { focus.requestFocus() } }
-    val colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = FluxColors.Accent, cursorColor = FluxColors.Accent)
-    Box(Modifier.fillMaxSize().background(Color(0xAA000000)), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth(0.92f)
-                .background(FluxColors.Surface, RoundedCornerShape(20.dp)).padding(20.dp),
-        ) {
-            Text("✏️ Editar canal", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Original: ${item?.stream?.name ?: ""}", color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.OutlinedTextField(
-                value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Nombre (vacío = el original)") },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus), colors = colors,
-            )
-            Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.OutlinedTextField(
-                value = logo, onValueChange = { logo = it }, singleLine = true, label = { Text("URL del logo (vacío = el original)") },
-                modifier = Modifier.fillMaxWidth(), colors = colors,
-            )
-            Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.OutlinedTextField(
-                value = num, onValueChange = { num = it.filter(Char::isDigit).take(4) }, singleLine = true,
-                label = { Text("Número en Favoritos (opcional)") },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(), colors = colors,
-            )
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvButton(onClick = { a.saveEdit(name, logo, num) }) { Text("Guardar", fontWeight = FontWeight.Bold) }
-                TvButton(onClick = { a.saveEdit("", "", "") }) { Text("Restaurar original") }
-                TvButton(onClick = { a.closeEdit() }) { Text("Cancelar") }
-            }
+    val colors = fieldColors()
+    val field = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+    PlayerPanel("Editar canal", onDismiss = { a.closeEdit() }) {
+        PNote("Original: ${item?.stream?.name ?: ""}")
+        androidx.compose.material3.OutlinedTextField(
+            value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Nombre (vacío = el original)") },
+            modifier = field.focusRequester(focus), colors = colors,
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = logo, onValueChange = { logo = it }, singleLine = true, label = { Text("URL del logo (vacío = el original)") },
+            modifier = field, colors = colors,
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = num, onValueChange = { num = it.filter(Char::isDigit).take(4) }, singleLine = true,
+            label = { Text("Número en Favoritos (opcional)") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            modifier = field, colors = colors,
+        )
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PPill("Guardar", primary = true) { a.saveEdit(name, logo, num) }
+            PPill("Restaurar original") { a.saveEdit("", "", "") }
+            PPill("Cancelar") { a.closeEdit() }
         }
     }
 }
