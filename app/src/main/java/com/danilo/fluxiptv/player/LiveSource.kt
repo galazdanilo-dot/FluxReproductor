@@ -77,6 +77,18 @@ class PlayerSource {
         return true
     }
 
+    /**
+     * Suelta del todo la conexión al servidor (para pasarle el canal a otro reproductor): ninguna
+     * fuente vieja reconecta, se corta la lectura en curso y se cierran las conexiones guardadas.
+     * Con player.stop() solo, el servidor seguía viendo a Flux conectado y rechazaba a VLC.
+     */
+    fun disconnect() {
+        val s = active
+        liveTsUrl = null
+        s?.call?.cancel()
+        Net.live.connectionPool.evictAll()   // live y player comparten el mismo pool
+    }
+
     val factory = DataSource.Factory {
         lateinit var src: Source
         // timeout de lectura corto: un servidor "pegado" se detecta en segundos, con colchón aún lleno.

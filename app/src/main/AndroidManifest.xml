@@ -23,6 +23,11 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- para ofrecer «Abrir en VLC» solo si está instalado (Android 11+ oculta las otras apps) -->
+    <queries>
+        <package android:name="org.videolan.vlc" />
+    </queries>
+
     <application
         android:name=".FluxApp"
         android:allowBackup="true"

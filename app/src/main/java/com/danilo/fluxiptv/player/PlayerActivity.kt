@@ -64,6 +64,8 @@ data class PlayItem(
 )
 
 @OptIn(UnstableApi::class)
+private const val VLC = "org.videolan.vlc"
+
 class PlayerActivity : ComponentActivity() {
 
     internal val app get() = application as FluxApp
@@ -226,6 +228,37 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Ir a los Ajustes de la app (se cierra el canal; al volver se abre de nuevo desde la lista) */
+    /** ¿Está VLC instalado? (para ofrecer abrir el canal ahí y comparar) */
+    internal val hasVlc by lazy { runCatching { packageManager.getPackageInfo(VLC, 0); true }.getOrDefault(false) }
+
+    /**
+     * Abre lo que se está viendo en VLC, para comparar motores con un canal que se corta.
+     * @param format en vivo de Xtream: [LiveFormat.TS] o [LiveFormat.HLS]; null = como se ve ahora
+     */
+    internal fun openInVlc(format: String? = null) {
+        val item = current ?: return
+        val s = item.stream
+        val url = if (format != null && item.isLive && s != null && item.directUrl == null)
+            app.repo.playUrl(srcPlaylist(item), s, format) else urlFor(item)
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(url), "video/*")
+            .setPackage(VLC).putExtra("title", item.title)
+            // en su propia tarea: si no, al cerrarse la pantalla de inicio de VLC volvía Flux al frente,
+            // VLC cortaba su conexión y se cerraba al segundo (Mi Box, 22/11)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // muchas cuentas IPTV aceptan una sola conexión: se corta la de Flux y se espera un poco
+        stopTimeshift()
+        player?.stop()
+        dataSource?.disconnect()
+        status = "Abriendo en VLC…"
+        lifecycleScope.launch {
+            delay(1_500)
+            status = null
+            runCatching { startActivity(i) }.onFailure {
+                android.widget.Toast.makeText(this@PlayerActivity, "No se pudo abrir VLC", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     internal fun openAppSettings() {
         saveProgress()
         mutedByOverlay = false

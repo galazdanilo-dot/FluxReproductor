@@ -355,6 +355,14 @@ private fun OptionsPanel(a: PlayerActivity) {
             PRow("Editar canal (nombre, logo, número)", icon = "✏️") { a.closeOptions(); a.openEdit() }
             if (live) PRow("Ocultar este canal", icon = "🚫") { a.closeOptions(); a.hideCurrentChannel() }
         }
+        if (a.hasVlc) {
+            PSection("Otro reproductor")
+            val xtreamLive = live && a.items.getOrNull(a.index)?.let { it.stream != null && it.directUrl == null } == true
+            if (xtreamLive) {
+                PRow("Abrir en VLC", icon = "🔶", value = "TS") { a.closeOptions(); a.openInVlc(com.danilo.fluxiptv.data.LiveFormat.TS) }
+                PRow("Abrir en VLC", icon = "🔶", value = "HLS") { a.closeOptions(); a.openInVlc(com.danilo.fluxiptv.data.LiveFormat.HLS) }
+            } else PRow("Abrir en VLC", icon = "🔶") { a.closeOptions(); a.openInVlc() }
+        }
         PRow("Ajustes de la app", icon = "⚙") { a.closeOptions(); a.openAppSettings() }
         PSection(if (a.sleepEndAt > 0) "Temporizador: se apaga en ${a.sleepLeftMin} min" else "Temporizador para dormir")
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
