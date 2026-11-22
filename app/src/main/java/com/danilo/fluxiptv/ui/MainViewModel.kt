@@ -492,7 +492,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val url = settings.value.updateUrl.ifBlank { com.danilo.fluxiptv.data.Updater.DEFAULT_URL }
         // Flux 2 no tiene repositorio de versiones propio: no se busca nada (si no, ofrecería el APK de Flux)
         if (!com.danilo.fluxiptv.data.Updater.ENABLED || url.isBlank()) {
-            if (manual) updateMsg.value = "Las actualizaciones están desactivadas en Flux 2"
+            if (manual) updateMsg.value = "Las actualizaciones están desactivadas en Flux Reproductor"
             return
         }
         val sp = getApplication<android.app.Application>().getSharedPreferences("flux", android.content.Context.MODE_PRIVATE)

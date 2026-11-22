@@ -54,7 +54,7 @@ object ConfigTransfer {
     /** Devuelve cuántas listas se importaron (lanza excepción si el código no es válido) */
     suspend fun import(app: FluxApp, code: String): Int = withContext(Dispatchers.IO) {
         val clean = code.trim().replace("\\s".toRegex(), "")
-        require(clean.startsWith(PREFIX)) { "El código no es de Flux IPTV" }
+        require(clean.startsWith(PREFIX)) { "El código no es de Flux" }
         val bytes = Base64.decode(clean.removePrefix(PREFIX), Base64.NO_WRAP)
         val json = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes().toString(Charsets.UTF_8) }
         val root = JSONObject(json)

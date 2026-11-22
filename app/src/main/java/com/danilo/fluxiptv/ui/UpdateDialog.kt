@@ -60,7 +60,7 @@ fun UpdateDialog(info: Updater.Info, onDismiss: () -> Unit) {
                 }
                 if (needsPermission) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Activa \"Permitir de esta fuente\" para Flux IPTV, vuelve y toca Actualizar otra vez.",
+                    Text("Activa \"Permitir de esta fuente\" para Flux Reproductor, vuelve y toca Actualizar otra vez.",
                         color = FluxColors.Good, fontSize = 13.sp)
                 }
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = FluxColors.Live, fontSize = 13.sp) }

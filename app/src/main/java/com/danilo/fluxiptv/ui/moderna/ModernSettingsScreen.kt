@@ -475,7 +475,7 @@ private fun InfoSection(vm: MainViewModel, a: SettingsActions) {
     val scope = rememberCoroutineScope()
     var crashOpen by remember { mutableStateOf(false) }
     var keysOpen by remember { mutableStateOf(false) }
-    SGroup("Flux IPTV 2", note = "Versión de prueba: no busca actualizaciones.") {
+    SGroup("Flux Reproductor", note = "Versión de prueba: no busca actualizaciones.") {
         SRow("Versión", value = com.danilo.fluxiptv.data.Updater.currentVersionName(ctx)) {}
         SRow("Botones del control", chevron = true) { keysOpen = true }
         SRow("Informe de errores", chevron = true) { crashOpen = true }
@@ -487,7 +487,7 @@ private fun InfoSection(vm: MainViewModel, a: SettingsActions) {
             scope.launch {
                 val code = com.danilo.fluxiptv.data.ConfigTransfer.export(ctx.applicationContext as com.danilo.fluxiptv.FluxApp)
                 ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("Flux IPTV", code))
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Flux Reproductor", code))
                 android.widget.Toast.makeText(ctx, "Configuración copiada. Pégala en la página de la TV.", android.widget.Toast.LENGTH_LONG).show()
             }
         }
