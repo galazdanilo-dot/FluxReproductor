@@ -1,5 +1,7 @@
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.ScrollState
@@ -26,16 +28,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,66 +44,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.danilo.fluxiptv.data.Category
 import com.danilo.fluxiptv.data.Program
 import com.danilo.fluxiptv.data.Reminder
 import com.danilo.fluxiptv.data.Reminders
 import com.danilo.fluxiptv.data.Stream
-import com.danilo.fluxiptv.data.VirtualCat
-import com.danilo.fluxiptv.player.PlayerActivity
 import kotlinx.coroutines.delay
 
 private const val PAST_HOURS = 6     // horas hacia atrás (para repeticiones)
 private const val GUIDE_HOURS = 14   // ancho total de la cuadrícula
 private const val SLOT_MIN = 30
-
-/** Guía de programación en cuadrícula: canales en filas, horas en columnas (estilo TiviMate) */
-@Composable
-fun GuideScreen(vm: MainViewModel) {
-    val b = vm.live
-    val cats by b.categories.collectAsState()
-    val selected by b.selected.collectAsState()
-    val streams by b.streams.collectAsState()
-    val recents by vm.recentLive.collectAsState()
-    val ctx = LocalContext.current
-    val wide = isWide()
-    var detail by remember { mutableStateOf<Pair<Stream, Program>?>(null) }
-    val askNotif = rememberNotificationPermission()
-
-    val allCats = listOf(
-        Category(0, "", VirtualCat.ALL, "Todos", -3, 0),
-        Category(0, "", VirtualCat.FAV, "★ Favoritos", -2, 0),
-    ) + (if (recents.isNotEmpty()) listOf(Category(0, "", VirtualCat.RECENT, "🕘 Recientes", -1, 0)) else emptyList()) + cats
-
-    val play: (Stream) -> Unit = { s -> PlayerActivity.startStream(ctx, s, selected) }
-    val active by vm.active.collectAsState()
-    val replay: (Stream, Program) -> Unit = { s, p ->
-        val pl = active
-        if (pl != null) {
-            val (url, alt) = vm.repo.catchupUrls(pl, s, p)
-            PlayerActivity.startQueue(
-                ctx, pl.id,
-                titles = listOf("${p.title} · ${s.name} ${hhmm(p.start)}"),
-                urls = listOf(url), keys = listOf("cu:${s.streamId}:${p.start}"),
-                index = 0, logo = s.logo, altUrls = listOf(alt),
-            )
-        }
-    }
-
-    if (wide) {
-        Row(Modifier.fillMaxSize()) {
-            CategoryColumn(allCats, selected, Modifier.width(220.dp), onFocusSelect = { b.selectIfOpen(it) }) { b.select(it) }
-            GuideGrid(vm, streams, Modifier.weight(1f), play, replay, onProgram = { s, p -> detail = s to p })
-        }
-    } else {
-        Column(Modifier.fillMaxSize()) {
-            CategoryChips(allCats, selected) { b.select(it) }
-            GuideGrid(vm, streams, Modifier.weight(1f), play, replay, onProgram = { s, p -> detail = s to p })
-        }
-    }
-
-    detail?.let { (s, p) -> GuideDetail(vm, s, p, onDismiss = { detail = null }, play = play, replay = replay) }
-}
 
 /** Detalle de un programa de la guía: grabar, recordar, repetición o ir al canal */
 @Composable

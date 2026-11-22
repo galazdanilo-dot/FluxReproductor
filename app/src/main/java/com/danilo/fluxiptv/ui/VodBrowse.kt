@@ -2,6 +2,8 @@
 
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.focusGroup
 
 import androidx.compose.ui.focus.focusProperties
@@ -33,31 +35,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -612,86 +607,6 @@ private fun VodBand(vm: MainViewModel, pos: VodFocus?, isSeries: Boolean, modifi
     }
 }
 
-/** Portada: imagen de fondo a la derecha, datos y sinopsis a la izquierda, contador abajo */
-@Composable
-private fun VodHero(vm: MainViewModel, pos: VodFocus?, isSeries: Boolean, modifier: Modifier) {
-    val s = pos?.stream
-    val card = rememberVodCard(vm, s, isSeries)
-    Box(modifier) {
-        val img = card?.backdrop
-        if (img != null) Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.62f)) {
-            HeroBackdrop(img)
-            // velos para que el texto se lea sobre cualquier imagen
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                0f to FluxColors.Bg, 0.35f to FluxColors.Bg.copy(alpha = 0.55f), 1f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0.55f to Color.Transparent, 1f to FluxColors.Bg)))
-        }
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 36.dp, end = 24.dp, top = 12.dp).widthIn(max = 620.dp)) {
-            if (card == null) {
-                Text(if (isSeries) "Elige una serie" else "Elige una película", color = FluxColors.TextDim, fontSize = 16.sp)
-            } else {
-                Text(card.title, color = Color.White, fontSize = 40.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 42.sp)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // calidad de imagen, antes de abrir el título
-                    card.quality?.let {
-                        QualityBadge(it)
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    card.rating?.let {
-                        Text(it, color = FluxColors.Bg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.background(FluxColors.Accent, RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 1.dp))
-                        Spacer(Modifier.width(12.dp))
-                    }
-                    val facts = listOfNotNull(card.year, card.duration, card.genres).joinToString("     ")
-                    if (facts.isNotBlank()) Text(facts, color = FluxColors.TextSoft, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                card.cast?.let { HeroLine("Reparto", it) }
-                card.director?.let { HeroLine("Director", it) }
-                card.plot?.let {
-                    Spacer(Modifier.height(8.dp))
-                    Text(it, color = FluxColors.TextSoft, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        pos?.let {
-            Text("${it.index + 1} / ${it.total}", color = FluxColors.TextDim, fontSize = 15.sp,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 6.dp))
-        }
-    }
-}
-
-/** Pedido de la imagen grande de la portada (el mismo para precargar y para mostrar: así se reusa) */
-private fun heroRequest(ctx: android.content.Context, url: String, prev: String? = null) =
-    coil.request.ImageRequest.Builder(ctx).data(url)
-        .size(if (Perf.lite) 480 else 640, if (Perf.lite) 270 else 360)
-        .apply { if (prev != null && prev != url) placeholderMemoryCacheKey(prev) }
-        .build()
-
-/** Fondo de la portada: mientras baja la imagen nueva queda la anterior (sin parpadeo a negro) */
-@Composable
-private fun HeroBackdrop(url: String) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var prev by remember { mutableStateOf<String?>(null) }
-    val req = remember(url) { heroRequest(ctx, url, prev) }
-    coil.compose.AsyncImage(
-        model = req, contentDescription = null, contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize(),
-        onSuccess = { prev = url },
-    )
-}
-
-@Composable
-private fun HeroLine(label: String, value: String) {
-    Row(Modifier.padding(top = 4.dp)) {
-        Text("$label  ", color = FluxColors.TextDim, fontSize = 14.sp)
-        Text(value, color = FluxColors.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-
 /** Póster de las filas: la imagen limpia (sin texto encima) y el título debajo */
 @Composable
 private fun RowPoster(
@@ -725,7 +640,6 @@ private fun RowPoster(
         }
     }
 }
-
 
 /** Pósters 2:3 de las filas: más grandes en la tele (sin portada arriba hay lugar) */
 @Composable

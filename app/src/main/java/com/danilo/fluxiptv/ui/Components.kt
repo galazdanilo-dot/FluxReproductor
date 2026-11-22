@@ -1,5 +1,7 @@
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -25,16 +27,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -292,21 +290,6 @@ fun Eyebrow(text: String, color: Color = FluxColors.Accent, modifier: Modifier =
     Text(text, modifier = modifier, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 }
 
-/** Pastilla informativa (perfil, conexión…) */
-@Composable
-fun InfoPill(text: String, dot: Color? = null) {
-    androidx.compose.foundation.layout.Row(
-        Modifier.glass(RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (dot != null) {
-            Box(Modifier.size(7.dp).background(dot, RoundedCornerShape(4.dp)))
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-        }
-        Text(text, color = FluxColors.Text.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
-    }
-}
-
 fun hhmm(ms: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
 
 /**
@@ -369,13 +352,6 @@ fun navInset() = if (isWide()) 8.dp else 100.dp
 /** Tarjeta tipo vidrio: relleno translúcido + borde fino */
 fun Modifier.glass(shape: Shape = RoundedCornerShape(16.dp)): Modifier =
     this.background(FluxColors.Surface, shape)   // superficie sólida, sin transparencia ni borde
-
-/** Fondo con brillos de neón difusos (cian arriba, violeta abajo) */
-@Composable
-fun NeonBackdrop(content: @Composable BoxScope.() -> Unit) {
-    // fondo liso color noche (sin cuadrícula ni brillos): que lo protagonista sea el contenido
-    Box(Modifier.fillMaxSize().background(FluxColors.Bg), content = content)
-}
 
 /** Símbolo del logo (triángulo-F con órbita) */
 @Composable
@@ -464,7 +440,6 @@ fun minutesLeft(stop: Long): String {
     val m = ((stop - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
     return if (m >= 60) "quedan ${m / 60} h ${m % 60} min" else "quedan $m min"
 }
-
 
 /** Iniciales de un canal sin logo: "CL: CHV DEPORTES" -> "CHV", "Golden Edge FHD" -> "GE", "TVN" -> "TVN" */
 fun monogramText(name: String): String {
