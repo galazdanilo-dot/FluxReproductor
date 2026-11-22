@@ -215,3 +215,18 @@ class PlayerSource {
         const val RECOVERED_BYTES = 256L * 1024    // ~1–2 s de video
     }
 }
+
+/**
+ * ¿Reconectar un canal TS en vivo que dejó de mandar datos? Muchos servidores mandan a ráfagas y callan
+ * varios segundos (ESPN 7 CL, 22/11: silencios de 6-10 s). VLC simplemente espera con lo guardado y no se
+ * corta; Flux reconectaba a los 6-8 s y cada reconexión arriesgaba saltos y recargas. Ahora se espera
+ * mientras quede reserva, y solo se reconecta si se está acabando o si el silencio ya es demasiado largo.
+ */
+object LiveWait {
+    const val MIN_SILENCE_MS = 6_000L    // antes de esto nunca se reconecta
+    const val LOW_AHEAD_MS = 5_000L      // con menos reserva que esto, se reconecta al callar 6 s
+    const val MAX_SILENCE_MS = 15_000L   // callado tanto tiempo: reconectar aunque sobre reserva
+
+    fun reconnect(silenceMs: Long, aheadMs: Long): Boolean =
+        silenceMs >= MAX_SILENCE_MS || (silenceMs >= MIN_SILENCE_MS && aheadMs < LOW_AHEAD_MS)
+}

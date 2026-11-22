@@ -61,12 +61,14 @@ object Net {
     }
 
     /**
-     * TV en vivo (TS directo y timeshift): si el servidor deja de mandar datos 8 s se reconecta,
-     * mientras aún queda colchón. Con 20 s el buffer ya se había vaciado y se veía el corte.
+     * TV en vivo (TS directo y timeshift). Cuándo reconectar en un silencio lo decide el reproductor
+     * (LiveWait, según la reserva); el timeout de lectura es solo la red de seguridad.
      * Conectar tampoco debería tardar más de unos segundos: si no, mejor reintentar.
      */
     val live: OkHttpClient by lazy {
-        player.newBuilder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+        // lectura hasta 20 s: los silencios con reserva los decide el vigilante del reproductor (LiveWait),
+        // que corta antes si la reserva se acaba. Con 8 s se reconectaba en cada silencio largo del servidor.
+        player.newBuilder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     }
 
     /** Imágenes: pocas conexiones en paralelo para no robarle ancho de banda al video. */
