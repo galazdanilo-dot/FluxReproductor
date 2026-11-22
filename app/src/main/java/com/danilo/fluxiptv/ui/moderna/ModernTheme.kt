@@ -14,7 +14,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.danilo.fluxiptv.R
 import com.danilo.fluxiptv.ui.FluxColors
 import com.danilo.fluxiptv.ui.Perf
 
@@ -44,8 +47,13 @@ object ModernColors {
 }
 
 object ModernFonts {
-    // Provisional: letra del sistema hasta agregar Inter (res/font/inter_*.ttf)
-    val Inter: FontFamily = FontFamily.SansSerif
+    // Inter 4.1 (rsms/inter, licencia OFL: licenses/Inter-OFL.txt)
+    val Inter: FontFamily = FontFamily(
+        Font(R.font.inter_regular, FontWeight.Normal),
+        Font(R.font.inter_medium, FontWeight.Medium),
+        Font(R.font.inter_semibold, FontWeight.SemiBold),
+        Font(R.font.inter_bold, FontWeight.Bold),
+    )
 }
 
 private fun modernTypography(): Typography {
