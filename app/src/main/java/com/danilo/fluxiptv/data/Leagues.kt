@@ -64,6 +64,11 @@ object Leagues {
     data class Game(
         val id: String, val home: List<String>, val away: List<String>, val start: Long,
         val state: String, val detail: String, val scoreHome: String?, val scoreAway: String?,
+        // escudos y colores del equipo (hex sin #) y la liga de ESPN (número de su "uid"), para las tarjetas
+        val homeLogo: String? = null, val awayLogo: String? = null,
+        val homeColor: String? = null, val awayColor: String? = null,
+        val homeAlt: String? = null, val awayAlt: String? = null,
+        val league: String? = null,
     ) {
         val live get() = state == "in"
         val done get() = state == "post"
@@ -118,9 +123,46 @@ object Leagues {
 
     private val noSecondsRx = Regex("T\\d{2}:\\d{2}Z$")
 
-    private fun parse(body: String): List<Game> {
+    /** Logos de las ligas conocidas, por el número de liga del "uid" de ESPN (el marcador general no los trae) */
+    private val logos = mapOf(
+        "640" to "https://a.espncdn.com/i/leaguelogos/soccer/500/86.png", // chi.1
+        "8312" to "https://a.espncdn.com/i/leaguelogos/soccer/500/2331.png", // chi.copa_chi
+        "783" to "https://a.espncdn.com/i/leaguelogos/soccer/500/58.png", // libertadores
+        "5454" to "https://a.espncdn.com/i/leaguelogos/soccer/500/1208.png", // sudamericana
+        "787" to "https://a.espncdn.com/i/leaguelogos/soccer/500/65.png", // eliminatorias
+        "3922" to "https://a.espncdn.com/i/leaguelogos/soccer/500/53.png", // amistosos
+        "745" to "https://a.espncdn.com/i/leaguelogos/soccer/500/1.png", // arg.1
+        "630" to "https://a.espncdn.com/i/leaguelogos/soccer/500/85.png", // bra.1
+        "760" to "https://a.espncdn.com/i/leaguelogos/soccer/500/22.png", // mex.1
+        "775" to "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png", // champions
+        "776" to "https://a.espncdn.com/i/leaguelogos/soccer/500/2310.png", // europa
+        "740" to "https://a.espncdn.com/i/leaguelogos/soccer/500/15.png", // esp.1
+        "700" to "https://a.espncdn.com/i/leaguelogos/soccer/500/23.png", // eng.1
+        "730" to "https://a.espncdn.com/i/leaguelogos/soccer/500/12.png", // ita.1
+        "720" to "https://a.espncdn.com/i/leaguelogos/soccer/500/10.png", // ger.1
+        "710" to "https://a.espncdn.com/i/leaguelogos/soccer/500/9.png", // fra.1
+        "770" to "https://a.espncdn.com/i/leaguelogos/soccer/500/19.png", // usa.1
+        "606" to "https://a.espncdn.com/i/leaguelogos/soccer/500/4.png", // mundial
+    )
+    // los que trae cada pedido por liga (pantalla Ligas): se suman a los conocidos
+    private val seenLogos = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun leagueLogo(id: String?): String? = id?.let { logos[it] ?: seenLogos[it] }
+
+    /** Todos los partidos de fútbol, NBA y NFL entre [from] y [to] (tres pedidos por día; caché 5 min) */
+    suspend fun allGames(from: Long, to: Long): List<Game> =
+        listOf(League("all", "", "soccer"), League("nba", "", "basketball"), League("nfl", "", "football"))
+            .flatMap { espnGames(it, from, to) }
+
+    internal fun parse(body: String): List<Game> {
         val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val events = JSONObject(body).optJSONArray("events") ?: return emptyList()
+        val root = JSONObject(body)
+        root.optJSONArray("leagues")?.optJSONObject(0)?.let { l ->
+            val id = l.optString("uid").substringAfter("l:", "")
+            val logo = l.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
+            if (id.isNotEmpty() && logo.startsWith("http") && "default-team" !in logo) seenLogos[id] = logo
+        }
+        val events = root.optJSONArray("events") ?: return emptyList()
         val out = ArrayList<Game>()
         for (i in 0 until events.length()) {
             val e = events.getJSONObject(i)
@@ -135,6 +177,7 @@ object Leagues {
                     .mapNotNull { t.optString(it).takeIf { s -> s.isNotBlank() && s != "null" } }.distinct()
             }
             fun score(c: JSONObject) = c.optString("score").takeIf { it.isNotBlank() && it != "null" }
+            fun team(c: JSONObject, k: String) = c.optJSONObject("team")?.optString(k)?.takeIf { it.isNotBlank() && it != "null" }
             val c0 = comps.getJSONObject(0); val c1 = comps.getJSONObject(1)
             val (home, away) = if (c0.optString("homeAway") == "away") c1 to c0 else c0 to c1
             val hn = names(home); val an = names(away)
@@ -143,6 +186,9 @@ object Leagues {
             out += Game(
                 e.optString("id"), hn, an, start, type?.optString("state").orEmpty(),
                 type?.optString("shortDetail").orEmpty(), score(home), score(away),
+                team(home, "logo"), team(away, "logo"), team(home, "color"), team(away, "color"),
+                team(home, "alternateColor"), team(away, "alternateColor"),
+                e.optString("uid").substringAfter("~l:", "").substringBefore('~').ifEmpty { null },
             )
         }
         return out

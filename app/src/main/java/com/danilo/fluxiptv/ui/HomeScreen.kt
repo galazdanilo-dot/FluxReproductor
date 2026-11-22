@@ -80,6 +80,19 @@ fun HomeScreen(vm: MainViewModel) {
             kotlinx.coroutines.delay(20 * 60_000L)
         }
     }
+    // escudos, colores y marcadores de ESPN para las tarjetas de partido (más seguido si hay uno en juego)
+    val espnToday by produceState<List<com.danilo.fluxiptv.data.Leagues.Game>>(emptyList()) {
+        kotlinx.coroutines.delay(3_000)
+        while (true) {
+            val day = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val got = try { com.danilo.fluxiptv.data.Leagues.allGames(day - 6 * 3_600_000L, day + 30 * 3_600_000L) } catch (_: Exception) { emptyList() }
+            if (got.isNotEmpty()) value = got
+            kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 10 * 60_000L)
+        }
+    }
     val recTick by com.danilo.fluxiptv.data.Recorder.changes.collectAsState()
     val recFiles = androidx.compose.runtime.remember(recTick) { com.danilo.fluxiptv.data.Recorder.recordings(ctx).take(10) }
     val recActive by com.danilo.fluxiptv.data.Recorder.active.collectAsState()
@@ -249,23 +262,17 @@ fun HomeScreen(vm: MainViewModel) {
             HomeRow("Partidos de hoy", "OK: ver en vivo · los que vienen: canales y aviso") {
                 items(todayLeft.size, key = { "pm_$it" }) { i -> val m = todayLeft[i]
                     val t = System.currentTimeMillis()
-                    val live = m.start <= t && m.stop > t
-                    val shape = RoundedCornerShape(16.dp)
-                    FocusBox(onClick = { if (live) playMatch(m) else teamDetail = m }, shape = shape, modifier = Modifier.width(220.dp).height(104.dp).glass(shape)) { _ ->
-                        Column(Modifier.padding(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(hhmm(m.start), color = FluxColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(8.dp))
-                                if (live) LiveBadge()
-                            }
-                            Text(m.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(bestChannel(m).sName, color = FluxColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                    val game = androidx.compose.runtime.remember(m, espnToday) { com.danilo.fluxiptv.data.MatchArt.find(espnToday, m.title, m.start) }
+                    val live = game?.live ?: (m.start <= t && m.stop > t)
+                    com.danilo.fluxiptv.ui.moderna.MatchCard(
+                        title = m.title, start = m.start, live = live, game = game,
+                        channel = bestChannel(m).sName,
+                        onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
+                    )
                 }
                 item(key = "pm_all") {
                     val shape = RoundedCornerShape(16.dp)
-                    FocusBox(onClick = { vm.section.value = Section.AGENDA }, shape = shape, modifier = Modifier.width(150.dp).height(104.dp).glass(shape)) { _ ->
+                    FocusBox(onClick = { vm.section.value = Section.AGENDA }, shape = shape, modifier = Modifier.width(150.dp).height(140.dp).glass(shape)) { _ ->
                         Text("Ver toda la agenda ›", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.Center).padding(10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
