@@ -164,6 +164,23 @@ fun PlayerOverlay(a: PlayerActivity) {
             }
         }
 
+        // ---- 4K que no responde: preguntar antes de pasar a otra versión
+        a.ask4k?.let { q ->
+            if (!a.showList) Column(
+                Modifier.align(Alignment.BottomEnd).padding(28.dp).widthIn(max = 420.dp)
+                    .clip(RoundedCornerShape(20.dp)).background(panelColor()).padding(18.dp),
+            ) {
+                Text("El 4K no responde bien", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Cambia solo a ${q.target} en ${q.left} s", color = ModernColors.TextDim, fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PPill("Cambiar a ${q.target} (OK)", primary = true) { a.accept4k() }
+                    PPill("Seguir esperando (Atrás)") { a.wait4k() }
+                }
+            }
+        }
+
         // ---- aviso de partido
         a.kickoff?.let { r ->
             if (!a.showList) Column(

@@ -775,6 +775,7 @@ class PlayerActivity : ComponentActivity() {
         if (!variantSwitch) lightAt = 0L
         qualityTags = emptyList(); videoRes = ""; cancelVodSeek(); signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
         if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
+        dismissAsk4k(); if (!variantSwitch) ask4kSnoozeUntil = 0L
         if (resetFallback) {
             useAlt = false
             hint = StreamHint.AUTO
@@ -1357,11 +1358,12 @@ class PlayerActivity : ComponentActivity() {
     // ---- 4K con conexión justa
     private val ahead30 = ArrayDeque<Long>()          // reserva (ms) de cada uno de los últimos 30 s
     private var lightAt = 0L                          // cuándo se bajó de 4K por falta de velocidad (0 = no)
-    private val no4kRetry = HashSet<String>()         // 4K que ya se volvió a probar y falló otra vez
+    private val back4k = HashMap<String, Int>()       // veces que ya se volvió al 4K de cada canal
 
     /**
-     * 4K que no alcanza: si en 30 s la reserva no para de bajar y queda poca, se pasa a la versión FHD
-     * antes de que se corte. Si en FHD todo anda bien 15 min, se prueba el 4K de nuevo (una vez por canal).
+     * 4K que no alcanza: si en 30 s la reserva no para de bajar y queda poca, se pregunta si pasar a la
+     * versión FHD (Patience4k). Si en FHD todo anda bien 5 min, se prueba el 4K de nuevo; si vuelve a
+     * fallar, la próxima prueba espera el doble (10, 20, 40, 80 min).
      */
     private fun check4k(p: ExoPlayer) {
         val item = current ?: return
@@ -1375,14 +1377,16 @@ class PlayerActivity : ComponentActivity() {
             ahead < 5_000 && ahead30.first() - ahead >= 6_000 && ahead30.zipWithNext().count { (x, y) -> y <= x } >= 20
         ) {
             ahead30.clear()
-            lifecycleScope.launch { if (switchVariant("conexión lenta para 4K")) lightAt = now }
+            lifecycleScope.launch { if (!ask4kFirst("conexión lenta para 4K") && switchVariant("conexión lenta para 4K")) lightAt = now }
             return
         }
+        if (ask4k != null && Patience4k.recovered(p.isPlaying, ahead)) dismissAsk4k()
         val from = variantFrom
-        if (lightAt > 0 && from != null && Variants.rank(from.name) == 4 && from.streamId !in no4kRetry &&
-            now - lightAt > 15 * 60_000L && (lastStallAt == 0L || now - lastStallAt > 10 * 60_000L) && ahead >= 10_000
+        val returns = from?.let { back4k[it.streamId] } ?: 0
+        if (lightAt > 0 && from != null && Variants.rank(from.name) == 4 &&
+            Patience4k.shouldRetry(now, lightAt, lastStallAt, returns, ahead)
         ) {
-            no4kRetry += from.streamId
+            back4k[from.streamId] = returns + 1
             lightAt = 0L
             backToOriginal()
             status = "La conexión mejoró: volviendo a 4K"
@@ -1411,7 +1415,9 @@ class PlayerActivity : ComponentActivity() {
             // tras varios intentos (ya probados TS y HLS): pasar a otra calidad del mismo canal
             // al 3er intento (~25 s sin datos) ya se pasa a otra versión del mismo canal (OPC 1, HD…), si
             // la hay: antes era al 6º (~50 s), y un canal caído (Canal 13 OPC 2) dejaba casi 1 min en negro
-            if (item.isLive && (attempts == 3 || attempts == 6) && switchVariant("no responde")) return@launch
+            // en 4K se pregunta primero, y mientras tanto se sigue reconectando
+            if (item.isLive && Patience4k.askAt(attempts) && ask4kFirst("no responde")) Unit
+            else if (item.isLive && (attempts == 3 || attempts == 6) && switchVariant("no responde")) return@launch
             delay(wait)
             reload()
         }
@@ -1432,7 +1438,9 @@ class PlayerActivity : ComponentActivity() {
         // en 4K, dos cortes bastan: lo que falta es velocidad, y más buffer no la da
         if (stallTimes.size >= 2 && current?.stream?.name?.let { Variants.rank(it) } == 4) {
             stallTimes.clear()
-            lifecycleScope.launch { if (switchVariant("cortes en 4K")) lightAt = now else escalateBuffer() }
+            lifecycleScope.launch {
+                if (!ask4kFirst("cortes en 4K")) { if (switchVariant("cortes en 4K")) lightAt = now else escalateBuffer() }
+            }
             return
         }
         if (stallTimes.size < 3) return
@@ -1479,18 +1487,69 @@ class PlayerActivity : ComponentActivity() {
         showBannerFor(4500)
     }
 
-    private suspend fun switchVariant(reason: String): Boolean {
-        if (!app.prefs.current.autoBackup) return false
-        val item = current ?: return false
-        val s = item.stream ?: return false
-        if (!item.isLive) return false
+    /** La otra versión del canal a la que se cambiaría (null si no hay o el respaldo está apagado) */
+    private suspend fun nextVariant(): Stream? {
+        if (!app.prefs.current.autoBackup) return null
+        val item = current ?: return null
+        val s = item.stream ?: return null
+        if (!item.isLive) return null
         val all = allLive ?: app.repo.library.listAllOfKind(playlist.id, Kind.LIVE).also { allLive = it }
         val base = Variants.base(s.name)
-        if (base.length < 3) return false
-        val next = all.asSequence()
+        if (base.length < 3) return null
+        return all.asSequence()
             .filter { it.streamId != s.streamId && it.streamId !in triedVariants && Variants.base(it.name) == base }
             .sortedBy { Variants.preference(s.name, it.name) }
-            .firstOrNull() ?: return false
+            .firstOrNull()
+    }
+
+    // ---- paciencia con el 4K: preguntar antes de dejarlo
+    data class Ask4k(val reason: String, val target: String, val left: Int)
+    internal var ask4k by mutableStateOf<Ask4k?>(null)
+        private set
+    private var ask4kJob: Job? = null
+    private var ask4kSnoozeUntil = 0L
+
+    /**
+     * En un canal 4K con otra versión: en vez de cambiar solo, muestra el aviso «El 4K no responde bien»
+     * (cambia solo al terminar la cuenta atrás). Devuelve true si se encargó: está preguntando, o
+     * pediste seguir esperando hace menos de 2 min. False = no es 4K o no hay otra versión.
+     */
+    private suspend fun ask4kFirst(reason: String): Boolean {
+        val s = current?.stream ?: return false
+        if (Variants.rank(s.name) != 4) return false
+        if (ask4k != null) return true
+        if (android.os.SystemClock.elapsedRealtime() < ask4kSnoozeUntil) return true
+        val next = nextVariant() ?: return false
+        if (current?.stream?.streamId != s.streamId) return true   // cambió de canal mientras buscaba
+        ask4kJob?.cancel()
+        ask4kJob = lifecycleScope.launch {
+            for (left in Patience4k.COUNTDOWN_S downTo 1) {
+                ask4k = Ask4k(reason, Patience4k.label(next.name), left)
+                delay(1000)
+            }
+            accept4k()
+        }
+        return true
+    }
+
+    /** «Cambiar a FHD» (o se acabó la cuenta atrás) */
+    internal fun accept4k() {
+        val a = ask4k ?: return
+        dismissAsk4k()
+        lifecycleScope.launch { if (switchVariant(a.reason)) lightAt = android.os.SystemClock.elapsedRealtime() }
+    }
+
+    /** «Seguir esperando»: se queda en 4K y no pregunta por 2 min */
+    internal fun wait4k() {
+        dismissAsk4k()
+        ask4kSnoozeUntil = android.os.SystemClock.elapsedRealtime() + Patience4k.SNOOZE_MS
+    }
+
+    private fun dismissAsk4k() { ask4kJob?.cancel(); ask4kJob = null; ask4k = null }
+
+    private suspend fun switchVariant(reason: String): Boolean {
+        val s = current?.stream ?: return false
+        val next = nextVariant() ?: return false
         triedVariants += next.streamId
         val original = variantFrom ?: s   // si ya venía cambiado, el original sigue siendo el primero
         // la otra versión ya está en la lista (lo normal en una categoría): se salta a su fila. Antes se
@@ -2077,6 +2136,12 @@ class PlayerActivity : ComponentActivity() {
             return true
         }
 
+        // 4K que no responde: OK = cambiar a la otra versión, Atrás = seguir esperando
+        if (ask4k != null && ((!controllerVisible && isCenter) || code == KeyEvent.KEYCODE_BACK)) {
+            if (event.action == KeyEvent.ACTION_UP) { if (isCenter) accept4k() else wait4k() }
+            return true
+        }
+
         // series: OK = ver siguiente episodio / saltar intro
         if (!controllerVisible && isCenter && (nextEpSec >= 0 || introVisible)) {
             if (event.action == KeyEvent.ACTION_UP) { if (nextEpSec >= 0) playNextEpisode() else skipIntro() }
@@ -2438,6 +2503,7 @@ class PlayerActivity : ComponentActivity() {
         inForeground = false
         playing = false
         firedJob?.cancel()
+        dismissAsk4k()   // que la cuenta atrás no cambie de canal con la app en segundo plano
         goalJob?.cancel()
         // una reconexión o cambio de canal pendiente no debe dispararse con la app de fondo
         reconnectJob?.cancel()
