@@ -1,0 +1,23 @@
+package com.danilo.fluxiptv.data
+
+import com.danilo.fluxiptv.player.Variants
+
+/** Nombres de canal de la página de partidos cruzados con los de las listas (sin pantalla, se prueba aparte) */
+object WebChannel {
+    // país al principio o al final del nombre: "CL ESPN 4", "ESPN 4 CL", "ESPN 5 SUR"
+    val countryAnyRx = Regex("^(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|LA|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE)\\s+|\\s+(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE|CHILE|ARGENTINA|MEXICO|COLOMBIA)$")
+    private val dsportsRx = Regex("^(DIRECTV SPORTS?|D ?SPORTS?)\\b")
+    // «DSPORTS+ Plus» de la página: el «+» pasa a PLUS y quedaba «PLUS PLUS», que no calzaba con ningún canal
+    private val repeatedRx = Regex("\\b(\\w+)( \\1\\b)+")
+
+    /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
+    fun key(name: String): String? {
+        var b = Variants.base(name.replace("+", " PLUS ")).replace("/", " ")
+        repeat(2) { b = b.replace(countryAnyRx, "").trim() }
+        // DSports se escribe de mil formas: "DSPORT", "D SPORTS", "DIRECTV SPORTS"
+        b = b.replace(dsportsRx, "DSPORT")
+        // "DSports (610)" de la página es el 1: en las listas sale "D.SPORTS 1"
+        if (b == "DSPORT") b = "DSPORT 1"
+        return b.replace(Rx.spaces, " ").replace(repeatedRx, "$1").takeIf { it.length >= 2 }
+    }
+}

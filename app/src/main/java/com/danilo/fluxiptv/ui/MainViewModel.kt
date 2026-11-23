@@ -378,14 +378,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // índice de nombres: se arma una vez por lista (son miles de canales)
         val byKey = webIndex?.takeIf { it.first == p.id && it.second == streams.size }?.third
             ?: HashMap<String, MutableList<Stream>>().also { m ->
-                streams.forEach { s -> webKey(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
+                streams.forEach { s -> com.danilo.fluxiptv.data.WebChannel.key(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
                 webIndex = Triple(p.id, streams.size, m)
             }
         val found = HashMap<String, List<Stream>>()
         fun streamsFor(ch: String) = found.getOrPut(ch) {
-            val all = webKey(ch)?.let { byKey[it] }.orEmpty()
+            val all = com.danilo.fluxiptv.data.WebChannel.key(ch)?.let { byKey[it] }.orEmpty()
             val chile = all.filter { s -> chileRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) || chileRx.containsMatchIn(names[s.categoryId].orEmpty()) }
-            val plain = all.filter { s -> !countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) }
+            val plain = all.filter { s -> !com.danilo.fluxiptv.data.WebChannel.countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) }
             // de Chile y los que no dicen país; si no hay, cualquiera. Mejor calidad primero, máx. 3
             (chile + plain).distinct().ifEmpty { all }.sortedWith(compareByDescending<Stream> { it in chile }
                 .thenByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) }).take(3)
@@ -404,19 +404,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return out.distinctBy { it.program.title + it.program.start + it.sStreamId }
     }
     private val chileRx = Regex("(?i)(^\\W*(CL|CHI)\\b|\\b(CL|CHI)\\W*$|chile)")
-    // país al principio o al final del nombre: "CL ESPN 4", "ESPN 4 CL", "ESPN 5 SUR"
-    private val countryAnyRx = Regex("^(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|LA|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE)\\s+|\\s+(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE|CHILE|ARGENTINA|MEXICO|COLOMBIA)$")
-    /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
-    private val dsportsRx = Regex("^(DIRECTV SPORTS?|D ?SPORTS?)\\b")
-    private fun webKey(name: String): String? {
-        var b = com.danilo.fluxiptv.player.Variants.base(name.replace("+", " PLUS ")).replace("/", " ")
-        repeat(2) { b = b.replace(countryAnyRx, "").trim() }
-        // DSports se escribe de mil formas: "DSPORT", "D SPORTS", "DIRECTV SPORTS"
-        b = b.replace(dsportsRx, "DSPORT")
-        // "DSports (610)" de la página es el 1: en las listas sale "D.SPORTS 1"
-        if (b == "DSPORT") b = "DSPORT 1"
-        return b.replace(com.danilo.fluxiptv.data.Rx.spaces, " ").takeIf { it.length >= 2 }
-    }
     private val WEB_EPG = com.danilo.fluxiptv.data.Agenda.WEB_EPG
 
     /** Aviso bajo la agenda cuando la lista no tiene guía propia (o se usa la de otra lista) */
