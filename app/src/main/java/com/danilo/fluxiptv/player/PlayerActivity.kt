@@ -776,6 +776,7 @@ class PlayerActivity : ComponentActivity() {
         qualityTags = emptyList(); videoRes = ""; cancelVodSeek(); signalLevel = null; lastStallAt = 0L   // que el cartel no muestre los datos del canal anterior
         if (!variantSwitch) { triedVariants.clear(); item.stream?.let { triedVariants += it.streamId }; variantFrom = null }
         dismissAsk4k(); if (!variantSwitch) ask4kSnoozeUntil = 0L
+        resetReserveWatch()
         if (resetFallback) {
             useAlt = false
             hint = StreamHint.AUTO
@@ -1352,7 +1353,70 @@ class PlayerActivity : ComponentActivity() {
         if ((mute || draining) && now - lastKick > wait && ds.kick()) {
             lastKick = now
             aheadHistory.clear()
+            reserveIncident(now)
         }
+    }
+
+    // ---- reserva que aprende (LearnReserve)
+    private val incidents = ArrayDeque<Long>()
+    private var lastIncidentAt = 0L
+    private var watchingSince = 0L
+    private var inSilence = false
+    private var inLow = false
+    private var reserveDecided = false                // ya se anotó (o se olvidó) algo en esta vista del canal
+    /** Reserva ampliada guardada para el canal que se ve (para la fila de Opciones) */
+    internal var reserveLearned by mutableStateOf(false)
+        private set
+
+    private fun resetReserveWatch() {
+        incidents.clear(); lastIncidentAt = 0L; inSilence = false; inLow = false; reserveDecided = false
+        watchingSince = android.os.SystemClock.elapsedRealtime()
+        reserveLearned = current?.stream?.takeIf { current?.isLive == true }?.let { memory.get(playlist.id, it.streamId)?.buffer } != null
+    }
+
+    /** Silencio largo del servidor o reserva baja: avisos de que el canal va justo */
+    private fun watchReserve(p: ExoPlayer) {
+        if (ts != null || castTarget != null || !p.playWhenReady) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - playStartedAt < STARTUP_GRACE_MS) return
+        val ds = dataSource
+        val silent = ds != null && ds.liveConnected && LearnReserve.isSilence(now - ds.lastDataAt)
+        if (silent && !inSilence) reserveIncident(now)
+        inSilence = silent
+        val ahead = p.totalBufferedDuration
+        val low = p.isPlaying && LearnReserve.isLow(ahead)
+        if (low && !inLow) reserveIncident(now)
+        if (low) inLow = true else if (ahead >= 2 * LearnReserve.LOW_AHEAD_MS) inLow = false
+        // anduvo bien 30 min seguidos: la próxima vez parte con la reserva normal
+        if (!reserveDecided && reserveLearned && LearnReserve.forget(lastIncidentAt, watchingSince, now)) {
+            reserveDecided = true
+            current?.stream?.let { memory.forgetBuffer(playlist.id, it.streamId) }
+            reserveLearned = false
+        }
+    }
+
+    private fun reserveIncident(now: Long) {
+        val s = current?.stream ?: return
+        if (current?.isLive != true || ts != null || castTarget != null) return
+        if (!LearnReserve.newIncident(lastIncidentAt, now)) return
+        lastIncidentAt = now
+        incidents.addLast(now)
+        while (incidents.size > 10) incidents.removeFirst()
+        if (reserveDecided || !LearnReserve.learn(incidents, now)) return
+        reserveDecided = true
+        val saved = memory.get(playlist.id, s.streamId)?.buffer
+        val next = LearnReserve.next(saved ?: wantedProfile()) ?: return
+        memory.rememberBuffer(playlist.id, s.streamId, next)
+        reserveLearned = true
+        status = "Este canal va justo: la próxima vez partirá con más reserva"
+        lifecycleScope.launch { delay(5000); if (status?.startsWith("Este canal va justo") == true) status = null }
+    }
+
+    /** Opciones → «Volver a normal»: desde la próxima vez el canal parte con la reserva de Ajustes */
+    internal fun forgetReserve() {
+        current?.stream?.let { memory.forgetBuffer(playlist.id, it.streamId) }
+        reserveLearned = false
+        reserveDecided = true
     }
 
     // ---- 4K con conexión justa
@@ -1433,6 +1497,7 @@ class PlayerActivity : ComponentActivity() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - playStartedAt < STARTUP_GRACE_MS) return
         lastStallAt = now
+        reserveIncident(now)
         stallTimes.addLast(now)
         while (stallTimes.isNotEmpty() && stallTimes.first() < now - 4 * 60_000L) stallTimes.removeFirst()
         // en 4K, dos cortes bastan: lo que falta es velocidad, y más buffer no la da
@@ -1673,7 +1738,7 @@ class PlayerActivity : ComponentActivity() {
                 checkDamaged(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
                 if (current?.isLive == true && liveRateHz > 0 && android.os.SystemClock.elapsedRealtime() - liveRateVotedAt > 5_000) voteLiveRate()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); check4k(p); checkSpliceAudio(); logBuffer(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); watchReserve(p); check4k(p); checkSpliceAudio(); logBuffer(p) } else updateEpisodeHelpers(p)
             }
         }
     }

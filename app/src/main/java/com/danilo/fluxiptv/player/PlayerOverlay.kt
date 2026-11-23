@@ -371,6 +371,9 @@ private fun OptionsPanel(a: PlayerActivity) {
             PSection("Canal")
             PRow("Editar canal (nombre, logo, número)", icon = "✏️") { a.closeOptions(); a.openEdit() }
             if (live) PRow("Ocultar este canal", icon = "🚫") { a.closeOptions(); a.hideCurrentChannel() }
+            if (live && a.reserveLearned) PRow("Reserva ampliada para este canal", icon = "🛟", value = "Volver a normal") {
+                a.forgetReserve(); a.closeOptions()
+            }
         }
         if (a.hasVlc) {
             PSection("Otro reproductor")

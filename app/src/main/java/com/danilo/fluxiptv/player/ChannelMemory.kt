@@ -48,6 +48,12 @@ class ChannelMemory(ctx: Context) {
         save(pid, streamId, old?.format, buffer)
     }
 
+    /** Vuelve a la reserva de Ajustes para este canal (el formato aprendido se mantiene) */
+    fun forgetBuffer(pid: Long, streamId: String) {
+        val old = get(pid, streamId) ?: return
+        save(pid, streamId, old.format, null)
+    }
+
     fun clearAll() { sp.edit().clear().apply() }
 
     private fun save(pid: Long, streamId: String, format: String?, buffer: String?) {
