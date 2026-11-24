@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -118,6 +120,10 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
     val next = remember(seasons, progress) { DetailModel.nextEpisode(seasons, progress) }
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { playFocus.requestFocus() } }
+    // la pantalla se desliza (reparto, "Más como esta"): en los botones se vuelve arriba para que se vea el
+    // título (si no, al llegar o al volver de abajo el nombre quedaba fuera de la pantalla)
+    val scroll = rememberScrollState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var season by remember(s.streamId) { mutableIntStateOf(-1) }
     val current = if (season in seasons.keys) season else next?.season ?: seasons.keys.minOrNull() ?: -1
     // series M3U: solo traen "S01E02"; nombre, sinopsis e imagen de cada episodio desde TMDB
@@ -153,11 +159,11 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
         Box(heroH.background(Brush.horizontalGradient(listOf(Color(0xF205070C), Color(0x9905070C), Color(0x3305070C)))))
         Box(heroH.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x8005070C), Color(0xFF05070C)))))
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)
                 .padding(start = if (wide) 56.dp else 18.dp, end = if (wide) 40.dp else 18.dp, top = if (wide) 60.dp else 170.dp),
         ) {
             Text(meta?.title ?: s.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
-                fontSize = if (wide) 40.sp else 28.sp, lineHeight = if (wide) 44.sp else 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontSize = if (wide) 34.sp else 26.sp, lineHeight = if (wide) 38.sp else 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 760.dp))
             val facts = DetailModel.facts(meta?.year, meta?.rating ?: s.rating?.toDoubleOrNull(), meta?.runtime.takeIf { !series },
                 meta?.genres.orEmpty())
@@ -171,7 +177,13 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 modifier = Modifier.padding(top = 12.dp).widthIn(max = 640.dp),
             )
             Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.onFocusChanged {
+                    // con una pausa: el desplazamiento propio del foco llega después y volvía a cortar el título
+                    if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(180); scroll.animateScrollTo(0) }
+                },
+            ) {
                 val label = if (series) DetailModel.seriesLabel(next, next?.let { progress["ep:${it.id}"] })
                 else DetailModel.movieLabel(progress["${s.kind}:${s.streamId}"])
                 DetailButton(label, primary = true, modifier = Modifier.focusRequester(playFocus)) {
