@@ -496,6 +496,33 @@ class PlayerActivity : ComponentActivity() {
     private var reconnectJob: Job? = null
     /** ya se revisó si el servidor manda una página en vez del video (una vez por título) */
     private var notVideoChecked = false
+    private var movedChecked = false
+
+    /** Busca en la lista actual la película con el mismo nombre y número nuevo; si no está, lo dice */
+    private fun openMoved(item: PlayItem, old: Stream) {
+        status = "Buscando la película en la lista actualizada…"
+        lifecycleScope.launch {
+            val found = runCatching {
+                val cands = app.repo.library.search(playlist.id, old.name.trim().take(40)).filter { it.kind == old.kind }
+                MovedVod.pick(old.name, old.streamId, cands.map { it.streamId to it.name })?.let { id -> cands.first { it.streamId == id } }
+            }.getOrNull()
+            if (current !== item) return@launch
+            if (found == null) {
+                status = null
+                fail("Esta película ya no está en la lista (el servidor dice que no existe). Búscala de nuevo en Películas.")
+                return@launch
+            }
+            // se lleva dónde ibas al número nuevo
+            item.progressKey?.let { k ->
+                runCatching {
+                    app.repo.progress.get(playlist.id, k)?.let { wp -> app.repo.progress.save(wp.copy(key = MovedVod.newKey(k, found.streamId))) }
+                }
+            }
+            android.util.Log.i("FluxBuf", "película con número nuevo: ${old.streamId} -> ${found.streamId}")
+            status = null
+            loadItems(intentFor(this@PlayerActivity, found.playlistId, found.kind, found.categoryId, found.streamId))
+        }
+    }
     private var bannerJob: Job? = null
     private var numberJob: Job? = null
     private var stallSeconds = 0
@@ -1288,8 +1315,15 @@ class PlayerActivity : ComponentActivity() {
                     }
                     scheduleReconnect("Probando otro formato…", fast = true)
                 }
+                // la película cambió de número en el servidor (lista actualizada): abrir la misma por nombre
+                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && MovedVod.gone(httpCode(error)) &&
+                    !item.isLive && item.stream != null && !movedChecked -> {
+                    movedChecked = true
+                    openMoved(item, item.stream)
+                }
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && is4xx(error) && !item.isLive -> {
-                    fail("El servidor rechazó el contenido (${httpCode(error)}).")
+                    fail(if (MovedVod.gone(httpCode(error))) "Esta película ya no está en la lista (el servidor dice que no existe). Búscala de nuevo en Películas."
+                        else "El servidor rechazó el contenido (${httpCode(error)}).")
                 }
                 else -> scheduleReconnect(describe(error))
             }

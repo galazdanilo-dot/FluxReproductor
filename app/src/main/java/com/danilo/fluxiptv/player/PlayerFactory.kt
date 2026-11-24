@@ -187,6 +187,10 @@ object PlayerFactory {
             if (e is HttpDataSource.InvalidResponseCodeException && e.responseCode in listOf(401, 403)) {
                 return C.TIME_UNSET
             }
+            // película/episodio que ya no existe en el servidor: reintentar no sirve (y el vigilante de
+            // "sin datos" lo reiniciaba antes de rendirse: quedaba reconectando para siempre)
+            if (e is HttpDataSource.InvalidResponseCodeException && MovedVod.gone(e.responseCode) &&
+                MovedVod.isVodUrl(info.loadEventInfo.uri.path.orEmpty())) return C.TIME_UNSET
             if (e is androidx.media3.common.ParserException) return C.TIME_UNSET
             return minOf(info.errorCount * 500L, 3_000L)
         }
