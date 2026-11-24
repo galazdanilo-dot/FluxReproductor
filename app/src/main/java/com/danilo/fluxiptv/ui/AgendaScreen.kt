@@ -30,6 +30,7 @@ import com.danilo.fluxiptv.data.Reminder
 import com.danilo.fluxiptv.data.Reminders
 import com.danilo.fluxiptv.player.Variants
 import com.danilo.fluxiptv.player.PlayerActivity
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.launch
 
 /** Detalle de un partido: canales para verlo, recordatorio y grabar (también se abre desde el Inicio) */
@@ -58,22 +59,29 @@ internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) 
         containerColor = FluxColors.Surface,
         title = { Text(m.title, fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text("${dayLabel(m.start)} ${hhmm(m.start)} - ${hhmm(m.stop)}", color = FluxColors.Accent, fontSize = 13.sp)
                 if (hasRem) Text("🔔 Te avisaremos ${Reminders.LEAD_MIN} min antes", color = FluxColors.Good, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
                 Text(if (live) "Ver ahora en:" else "Se transmite en:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                // un renglón por canal; sus versiones (4K/FHD/HD/op2) como botones, la mejor primero
-                m.channels.sortedByDescending { channelScore(it) }.groupBy { Variants.base(it.sName) }.values.take(10).forEach { versions ->
-                    val sorted = versions.sortedByDescending { Variants.rank(it.sName) }
-                    val base = channelName(sorted.first().sName)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(bottom = 6.dp)) {
-                        if (sorted.size == 1) TvButton(onClick = { play(sorted.first()) }) { Text("${sorted.first().sNum} · ${sorted.first().sName}", fontSize = 13.sp) }
-                        else {
-                            Text(base, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
-                            sorted.forEach { h -> TvButton(onClick = { play(h) }) { Text(versionLabel(h.sName), fontSize = 13.sp) } }
+                // canales de varias listas (Tu equipo): agrupados por lista, la que está en uso primero
+                val byList = m.channels.groupBy { it.program.playlistId }
+                byList.forEach { (pid, chans) ->
+                    if (byList.size > 1) Text(vm.playlistName(pid), color = FluxColors.Accent, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+                    // un renglón por canal; sus versiones (4K/FHD/HD/op2) como botones, la mejor primero
+                    chans.sortedByDescending { channelScore(it) }.groupBy { Variants.base(it.sName) }.values
+                        .take(if (byList.size > 1) 4 else 10).forEach { versions ->
+                        val sorted = versions.sortedByDescending { Variants.rank(it.sName) }
+                        val base = channelName(sorted.first().sName)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(bottom = 6.dp)) {
+                            if (sorted.size == 1) TvButton(onClick = { play(sorted.first()) }) { Text("${sorted.first().sNum} · ${sorted.first().sName}", fontSize = 13.sp) }
+                            else {
+                                Text(base, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
+                                sorted.forEach { h -> TvButton(onClick = { play(h) }) { Text(versionLabel(h.sName), fontSize = 13.sp) } }
+                            }
                         }
                     }
                 }

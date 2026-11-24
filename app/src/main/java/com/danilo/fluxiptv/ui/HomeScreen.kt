@@ -223,12 +223,18 @@ fun HomeScreen(vm: MainViewModel) {
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
                             title = m.title, start = m.start, live = live, game = game,
                             channel = teamChannel(m, active?.id).let { h ->
-                                // canal de otra lista: se dice de cuál
-                                if (h.program.playlistId == active?.id) h.sName
-                                else h.sName + (playlistsAll.orEmpty().firstOrNull { it.id == h.program.playlistId }?.name?.let { " · $it" } ?: "")
+                                // canal de otra lista: se dice de cuál; si lo dan varias listas, cuántas más
+                                val others = m.channels.map { it.program.playlistId }.distinct().size - 1
+                                val name = if (h.program.playlistId == active?.id) h.sName
+                                    else h.sName + (playlistsAll.orEmpty().firstOrNull { it.id == h.program.playlistId }?.name?.let { " · $it" } ?: "")
+                                if (others > 0) "$name · +$others ${if (others == 1) "lista" else "listas"}" else name
                             },
-                            // en vivo: directo al mejor canal; si no, el detalle (otros canales, aviso, grabar)
-                            onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
+                            // en vivo y en una sola lista: directo al mejor canal; si no, el detalle
+                            // (los canales de cada lista, aviso, grabar)
+                            onClick = {
+                                val oneList = m.channels.map { it.program.playlistId }.distinct().size == 1
+                                if (oneList && m.start <= t && m.stop > t) playMatch(m) else teamDetail = m
+                            },
                             dateLabel = if (day == "Hoy") null else day,
                         )
                     }

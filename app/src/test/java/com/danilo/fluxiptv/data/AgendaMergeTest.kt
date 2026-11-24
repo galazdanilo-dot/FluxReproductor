@@ -9,8 +9,33 @@ class AgendaMergeTest {
         Program(playlistId = pid, channelEpgId = "x", start = start, stop = start + 2 * h, title = title, desc = null, gen = 0),
         sStreamId = sid, sName = "Canal $sid", sLogo = null, sNum = 0, sCategoryId = "c", sArchiveDays = 0,
     )
-    private fun item(pid: Long, sid: String, start: Long, title: String, event: Boolean = false) =
-        AgendaItem(title, start, start + 2 * h, listOf(hit(pid, sid, start, title)), isMatch = true, isEvent = event)
+    private fun item(pid: Long, sid: String, start: Long, title: String, event: Boolean = false, web: Boolean = false) =
+        AgendaItem(title, start, start + 2 * h, listOf(hit(pid, sid, start, title)), isMatch = true, isEvent = event, isWeb = web)
+
+    @Test fun guideBlockAndPageKickoffAreOneMatchAtKickoff() {
+        // Colo Colo vs La Serena: la guía de Xdplayer lo pone a las 19:10, la página a las 20:30 (pitazo)
+        val t = 100 * h
+        val kickoff = t + 80 * 60_000L
+        val merged = Agenda.mergeLists(listOf(
+            listOf(item(1, "a", kickoff, "Colo Colo vs La Serena", web = true)),
+            listOf(item(2, "b", t, "Colo Colo vs La Serena")),
+        ))
+        assertEquals(1, merged.size)
+        assertEquals(kickoff, merged[0].start)
+        assertEquals(listOf(1L, 2L), merged[0].channels.map { it.program.playlistId })
+    }
+
+    @Test fun pageKickoffWinsEvenWhenGuideListComesFirst() {
+        val t = 100 * h
+        val kickoff = t + 80 * 60_000L
+        val merged = Agenda.mergeLists(listOf(
+            listOf(item(1, "a", t, "Colo Colo vs La Serena")),
+            listOf(item(2, "b", kickoff, "Colo Colo vs La Serena", web = true)),
+        ))
+        assertEquals(1, merged.size)
+        assertEquals(kickoff, merged[0].start)
+        assertEquals(true, merged[0].isWeb)
+    }
 
     @Test fun sameMatchInTwoListsIsOneItemWithBothChannels() {
         val t = 100 * h

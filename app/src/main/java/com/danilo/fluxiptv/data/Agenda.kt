@@ -224,18 +224,24 @@ object Agenda {
 
     /**
      * Junta los partidos de varias listas (la primera es la que está en uso): el mismo partido queda una
-     * sola vez con los canales de todas. Mismo partido = mismos equipos a ±45 min (±3 h si uno viene de un
-     * canal-evento, que trae una hora aproximada). Manda el título de la primera lista donde aparece.
+     * sola vez con los canales de todas. Mismo partido = mismos equipos a ±3 h: la guía de una lista puede
+     * empezar el bloque mucho antes del pitazo (Colo Colo: 19:10 en la guía, 20:30 en la página) y los
+     * canales-evento traen una hora aproximada. Manda el título de la primera lista donde aparece y la
+     * hora de la página de partidos (es la del pitazo) si alguna la trae.
      */
+    private const val SAME_MATCH_MS = 3 * 3_600_000L
+
     fun mergeLists(lists: List<List<AgendaItem>>): List<AgendaItem> {
         val out = ArrayList<AgendaItem>()
         for (l in lists) for (a in l) {
             val i = out.indexOfFirst { o ->
-                val win = if (o.isEvent || a.isEvent) 3 * 3_600_000L else 45 * 60_000L
-                kotlin.math.abs(o.start - a.start) <= win && (o.title == a.title || sameTeams(o.title, a.title))
+                kotlin.math.abs(o.start - a.start) <= SAME_MATCH_MS && (o.title == a.title || sameTeams(o.title, a.title))
             }
-            if (i < 0) out += a
-            else out[i] = out[i].copy(channels = (out[i].channels + a.channels).distinctBy { it.program.playlistId to it.sStreamId })
+            if (i < 0) { out += a; continue }
+            val o = out[i]
+            val channels = (o.channels + a.channels).distinctBy { it.program.playlistId to it.sStreamId }
+            out[i] = if (a.isWeb && !o.isWeb) o.copy(start = a.start, stop = maxOf(o.stop, a.stop), channels = channels, isWeb = true)
+                else o.copy(stop = maxOf(o.stop, a.stop), channels = channels)
         }
         return out.sortedBy { it.start }
     }
