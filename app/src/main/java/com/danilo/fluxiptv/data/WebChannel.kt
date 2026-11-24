@@ -9,10 +9,15 @@ object WebChannel {
     private val dsportsRx = Regex("^(DIRECTV SPORTS?|D ?SPORTS?)\\b")
     // «DSPORTS+ Plus» de la página: el «+» pasa a PLUS y quedaba «PLUS PLUS», que no calzaba con ningún canal
     private val repeatedRx = Regex("\\b(\\w+)( \\1\\b)+")
+    // etiqueta de la lista delante del nombre: «CL• CANAL 13», «FCL• TNT SPORTS PREMIUM»
+    private val tagRx = Regex("^\\s*[A-Za-z]{1,5}\\s*•\\s*")
+    // número de opción al final: «»1«», «»3«»
+    private val optionMarkRx = Regex("»\\s*\\d+\\s*«")
 
     /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
     fun key(name: String): String? {
-        var b = Variants.base(name.replace("+", " PLUS ")).replace("/", " ")
+        val clean = name.replace(tagRx, "").replace(optionMarkRx, " ")
+        var b = Variants.base(clean.replace("+", " PLUS ")).replace("/", " ")
         repeat(2) { b = b.replace(countryAnyRx, "").trim() }
         // DSports se escribe de mil formas: "DSPORT", "D SPORTS", "DIRECTV SPORTS"
         b = b.replace(dsportsRx, "DSPORT")

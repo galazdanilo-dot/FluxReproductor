@@ -13,6 +13,17 @@ class WebChannelTest {
         assertEquals(page, WebChannel.key("DIRECTV SPORTS PLUS"))
     }
 
+    @Test fun ignoresListTagsAndOptionMarks() {
+        // la lista activa escribe «FCL• TNT SPORTS PREMIUM (HD) »3«»: etiqueta delante y opción al final
+        assertEquals("TNT SPORTS PREMIUM", WebChannel.key("FCL• TNT SPORTS PREMIUM (HD) »3«"))
+        assertEquals(WebChannel.key("TNT Sports Premium"), WebChannel.key("FCL• TNT SPORTS PREMIUM (HD) »3«"))
+        assertEquals("DSPORT 4", WebChannel.key("FCL• DSPORTS 4 (HD) »1«"))
+        assertEquals("DSPORT 1", WebChannel.key("CL• DSPORTS (HD) »2«"))
+        assertEquals("DSPORT 1", WebChannel.key("CL• DIRECTV SPORTS (HD) »1«"))
+        assertEquals("DSPORT PLUS", WebChannel.key("CL• DSPORTS+ (HD) »1«"))
+        assertEquals("CANAL 13", WebChannel.key("CL• CANAL 13 (HD) »1«"))
+    }
+
     @Test fun keepsExistingRules() {
         assertEquals("DSPORT 1", WebChannel.key("DSports"))
         assertEquals("DSPORT 1", WebChannel.key("DirecTV Sports"))
