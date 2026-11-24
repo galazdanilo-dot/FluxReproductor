@@ -57,7 +57,30 @@ object Net {
             .followRedirects(true)
             .followSslRedirects(true)
             .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .addNetworkInterceptor(netLog)
             .build()
+    }
+
+    /**
+     * Registro de diagnóstico (FluxNet) de cada pedido de video: servidor, respuesta y redirección,
+     * sin la ruta (lleva usuario y contraseña). Sirve para ver por qué una película no carga.
+     */
+    private val netLog = okhttp3.Interceptor { chain ->
+        val req = chain.request()
+        val u = req.url
+        val what = "${req.method} ${u.host}:${u.port} .${u.pathSegments.lastOrNull()?.substringAfterLast('.', "")} " +
+            "range=${req.header("Range") ?: "-"} ua=${req.header("User-Agent") ?: "-"}"
+        val t0 = System.currentTimeMillis()
+        try {
+            val r = chain.proceed(req)
+            val loc = r.header("Location")?.let { runCatching { it.toHttpUrl().let { l -> "${l.host}:${l.port}" } }.getOrDefault("?") } ?: "-"
+            android.util.Log.i("FluxNet", "$what -> ${r.code} ${r.header("Content-Type") ?: "-"} len=${r.header("Content-Length") ?: "-"} " +
+                "loc=$loc ${System.currentTimeMillis() - t0} ms")
+            r
+        } catch (e: IOException) {
+            android.util.Log.i("FluxNet", "$what -> ${e.javaClass.simpleName}: ${e.message?.take(80)} ${System.currentTimeMillis() - t0} ms")
+            throw e
+        }
     }
 
     /**
