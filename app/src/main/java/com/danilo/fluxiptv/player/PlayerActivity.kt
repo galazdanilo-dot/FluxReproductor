@@ -2139,9 +2139,10 @@ class PlayerActivity : ComponentActivity() {
                 val h = minOf(v.height, v.width).takeIf { it > 0 }   // el lado corto: 1080 en 1920x1080
                 when {
                     h == null -> {}
-                    h >= 2000 -> add("4K")
-                    h >= 1000 -> add("FHD")
-                    h >= 700 -> add("HD")
+                    // con la resolución real de la transmisión: "HD 720p", "FHD 1080p"
+                    h >= 2000 -> add("4K ${h}p")
+                    h >= 1000 -> add("FHD ${h}p")
+                    h >= 700 -> add("HD ${h}p")
                     else -> add("SD ${h}p")
                 }
                 if (v.frameRate > 0) add("${Math.round(v.frameRate)} fps")
