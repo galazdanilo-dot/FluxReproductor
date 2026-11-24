@@ -33,6 +33,7 @@ class TsSplice {
     }
 
     private val tracks = HashMap<Int, Track>()
+    private val notes = StringBuilder()           // salto de cada pista en el empalme (para el registro)
     private val pkt = ByteArray(PACKET)
     private var pktLen = 0
     private var filtering = false
@@ -64,6 +65,9 @@ class TsSplice {
     var lastNote = ""
         private set
 
+    /** Salto de cada pista en el último empalme: " · audio exacto · video +1200 ms (cuadro clave)" */
+    val trackNotes: String get() = notes.toString()
+
     // salida pendiente
     private var out = ByteArray(64 * 1024)
     private var outPos = 0
@@ -81,6 +85,7 @@ class TsSplice {
         }
         filtering = true
         droppedBytes = 0
+        notes.setLength(0)
         for (t in tracks.values) {
             // el PES a medias se bota: se pedirá entero a la conexión nueva
             if (t.heldLen > 0) { droppedBytes += t.heldLen; dropped += t.heldLen }
@@ -196,6 +201,11 @@ class TsSplice {
                 return
             }
             t.caught = true
+            if (filtering) {
+                val g = (if (t.expect >= 0) diff(ts, t.expect) else diff(ts, t.done)) / 90
+                notes.append(if (t.audio) " · audio " else " · video ").append(if (t.expect >= 0 && ts == t.expect) "exacto" else "+$g ms")
+                if (!t.audio && t.keyMarked) notes.append(" (cuadro clave)")
+            }
             if (t.audio && filtering) {
                 // continua solo si llegó justo el PES que se había quedado a medias
                 val gapMs = (if (t.expect >= 0) diff(ts, t.expect) else diff(ts, t.done)) / 90

@@ -133,13 +133,14 @@ class PlayerSource {
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
             if (!isLive) return cur.read(buffer, offset, length)
             // reconexión pedida por el reproductor (el servidor manda, pero más lento que el video)
-            if (kicked) reopen()
+            if (kicked) reopen("pedida por el reproductor")
             while (true) {
                 if (spliced && splice.hasOutput()) return splice.drain(buffer, offset, length)
                 val n = try {
                     cur.read(buffer, offset, length)
                 } catch (e: IOException) {
                     if (e is InterruptedIOException || Thread.currentThread().isInterrupted || fails >= MAX_FAILS) throw e
+                    why = "error ${e.javaClass.simpleName}"
                     null
                 }
                 if (n != null && n != C.RESULT_END_OF_INPUT) {
@@ -157,17 +158,21 @@ class PlayerSource {
                     if (splice.audioJumps != jumps) audioJumps++
                     if (splice.bigJumps != big) bigJumps++
                     if (was && !splice.isFiltering)
-                        android.util.Log.i("FluxBuf", "empalme: descartados ${splice.dropped / 1024} KB repetidos al reconectar · ${splice.lastNote}")
+                        android.util.Log.i("FluxBuf", "empalme: descartados ${splice.dropped / 1024} KB repetidos al reconectar · ${splice.lastNote}${splice.trackNotes}")
                     if (splice.hasOutput()) return splice.drain(buffer, offset, length)
                     continue   // todo lo leído era repetido: seguir leyendo
                 }
                 // la primera conexión terminó casi sin datos: no es un TS en vivo, que decida el reproductor
                 if (n == C.RESULT_END_OF_INPUT && !reconnected && readSinceReconnect < RECOVERED_BYTES) return n
-                reopen()
+                reopen(if (n == C.RESULT_END_OF_INPUT) "el servidor cerró la conexión" else why)
             }
         }
 
-        private fun reopen() {
+        private var why = ""
+
+        private fun reopen(reason: String) {
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val quiet = t0 - lastDataAt
             active = null   // mientras reconecta no se le puede pedir otra reconexión
             kicked = false
             // conexiones ociosas que quedaron del corte pueden estar muertas: que no se reutilicen
@@ -190,6 +195,7 @@ class PlayerSource {
                     readSinceReconnect = 0
                     reconnected = true
                     silentReconnects++
+                    android.util.Log.i("FluxBuf", "reconexión por debajo: $reason · callado $quiet ms · reabrió en ${android.os.SystemClock.elapsedRealtime() - t0} ms (intento $fails)")
                     splice.reconnected()
                     if (splice.isFiltering) spliced = true
                     lastDataAt = android.os.SystemClock.elapsedRealtime()

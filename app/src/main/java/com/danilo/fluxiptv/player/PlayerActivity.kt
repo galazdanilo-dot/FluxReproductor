@@ -727,6 +727,11 @@ class PlayerActivity : ComponentActivity() {
             override fun onDroppedVideoFrames(
                 eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long,
             ) { this@PlayerActivity.droppedFrames += droppedFrames }
+            // salto de más de 200 ms en los tiempos del audio: Media3 reajusta su reloj solo (DefaultAudioSink)
+            override fun onAudioSinkError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, audioSinkError: Exception) {
+                val d = audioSinkError as? androidx.media3.exoplayer.audio.AudioSink.UnexpectedDiscontinuityException ?: return
+                android.util.Log.i("FluxBuf", "Media3 corrigió un salto de audio de ${(d.actualPresentationTimeUs - d.expectedPresentationTimeUs) / 1000} ms")
+            }
         })
         // cada cuadro que se dibuja: detector de imagen congelada + ajuste automático de cuadros (50/60 Hz)
         if (app.prefs.current.afr && afr == null) afr = FrameRateMatcher(this, isLive = { current?.isLive == true },
