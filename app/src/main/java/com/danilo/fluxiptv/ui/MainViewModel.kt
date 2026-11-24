@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -704,13 +705,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Partidos de tus equipos en TODAS tus listas (la que está en uso primero): un partido que solo da un
      * canal de otra lista también aparece en «Tu equipo» y avisa. La lista maestra ya junta sus listas.
      */
-    private suspend fun teamAgenda(teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>): List<com.danilo.fluxiptv.data.AgendaItem> {
-        val act = active.value ?: return emptyList()
+    private suspend fun teamAgenda(
+        teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>,
+        onFirst: (List<com.danilo.fluxiptv.data.AgendaItem>) -> Unit = {},
+    ): List<com.danilo.fluxiptv.data.AgendaItem> = kotlinx.coroutines.coroutineScope {
+        val act = active.value ?: return@coroutineScope emptyList()
         val lists = if (act.type == com.danilo.fluxiptv.data.PlaylistType.MASTER) listOf(act)
             else listOf(act) + playlists.value.orEmpty().filter { it.id != act.id && it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
-        return com.danilo.fluxiptv.data.Agenda.mergeLists(lists.map { p ->
-            try { teamAgendaOf(p, teams) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-        })
+        // las listas a la vez (antes una tras otra: con 3 listas la fila tardaba el triple)
+        val jobs = lists.map { p ->
+            async {
+                try { teamAgendaOf(p, teams) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            }
+        }
+        // la lista en uso se muestra apenas está; las otras se suman después
+        val first = jobs.first().await()
+        if (lists.size > 1) onFirst(first)
+        com.danilo.fluxiptv.data.Agenda.mergeLists(listOf(first) + jobs.drop(1).map { it.await() })
     }
 
     private suspend fun teamAgendaOf(p: Playlist, teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>): List<com.danilo.fluxiptv.data.AgendaItem> {
@@ -810,15 +821,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+    private var teamJob: Job? = null
+
     private fun refreshTeam() {
         refreshWebAgenda()
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        // al abrir la app se pide varias veces seguidas (lista, guía, página): solo vale la última
+        teamJob?.cancel()
+        teamJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val teams = myTeamList()
             val p = active.value
             if (teams.isEmpty() || p == null) { teamMatches.value = emptyList(); return@launch }
             val now = System.currentTimeMillis()
-            val list = try { teamAgenda(teams) } catch (_: Exception) { emptyList() }
-            val mine = list.filter { (it.isMatch || it.isEvent) && it.stop > now && isMyTeam(it.title, teams) }.distinctBy { it.title + it.start }
+            fun mineOf(l: List<com.danilo.fluxiptv.data.AgendaItem>) =
+                l.filter { (it.isMatch || it.isEvent) && it.stop > now && isMyTeam(it.title, teams) }.distinctBy { it.title + it.start }
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val list = try {
+                teamAgenda(teams) { first -> mineOf(first).takeIf { it.isNotEmpty() }?.let { teamMatches.value = it } }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            val mine = mineOf(list)
+            android.util.Log.i("FluxBuf", "tu equipo: ${mine.size} partidos en ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             teamMatches.value = mine
             // avisos automáticos 10 min antes y al empezar (una sola vez por partido: si lo borras no vuelve a aparecer)
             val ctx = getApplication<android.app.Application>()
