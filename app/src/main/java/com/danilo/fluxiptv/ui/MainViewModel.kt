@@ -731,16 +731,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
         val end = todayStart + teamDays * 86_400_000L
-        val patterns = teams.flatMap { it.names }.filter { it.length >= 4 }
-            .map { "%" + it.replace(com.danilo.fluxiptv.data.Rx.vowels, "_").replace(' ', '%') + "%" }.distinct()
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        fun lap() = android.os.SystemClock.elapsedRealtime() - t0
         val names = repo.library.categoriesOf(p.id, Kind.LIVE).associate { it.categoryId to it.name }
         val streams = repo.library.listAllOfKind(p.id, Kind.LIVE)
-        suspend fun find(pid: Long) = patterns.flatMap { repo.epg.titleLike(pid, now, end, it) }.distinctBy { it.program.id }
-        val hits = find(p.id).ifEmpty { borrowHits(p, streams) { q, _ -> find(q) }.first }
+        val tStreams = lap()
+        // sin buscar en la guía: recorrer la semana de programación de cada lista tardaba ~10 s y la guía
+        // ponía horas del bloque, no del pitazo. Los partidos salen de la página y de los canales-evento.
+        val hits = emptyList<com.danilo.fluxiptv.data.ProgramHit>()
+        val tGuide = lap()
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val web = webHits(p, streams, names, now, end)
+            val tWeb = lap()
             liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end) +
-                webHits(p, streams, names, now, end), names, blocked), webCovers(now, end))
+                web, names, blocked), webCovers(now, end)).also {
+                android.util.Log.i("FluxBuf", "tu equipo ${p.name.trim()}: ${streams.size} canales ${tStreams} ms · página ${tWeb - tGuide} ms · armar ${lap() - tWeb} ms")
+            }
         }
     }
 
