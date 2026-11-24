@@ -128,3 +128,7 @@ internal fun channelScore(h: ProgramHit): Int {
 
 /** La mejor señal del partido (la que abre OK) */
 internal fun bestChannel(m: AgendaItem): ProgramHit = m.channels.maxBy { channelScore(it) }
+
+/** Canal de un partido de tu equipo: el mejor de la lista en uso; si ahí no está, el mejor de las otras */
+internal fun teamChannel(m: AgendaItem, activeId: Long?): ProgramHit =
+    m.channels.filter { it.program.playlistId == activeId }.maxByOrNull { channelScore(it) } ?: bestChannel(m)

@@ -700,8 +700,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * la semana, se busca en la guía por el nombre de cada equipo (las vocales como comodín: la
      * guía puede traer "Católica" o "Catolica") y se suman los canales-evento.
      */
+    /**
+     * Partidos de tus equipos en TODAS tus listas (la que está en uso primero): un partido que solo da un
+     * canal de otra lista también aparece en «Tu equipo» y avisa. La lista maestra ya junta sus listas.
+     */
     private suspend fun teamAgenda(teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>): List<com.danilo.fluxiptv.data.AgendaItem> {
-        val p = active.value ?: return emptyList()
+        val act = active.value ?: return emptyList()
+        val lists = if (act.type == com.danilo.fluxiptv.data.PlaylistType.MASTER) listOf(act)
+            else listOf(act) + playlists.value.orEmpty().filter { it.id != act.id && it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
+        return com.danilo.fluxiptv.data.Agenda.mergeLists(lists.map { p ->
+            try { teamAgendaOf(p, teams) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        })
+    }
+
+    private suspend fun teamAgendaOf(p: Playlist, teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>): List<com.danilo.fluxiptv.data.AgendaItem> {
         val now = System.currentTimeMillis()
         val todayStart = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
@@ -814,9 +826,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val done = sp.getStringSet("done", emptySet()).orEmpty().toMutableSet()
             var changed = false
             mine.filter { it.start > now + 60_000 }.forEach { m ->
-                val h = m.channels.first()
+                // el canal de la lista en uso; si el partido solo está en otra lista, el aviso abre esa
+                val h = teamChannel(m, p.id)
                 for (lead in listOf(TEAM_LEAD_MIN, 0)) {
-                    val r = com.danilo.fluxiptv.data.Reminder(p.id, h.sStreamId, h.sCategoryId, m.start, m.title, h.sName, lead)
+                    val r = com.danilo.fluxiptv.data.Reminder(h.program.playlistId, h.sStreamId, h.sCategoryId, m.start, m.title, h.sName, lead)
                     if (r.key !in done) {
                         com.danilo.fluxiptv.data.Reminders.add(ctx, r)
                         done += r.key; changed = true

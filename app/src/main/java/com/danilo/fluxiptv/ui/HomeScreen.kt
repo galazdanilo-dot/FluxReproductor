@@ -59,6 +59,7 @@ fun HomeScreen(vm: MainViewModel) {
     val seriesFavs by vm.series.favorites.collectAsState()
     val now by vm.nowPlaying.collectAsState()
     val active by vm.active.collectAsState()
+    val playlistsAll by vm.playlists.collectAsState()
     val most by vm.mostWatched.collectAsState()
     val sync by vm.sync.collectAsState()
     val trend by vm.crossTrending.collectAsState()
@@ -143,7 +144,7 @@ fun HomeScreen(vm: MainViewModel) {
     teamDetail?.let { m -> MatchDialog(vm, m) { teamDetail = null } }
     // partido: abre el mejor canal (Chile, FHD…), como en la Agenda; si no se encuentra, el detalle
     val playMatch: (com.danilo.fluxiptv.data.AgendaItem) -> Unit = { m ->
-        val best = bestChannel(m)
+        val best = teamChannel(m, active?.id)   // de tu lista en uso si lo tiene; si no, de otra
         scope.launch {
             val st = vm.repo.library.listByIds(best.program.playlistId, com.danilo.fluxiptv.data.Kind.LIVE, listOf(best.sStreamId)).firstOrNull()
             if (st != null) PlayerActivity.startStream(ctx, st, st.categoryId) else teamDetail = m
@@ -221,7 +222,11 @@ fun HomeScreen(vm: MainViewModel) {
                         val day = dayLabel(m.start)
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
                             title = m.title, start = m.start, live = live, game = game,
-                            channel = bestChannel(m).sName,
+                            channel = teamChannel(m, active?.id).let { h ->
+                                // canal de otra lista: se dice de cuál
+                                if (h.program.playlistId == active?.id) h.sName
+                                else h.sName + (playlistsAll.orEmpty().firstOrNull { it.id == h.program.playlistId }?.name?.let { " · $it" } ?: "")
+                            },
                             // en vivo: directo al mejor canal; si no, el detalle (otros canales, aviso, grabar)
                             onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
                             dateLabel = if (day == "Hoy") null else day,

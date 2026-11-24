@@ -223,6 +223,24 @@ object Agenda {
     fun sameTeams(x: String, y: String): Boolean = teamsOrder(x, y) != 0
 
     /**
+     * Junta los partidos de varias listas (la primera es la que está en uso): el mismo partido queda una
+     * sola vez con los canales de todas. Mismo partido = mismos equipos a ±45 min (±3 h si uno viene de un
+     * canal-evento, que trae una hora aproximada). Manda el título de la primera lista donde aparece.
+     */
+    fun mergeLists(lists: List<List<AgendaItem>>): List<AgendaItem> {
+        val out = ArrayList<AgendaItem>()
+        for (l in lists) for (a in l) {
+            val i = out.indexOfFirst { o ->
+                val win = if (o.isEvent || a.isEvent) 3 * 3_600_000L else 45 * 60_000L
+                kotlin.math.abs(o.start - a.start) <= win && (o.title == a.title || sameTeams(o.title, a.title))
+            }
+            if (i < 0) out += a
+            else out[i] = out[i].copy(channels = (out[i].channels + a.channels).distinctBy { it.program.playlistId to it.sStreamId })
+        }
+        return out.sortedBy { it.start }
+    }
+
+    /**
      * 1 = los mismos dos equipos en el mismo orden, -1 = invertidos ("A vs B" / "B @ A"), 0 = otro partido.
      * Basta un equipo igual y el otro igual o abreviado ("Ath. Bilbao" / "Athletic Club").
      */
