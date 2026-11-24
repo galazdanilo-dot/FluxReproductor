@@ -1363,13 +1363,14 @@ class PlayerActivity : ComponentActivity() {
     private var watchingSince = 0L
     private var inSilence = false
     private var inLow = false
+    private var seenSilentReconnects = -1             // reconexiones propias de la conexión (LiveSource) ya contadas
     private var reserveDecided = false                // ya se anotó (o se olvidó) algo en esta vista del canal
     /** Reserva ampliada guardada para el canal que se ve (para la fila de Opciones) */
     internal var reserveLearned by mutableStateOf(false)
         private set
 
     private fun resetReserveWatch() {
-        incidents.clear(); lastIncidentAt = 0L; inSilence = false; inLow = false; reserveDecided = false
+        incidents.clear(); lastIncidentAt = 0L; inSilence = false; inLow = false; reserveDecided = false; seenSilentReconnects = -1
         watchingSince = android.os.SystemClock.elapsedRealtime()
         reserveLearned = current?.stream?.takeIf { current?.isLive == true }?.let { memory.get(playlist.id, it.streamId)?.buffer } != null
     }
@@ -1383,6 +1384,10 @@ class PlayerActivity : ComponentActivity() {
         val silent = ds != null && ds.liveConnected && LearnReserve.isSilence(now - ds.lastDataAt)
         if (silent && !inSilence) reserveIncident(now)
         inSilence = silent
+        // la conexión se reabrió sola por debajo (el servidor la cortó o calló): también es un aviso
+        val sr = ds?.silentReconnects ?: 0
+        if (seenSilentReconnects in 0 until sr) reserveIncident(now)
+        seenSilentReconnects = sr
         val ahead = p.totalBufferedDuration
         val low = p.isPlaying && LearnReserve.isLow(ahead)
         if (low && !inLow) reserveIncident(now)
@@ -1390,7 +1395,7 @@ class PlayerActivity : ComponentActivity() {
         // anduvo bien 30 min seguidos: la próxima vez parte con la reserva normal
         if (!reserveDecided && reserveLearned && LearnReserve.forget(lastIncidentAt, watchingSince, now)) {
             reserveDecided = true
-            current?.stream?.let { memory.forgetBuffer(playlist.id, it.streamId) }
+            current?.stream?.let { memory.forgetBuffer(playlist.id, it.streamId); android.util.Log.i("FluxBuf", "reserva olvidada para ${it.name}") }
             reserveLearned = false
         }
     }
@@ -1402,11 +1407,13 @@ class PlayerActivity : ComponentActivity() {
         lastIncidentAt = now
         incidents.addLast(now)
         while (incidents.size > 10) incidents.removeFirst()
+        android.util.Log.i("FluxBuf", "aviso de reserva: ${incidents.count { now - it <= 10 * 60_000L }} en 10 min")
         if (reserveDecided || !LearnReserve.learn(incidents, now)) return
         reserveDecided = true
         val saved = memory.get(playlist.id, s.streamId)?.buffer
         val next = LearnReserve.next(saved ?: wantedProfile()) ?: return
         memory.rememberBuffer(playlist.id, s.streamId, next)
+        android.util.Log.i("FluxBuf", "reserva aprendida para ${s.name}: $next")
         reserveLearned = true
         status = "Este canal va justo: la próxima vez partirá con más reserva"
         lifecycleScope.launch { delay(5000); if (status?.startsWith("Este canal va justo") == true) status = null }
@@ -1586,6 +1593,7 @@ class PlayerActivity : ComponentActivity() {
         if (android.os.SystemClock.elapsedRealtime() < ask4kSnoozeUntil) return true
         val next = nextVariant() ?: return false
         if (current?.stream?.streamId != s.streamId) return true   // cambió de canal mientras buscaba
+        android.util.Log.i("FluxBuf", "aviso 4K: $reason")
         ask4kJob?.cancel()
         ask4kJob = lifecycleScope.launch {
             for (left in Patience4k.COUNTDOWN_S downTo 1) {
@@ -1600,12 +1608,14 @@ class PlayerActivity : ComponentActivity() {
     /** «Cambiar a FHD» (o se acabó la cuenta atrás) */
     internal fun accept4k() {
         val a = ask4k ?: return
+        android.util.Log.i("FluxBuf", "aviso 4K: cambiar (${a.left} s)")
         dismissAsk4k()
         lifecycleScope.launch { if (switchVariant(a.reason)) lightAt = android.os.SystemClock.elapsedRealtime() }
     }
 
     /** «Seguir esperando»: se queda en 4K y no pregunta por 2 min */
     internal fun wait4k() {
+        android.util.Log.i("FluxBuf", "aviso 4K: seguir esperando")
         dismissAsk4k()
         ask4kSnoozeUntil = android.os.SystemClock.elapsedRealtime() + Patience4k.SNOOZE_MS
     }
