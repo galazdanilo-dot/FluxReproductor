@@ -69,4 +69,17 @@ class AgendaMergeTest {
         val merged = Agenda.mergeLists(listOf(listOf(item(1, "a", t, "Chile vs Peru")), listOf(item(2, "b", t + 48 * h, "Chile vs Peru"))))
         assertEquals(2, merged.size)
     }
+
+    @Test fun inOneListPageKickoffWinsOverEarlierEventTime() {
+        // en una misma lista: canal-evento «28/11 19:10 Colo Colo vs La Serena» y la página a las 20:30
+        val t = 1000 * h
+        val kickoff = t + 80 * 60_000L
+        fun hit(epg: String, start: Long, sid: String) = ProgramHit(
+            Program(playlistId = 1, channelEpgId = epg, start = start, stop = start + 3 * h, title = "Colo Colo vs La Serena", desc = null, gen = 0),
+            sStreamId = sid, sName = "TNT SPORTS PREMIUM $sid", sLogo = null, sNum = 1, sCategoryId = "c", sArchiveDays = 0,
+        )
+        val items = Agenda.build(listOf(hit(Agenda.EVENT_EPG, t, "a"), hit(Agenda.WEB_EPG, kickoff, "b")), emptyMap(), emptySet())
+        assertEquals(1, items.size)
+        assertEquals(kickoff, items[0].start)
+    }
 }

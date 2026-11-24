@@ -279,7 +279,13 @@ object Agenda {
             // el título de la guía suele ser más limpio que el del canal-evento
             val keep = if (o.isEvent && !n.isEvent) n else if (!o.isEvent && n.isEvent) o else if (n.channels.size > o.channels.size) n else o
             out[i] = keep.copy(
-                start = minOf(o.start, n.start), stop = maxOf(o.stop, n.stop),
+                // la página de partidos trae la hora del pitazo; la guía y los canales-evento suelen ser antes
+                start = when {
+                    o.isWeb && !n.isWeb -> o.start
+                    n.isWeb && !o.isWeb -> n.start
+                    else -> minOf(o.start, n.start)
+                },
+                stop = maxOf(o.stop, n.stop),
                 channels = (o.channels + n.channels).distinctBy { it.sStreamId }.sortedBy { it.sNum },
                 sport = if (o.isWeb || n.isWeb) Sport.FUTBOL
                     else if (keep.sport == Sport.OTRO) (if (o.sport != Sport.OTRO) o.sport else n.sport) else keep.sport,
