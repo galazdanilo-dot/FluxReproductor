@@ -13,7 +13,15 @@ class HomeRowsTest {
         val rows = HomeRows.parse("")
         assertEquals(HomeRows.all.map { it.first }, rows.map { it.first })
         assertTrue(rows.all { it.second })
-        assertEquals("rec", rows.first().first)
+        assertEquals("team", rows.first().first)
+    }
+
+    @Test fun teamAlwaysFirstEvenWithOldSavedOrder() {
+        // orden guardado antes, con «Tu equipo» más abajo: igual va primero
+        assertEquals("team", HomeRows.visible("rec,cont,team,matches").first())
+        assertEquals(listOf("team", "rec", "cont", "matches"), HomeRows.parse("rec,cont,team,matches").take(4).map { it.first })
+        // si se ocultó, sigue oculta
+        assertFalse("team" in HomeRows.visible("rec,-team"))
     }
 
     @Test fun savedOrderAndHiddenAreKept() {
@@ -41,8 +49,8 @@ class HomeRowsTest {
         val t = HomeRows.toggle(rows, "rec")
         assertFalse(t.first { it.first == "rec" }.second)
         val m = HomeRows.move(rows, "cont", -1)
-        assertEquals(listOf("cont", "rec"), m.take(2).map { it.first })
-        assertEquals(rows, HomeRows.move(rows, "rec", -1))
+        assertEquals(listOf("team", "cont", "rec"), m.take(3).map { it.first })
+        assertEquals(rows, HomeRows.move(rows, "team", -1))
     }
 }
 

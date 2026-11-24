@@ -3,10 +3,10 @@ package com.danilo.fluxiptv.data
 /** Filas de Inicio: cuáles se ven y en qué orden (se guarda como "team,-rec,cont": "-" = oculta) */
 object HomeRows {
     val all: List<Pair<String, String>> = listOf(
+        "team" to "Tu equipo",
         "rec" to "Visto recientemente",
         "cont" to "Continuar viendo",
         "nextEp" to "Próximo episodio",
-        "team" to "Tu equipo",
         "matches" to "Partidos de hoy",
         "favs" to "Favoritos",
         "parati" to "Para ti",
@@ -22,12 +22,16 @@ object HomeRows {
 
     fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: key
 
+    /** «Tu equipo» va siempre primero en Inicio (se puede ocultar, no bajar) */
+    const val PINNED = "team"
+
     /** (clave, visible) en el orden guardado; las filas nuevas que no estaban, al final y visibles */
     fun parse(saved: String): List<Pair<String, Boolean>> {
         val out = saved.split(',').map { it.trim() }.filter { it.isNotEmpty() }
             .map { if (it.startsWith("-")) it.drop(1) to false else it to true }
             .filter { it.first in keys }.distinctBy { it.first }
-        return out + all.map { it.first }.filter { k -> out.none { it.first == k } }.map { it to true }
+        val rows = out + all.map { it.first }.filter { k -> out.none { it.first == k } }.map { it to true }
+        return rows.sortedBy { if (it.first == PINNED) 0 else 1 }
     }
 
     fun encode(rows: List<Pair<String, Boolean>>) = rows.joinToString(",") { (k, v) -> if (v) k else "-$k" }
@@ -38,7 +42,7 @@ object HomeRows {
 
     fun move(rows: List<Pair<String, Boolean>>, key: String, by: Int): List<Pair<String, Boolean>> {
         val i = rows.indexOfFirst { it.first == key }; val j = i + by
-        if (i < 0 || j !in rows.indices) return rows
+        if (i < 0 || j !in rows.indices || key == PINNED || rows[j].first == PINNED) return rows
         return rows.toMutableList().apply { add(j, removeAt(i)) }
     }
 }
