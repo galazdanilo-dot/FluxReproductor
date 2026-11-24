@@ -841,6 +841,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val p = active.value
             if (teams.isEmpty() || p == null) { teamMatches.value = emptyList(); return@launch }
             val now = System.currentTimeMillis()
+            val cacheSp = getApplication<android.app.Application>().getSharedPreferences("team", android.content.Context.MODE_PRIVATE)
+            val cacheKey = "last_${p.id}"
+            // al abrir la app: los últimos partidos guardados se muestran al tiro mientras se buscan de nuevo
+            if (teamMatches.value.isEmpty()) {
+                com.danilo.fluxiptv.data.TeamCache.decode(cacheSp.getString(cacheKey, "").orEmpty())
+                    .filter { it.stop > now && isMyTeam(it.title, teams) }.takeIf { it.isNotEmpty() }?.let { teamMatches.value = it }
+            }
             fun mineOf(l: List<com.danilo.fluxiptv.data.AgendaItem>) =
                 l.filter { (it.isMatch || it.isEvent) && it.stop > now && isMyTeam(it.title, teams) }.distinctBy { it.title + it.start }
             val t0 = android.os.SystemClock.elapsedRealtime()
@@ -850,6 +857,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val mine = mineOf(list)
             android.util.Log.i("FluxBuf", "tu equipo: ${mine.size} partidos en ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             teamMatches.value = mine
+            cacheSp.edit().putString(cacheKey, com.danilo.fluxiptv.data.TeamCache.encode(mine)).apply()
             // avisos automáticos 10 min antes y al empezar (una sola vez por partido: si lo borras no vuelve a aparecer)
             val ctx = getApplication<android.app.Application>()
             val sp = ctx.getSharedPreferences("team", android.content.Context.MODE_PRIVATE)
