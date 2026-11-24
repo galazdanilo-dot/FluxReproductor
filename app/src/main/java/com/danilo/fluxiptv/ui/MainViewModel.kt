@@ -365,7 +365,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    @Volatile private var webIndex: Triple<Long, Int, HashMap<String, MutableList<Stream>>>? = null
+    // uno por lista: con una sola, las 3 listas de «Tu equipo» (que se buscan a la vez) se borraban el
+    // índice entre ellas y cada búsqueda lo volvía a armar (3-4 s por lista)
+    private val webIndex = java.util.concurrent.ConcurrentHashMap<Long, Pair<Int, HashMap<String, MutableList<Stream>>>>()
 
     /**
      * Partidos de la página pasados a los canales de esta lista: "ESPN 4" calza con "ESPN 4 HD" o
@@ -377,10 +379,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.start < to && it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > from }
         if (matches.isEmpty()) return emptyList()
         // índice de nombres: se arma una vez por lista (son miles de canales)
-        val byKey = webIndex?.takeIf { it.first == p.id && it.second == streams.size }?.third
+        val byKey = webIndex[p.id]?.takeIf { it.first == streams.size }?.second
             ?: HashMap<String, MutableList<Stream>>().also { m ->
                 streams.forEach { s -> com.danilo.fluxiptv.data.WebChannel.key(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
-                webIndex = Triple(p.id, streams.size, m)
+                webIndex[p.id] = streams.size to m
             }
         val found = HashMap<String, List<Stream>>()
         fun streamsFor(ch: String) = found.getOrPut(ch) {
