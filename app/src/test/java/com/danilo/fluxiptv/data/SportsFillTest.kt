@@ -1,0 +1,33 @@
+package com.danilo.fluxiptv.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+class SportsFillTest {
+    private val h = 3_600_000L
+    private fun game(id: String, state: String = "pre") =
+        Leagues.Game(id, listOf("Sacramento Kings", "Kings"), listOf("San Antonio Spurs", "Spurs"), 100 * h, state, "", null, null)
+    private fun hit(pid: Long, sid: String) = ProgramHit(
+        Program(playlistId = pid, channelEpgId = Agenda.EVENT_EPG, start = 100 * h, stop = 102 * h, title = "Kings vs Spurs", desc = null, gen = 0),
+        sStreamId = sid, sName = "NBA 03: Kings vs Spurs", sLogo = null, sNum = 1, sCategoryId = "nba", sArchiveDays = 0,
+    )
+
+    @Test fun cardWithoutChannelGetsTheOnesFoundInOtherLists() {
+        val g = game("1")
+        val out = SportsBoard.fill(listOf(SportsBoard.Card(g, null)), mapOf("1" to listOf(hit(2, "a"), hit(3, "b"))))
+        val item = out.single().item!!
+        assertEquals(g.start, item.start)
+        assertEquals(listOf("a", "b"), item.channels.map { it.sStreamId })
+        assertEquals("Sacramento Kings vs San Antonio Spurs", item.title)
+    }
+
+    @Test fun cardsWithChannelOrNothingFoundStayTheSame() {
+        val had = SportsBoard.Card(game("1"), AgendaItem("Kings vs Spurs", 100 * h, 102 * h, listOf(hit(1, "x")), isMatch = true))
+        val none = SportsBoard.Card(game("2"), null)
+        val out = SportsBoard.fill(listOf(had, none), mapOf("1" to listOf(hit(2, "a"))))
+        assertSame(had, out[0])
+        assertNull(out[1].item)
+    }
+}

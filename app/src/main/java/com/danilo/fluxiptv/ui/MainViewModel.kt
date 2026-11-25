@@ -786,6 +786,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshWebAgenda()
             val games = com.danilo.fluxiptv.data.Leagues.games(league, dayStart, dayEnd, com.danilo.fluxiptv.data.WebAgenda.cached(getApplication()))
             if (games.isEmpty()) return@withContext emptyList()
+            val found = gamesChannels(games, dayOffset, guide = true)
+            val order = playlists.value.orEmpty().filter { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
+                .withIndex().associate { (i, p) -> p.id to i }
+            games.map { g ->
+                LeagueMatch(g, found[g.id].orEmpty()
+                    .sortedWith(compareBy<com.danilo.fluxiptv.data.ProgramHit> { order[it.program.playlistId] ?: 99 }.thenByDescending { channelScore(it) }))
+            }
+        }
+
+    /**
+     * Canales de cada partido de ESPN en TODAS las listas: canales-evento (con o sin hora en el nombre),
+     * la página de partidos y, con [guide], la guía de cada lista (más lento). Id del partido -> canales.
+     */
+    suspend fun gamesChannels(games: List<com.danilo.fluxiptv.data.Leagues.Game>, dayOffset: Int, guide: Boolean):
+        Map<String, List<com.danilo.fluxiptv.data.ProgramHit>> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            if (games.isEmpty()) return@withContext emptyMap()
+            val A = com.danilo.fluxiptv.data.Agenda
+            val dayStart = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                add(java.util.Calendar.DAY_OF_YEAR, dayOffset)
+            }.timeInMillis
+            val dayEnd = dayStart + 86_400_000L
+            val now = System.currentTimeMillis()
             // hoy: también lo que ya está en juego
             val from = if (dayOffset == 0) minOf(now, games.minOf { it.start }) else dayStart
             // títulos del partido con cada forma de escribir los equipos ("U. Católica" / "Universidad Católica")
@@ -807,7 +832,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val events = A.events(ok, from, dayStart, dayEnd)
                 // canales-evento sin hora ("⭐️ SANTA CRUZ VS RANGERS ⭐️"): solo para hoy, se suponen en vivo
                 val bare = if (dayOffset != 0) emptyList() else ok.filter { vsNameRx.containsMatchIn(it.name) && A.matchSides(it.name) != null }
-                val epg = patterns.flatMap { pat -> try { repo.epg.titleLike(p.id, from, dayEnd, pat) } catch (_: Exception) { emptyList() } }
+                val epg = if (!guide) emptyList() else patterns.flatMap { pat -> try { repo.epg.titleLike(p.id, from, dayEnd, pat) } catch (_: Exception) { emptyList() } }
                     .distinctBy { it.program.id }.filter { it.sCategoryId !in blocked }
                 val web = webHits(p, ok, names, from, dayEnd)
                 for (g in games) {
@@ -823,10 +848,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-            val order = pls.withIndex().associate { (i, p) -> p.id to i }
-            games.map { g ->
-                LeagueMatch(g, out.getValue(g).distinctBy { it.program.playlistId to it.sStreamId }
-                    .sortedWith(compareBy<com.danilo.fluxiptv.data.ProgramHit> { order[it.program.playlistId] ?: 99 }.thenByDescending { channelScore(it) }))
+            val act = active.value?.id
+            games.associate { g ->
+                g.id to out.getValue(g).distinctBy { it.program.playlistId to it.sStreamId }
+                    // la lista en uso primero, luego la mejor señal
+                    .sortedWith(compareByDescending<com.danilo.fluxiptv.data.ProgramHit> { it.program.playlistId == act }.thenByDescending { channelScore(it) })
             }
         }
 

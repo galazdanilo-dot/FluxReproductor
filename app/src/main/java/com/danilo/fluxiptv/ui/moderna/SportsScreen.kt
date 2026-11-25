@@ -118,6 +118,15 @@ fun SportsScreen(vm: MainViewModel) {
                 }
             }
             rows = built
+            // partidos sin canal en la lista en uso: buscarlos en las otras listas y en canales-evento sin hora
+            // ("NBA 03: Kings vs Spurs"); la pantalla ya se ve mientras tanto
+            if (day != SportsDay.YESTERDAY) {
+                val missing = built.flatMap { it.cards }.mapNotNull { c -> c.game?.takeIf { c.item == null && !it.done } }.distinctBy { it.id }
+                val byDay = missing.groupBy { g -> ((g.start - dayStart(0)) / 86_400_000L).toInt().coerceAtLeast(0) }
+                val found = byDay.flatMap { (d, gs) -> runCatching { vm.gamesChannels(gs, d, guide = false) }.getOrDefault(emptyMap()).entries }
+                    .associate { it.key to it.value }
+                if (found.values.any { it.isNotEmpty() }) rows = built.map { r -> r.copy(cards = SportsBoard.fill(r.cards, found)) }
+            }
             if (day != SportsDay.TODAY) break
             val anyLive = built.any { r -> r.cards.any { it.game?.live == true } }
             kotlinx.coroutines.delay(if (anyLive) 2 * 60_000L else 10 * 60_000L)
@@ -219,7 +228,13 @@ fun SportsScreen(vm: MainViewModel) {
                                 }
                                 MatchCard(
                                     title = c.title, start = c.start, live = live, game = c.game,
-                                    channel = best?.sName ?: if (day == SportsDay.YESTERDAY) (if (c.game?.done == true) "Final" else c.game?.detail) else "sin canal",
+                                    // terminado: se dice, aunque tenga canal (ya no hay nada que ver en vivo)
+                                    channel = when {
+                                        c.game?.done == true -> "Finalizado"
+                                        best != null -> best.sName
+                                        day == SportsDay.YESTERDAY -> c.game?.detail
+                                        else -> "sin canal"
+                                    },
                                     dim = m == null && day != SportsDay.YESTERDAY, mark = mark,
                                     onClick = { open(c) },
                                     onLongClick = m?.let { { detail = it } },

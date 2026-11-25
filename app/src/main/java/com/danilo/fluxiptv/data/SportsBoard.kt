@@ -57,6 +57,18 @@ object SportsBoard {
         return out
     }
 
+    /**
+     * Partidos sin canal en la lista en uso: se les pone el que se encontró en las otras listas o en un
+     * canal-evento ([found]: id del partido de ESPN -> canales). Los que ya tenían canal no se tocan.
+     */
+    fun fill(cards: List<Card>, found: Map<String, List<ProgramHit>>): List<Card> = cards.map { c ->
+        val g = c.game
+        val hits = g?.let { found[it.id] }
+        if (c.item != null || g == null || hits.isNullOrEmpty()) c
+        else c.copy(item = AgendaItem(g.title, g.start, g.start + 2 * 3_600_000L, hits, isMatch = true,
+            isEvent = hits.all { it.program.channelEpgId == Agenda.EVENT_EPG }, isWeb = hits.any { it.program.channelEpgId == Agenda.WEB_EPG }))
+    }
+
     /** Sube ([by] = -1) o baja (+1) una liga en el orden */
     fun move(order: List<String>, key: String, by: Int): List<String> {
         val i = order.indexOf(key); val j = i + by
