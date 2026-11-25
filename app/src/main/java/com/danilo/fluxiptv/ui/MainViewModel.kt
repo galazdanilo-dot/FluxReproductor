@@ -269,7 +269,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** La página trae partidos para este rango (si no, no se puede saber qué es repetición) */
-    private fun webCovers(from: Long, to: Long) = com.danilo.fluxiptv.data.WebAgenda.cached(getApplication())
+    private fun webCovers(from: Long, to: Long) = com.danilo.fluxiptv.data.WebAgenda.all(getApplication())
         .count { it.start in from..to || (it.start < from && it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > from) } >= 5
 
     private val liveMarkRx = Regex("(?i)(\\(l\\)|\\ben vivo\\b|\\blive\\b|\\ben directo\\b|\\bvivo\\b)")
@@ -282,7 +282,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun liveOnly(items: List<com.danilo.fluxiptv.data.AgendaItem>, webDay: Boolean): List<com.danilo.fluxiptv.data.AgendaItem> {
         if (!webDay) return items
         // todos los partidos de la página, también los que van por canales que la lista no tiene
-        val page = com.danilo.fluxiptv.data.WebAgenda.cached(getApplication()).map { "${it.home} vs ${it.away}" to it.start }
+        val page = com.danilo.fluxiptv.data.WebAgenda.all(getApplication()).map { "${it.home} vs ${it.away}" to it.start }
         return items.filter { a ->
             if (a.isWeb || a.isEvent || a.sport != com.danilo.fluxiptv.data.Sport.FUTBOL) return@filter true
             val same = page.filter { (t, _) -> com.danilo.fluxiptv.data.Agenda.sameTeams(t, a.title) }
@@ -374,8 +374,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * "ESPN 4 CL *FHD", nunca con "ESPN 2". Si la lista trae el mismo canal de varios países, se
      * prefiere el de Chile (la página es de Chile y cada país pasa partidos distintos).
      */
-    private fun webHits(p: Playlist, streams: List<Stream>, names: Map<String, String>, from: Long, to: Long): List<com.danilo.fluxiptv.data.ProgramHit> {
-        val matches = com.danilo.fluxiptv.data.WebAgenda.cached(getApplication())
+    private fun webHits(p: Playlist, streams: List<Stream>, names: Map<String, String>, from: Long, to: Long,
+                        given: List<com.danilo.fluxiptv.data.WebAgenda.Match>? = null): List<com.danilo.fluxiptv.data.ProgramHit> {
+        val matches = (given ?: com.danilo.fluxiptv.data.WebAgenda.all(getApplication()))
             .filter { it.start < to && it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > from }
         if (matches.isEmpty()) return emptyList()
         // índice de nombres: se arma una vez por lista (son miles de canales)
@@ -822,6 +823,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .map { com.danilo.fluxiptv.data.MyTeam.norm(it) }.filter { it.length >= 4 }.distinct()
                 .map { "%" + it.replace(com.danilo.fluxiptv.data.Rx.vowels, "_").replace(' ', '%') + "%" }
             val out = games.associateWith { ArrayList<com.danilo.fluxiptv.data.ProgramHit>() }
+            // NBA sin canal en ninguna página: el canal chileno probable (ver Leagues.probableChannels)
+            val probable = games.mapNotNull { g ->
+                com.danilo.fluxiptv.data.Leagues.probableChannels(g).takeIf { it.isNotEmpty() }
+                    ?.let { com.danilo.fluxiptv.data.WebAgenda.Match(g.home.first(), g.away.first(), "Canal probable (TNT da en Chile los partidos de NBC)", g.start, it) }
+            }
             val pls = playlists.value.orEmpty().filter { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
             for (p in pls) {
                 val streams = try { repo.library.listAllOfKind(p.id, Kind.LIVE) } catch (_: Exception) { continue }
@@ -834,7 +840,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val bare = if (dayOffset != 0) emptyList() else ok.filter { vsNameRx.containsMatchIn(it.name) && A.matchSides(it.name) != null }
                 val epg = if (!guide) emptyList() else patterns.flatMap { pat -> try { repo.epg.titleLike(p.id, from, dayEnd, pat) } catch (_: Exception) { emptyList() } }
                     .distinctBy { it.program.id }.filter { it.sCategoryId !in blocked }
-                val web = webHits(p, ok, names, from, dayEnd)
+                val web = webHits(p, ok, names, from, dayEnd) + webHits(p, ok, names, from, dayEnd, probable)
                 for (g in games) {
                     val list = out.getValue(g)
                     // la guía y la página: a la hora del partido (otra hora = repetición o previa)

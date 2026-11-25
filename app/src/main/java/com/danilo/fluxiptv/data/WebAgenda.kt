@@ -42,11 +42,36 @@ object WebAgenda {
         return list
     }
 
-    fun isStale(ctx: Context): Boolean { cached(ctx); return System.currentTimeMillis() - memAt > MAX_AGE }
+    fun isStale(ctx: Context): Boolean = pageStale(ctx) || FotMob.isStale(ctx)
 
-    /** Lee la página si lo guardado tiene más de 3 h. Devuelve true si trajo datos nuevos. */
-    suspend fun refresh(ctx: Context): Boolean = lock.withLock {
-        if (!isStale(ctx)) return false
+    private fun pageStale(ctx: Context): Boolean { cached(ctx); return System.currentTimeMillis() - memAt > MAX_AGE }
+
+    /**
+     * Para buscar canales: los partidos de la página y, además, los de la guía de FotMob para Chile
+     * (Champions, ligas europeas, etc. con su canal chileno). El mismo partido en las dos queda uno
+     * solo con los canales de ambas. Las ligas y la pantalla Deportes siguen usando solo [cached].
+     */
+    fun all(ctx: Context): List<Match> = merge(cached(ctx), FotMob.cached(ctx))
+
+    /** [extra] sumado a [page]: mismo partido = mismos equipos a ±30 min (se juntan los canales) */
+    fun merge(page: List<Match>, extra: List<Match>): List<Match> {
+        if (extra.isEmpty()) return page
+        val out = page.toMutableList()
+        for (e in extra) {
+            val i = out.indexOfFirst { kotlin.math.abs(it.start - e.start) <= 30 * 60_000L && Agenda.sameTeams("${it.home} vs ${it.away}", "${e.home} vs ${e.away}") }
+            if (i < 0) out += e else out[i] = out[i].copy(channels = (out[i].channels + e.channels).distinct())
+        }
+        return out
+    }
+
+    /** Lee la página y FotMob si lo guardado tiene más de 3 h. Devuelve true si alguna trajo datos nuevos. */
+    suspend fun refresh(ctx: Context): Boolean {
+        val fm = FotMob.refresh(ctx)
+        return refreshPage(ctx) || fm
+    }
+
+    private suspend fun refreshPage(ctx: Context): Boolean = lock.withLock {
+        if (!pageStale(ctx)) return false
         val list = withContext(Dispatchers.IO) {
             withTimeoutOrNull(25_000) {
                 try {
@@ -135,19 +160,89 @@ object WebAgenda {
 
     // ---------------------------------------------------------------- guardado
 
-    private fun toJson(list: List<Match>) = JSONArray().apply {
+    internal fun toJson(list: List<Match>) = JSONArray().apply {
         list.forEach { m ->
             put(JSONObject().put("h", m.home).put("a", m.away).put("c", m.competition).put("s", m.start)
                 .put("ch", JSONArray(m.channels)))
         }
     }.toString()
 
-    private fun fromJson(s: String): List<Match> {
+    internal fun fromJson(s: String): List<Match> {
         val a = JSONArray(s)
         return (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
             val ch = o.getJSONArray("ch")
             Match(o.getString("h"), o.getString("a"), o.optString("c"), o.getLong("s"), (0 until ch.length()).map { ch.getString(it) })
+        }
+    }
+
+    // ---------------------------------------------------------------- FotMob
+
+    /**
+     * Guía de TV de FotMob para Chile (lo que usa su página fotmob.com/tv-guide/cl): una semana de
+     * partidos de fútbol con los canales chilenos ("ESPN 3", "Disney+ Premium", "DSports 2"). No es
+     * un servicio oficial para otras apps: si deja de responder, queda lo último guardado y la página.
+     * Sin "country=CL" responde según el país que adivina (dio canales del Reino Unido).
+     */
+    object FotMob {
+        private const val URL = "https://www.fotmob.com/api/data/tvguide?country=CL"
+        @Volatile private var mem: List<Match>? = null
+        @Volatile private var memAt = 0L
+        private val lock = Mutex()
+
+        private fun sp(ctx: Context) = ctx.getSharedPreferences("webagenda", Context.MODE_PRIVATE)
+
+        fun cached(ctx: Context): List<Match> {
+            mem?.let { return it }
+            val s = sp(ctx)
+            val list = try { fromJson(s.getString("fm_json", null) ?: return emptyList()) } catch (_: Exception) { emptyList() }
+            mem = list; memAt = s.getLong("fm_at", 0)
+            return list
+        }
+
+        fun isStale(ctx: Context): Boolean { cached(ctx); return System.currentTimeMillis() - memAt > MAX_AGE }
+
+        suspend fun refresh(ctx: Context): Boolean = lock.withLock {
+            if (!isStale(ctx)) return false
+            val list = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(20_000) {
+                    try {
+                        val req = Request.Builder().url(URL).header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36").build()
+                        Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+                    } catch (_: Exception) { null }
+                }
+            }?.let { body -> try { parse(body) } catch (_: Exception) { null } }
+            val now = System.currentTimeMillis()
+            if (list.isNullOrEmpty()) { memAt = now - MAX_AGE + 20 * 60_000L; return false }
+            mem = list; memAt = now
+            sp(ctx).edit().putString("fm_json", toJson(list)).putLong("fm_at", now).apply()
+            true
+        }
+
+        private val utc = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+
+        /** {"20261125": [{"leagueName": …, "matches": [{"utcTime", "home": {"name"}, "away", "channels": [{"name"}]}]}], …} */
+        fun parse(json: String): List<Match> {
+            val root = JSONObject(json)
+            val out = ArrayList<Match>()
+            for (day in root.keys()) {
+                val groups = root.optJSONArray(day) ?: continue
+                for (g in 0 until groups.length()) {
+                    val grp = groups.getJSONObject(g)
+                    val ms = grp.optJSONArray("matches") ?: continue
+                    for (i in 0 until ms.length()) {
+                        val m = ms.getJSONObject(i)
+                        val ch = m.optJSONArray("channels") ?: continue
+                        val chans = (0 until ch.length()).mapNotNull { ch.optJSONObject(it)?.optString("name")?.trim()?.takeIf { n -> n.isNotEmpty() } }
+                        if (chans.isEmpty()) continue
+                        val start = synchronized(utc) { utc.parse(m.optString("utcTime").take(19)) }?.time ?: continue
+                        val home = m.optJSONObject("home")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
+                        val away = m.optJSONObject("away")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
+                        out += Match(home, away, m.optString("leagueName", grp.optString("leagueName")), start, chans)
+                    }
+                }
+            }
+            return out
         }
     }
 }

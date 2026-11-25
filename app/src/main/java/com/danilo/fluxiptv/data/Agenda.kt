@@ -174,11 +174,24 @@ object Agenda {
         "espanol", "english", "vivo", "live",
     )
 
+    /**
+     * Ciudades que FotMob (inglés/idioma local) y ESPN o la página (español) escriben distinto:
+     * "Club Brugge" / "Club Brujas", "1. FC Köln" / "FC Colonia". Se lleva todo a una sola forma.
+     */
+    private val cityAlias = mapOf(
+        "brugge" to "brujas", "bruges" to "brujas", "koln" to "colonia", "cologne" to "colonia",
+        "munchen" to "munich", "marseille" to "marsella", "prague" to "praga", "praha" to "praga",
+        "lisbon" to "lisboa", "athens" to "atenas", "belgrade" to "belgrado", "copenhagen" to "copenhague",
+        "kobenhavn" to "copenhague", "moscow" to "moscu", "seville" to "sevilla", "rome" to "roma",
+        "turin" to "torino", "naples" to "napoli", "geneva" to "ginebra", "warsaw" to "varsovia",
+    )
+
     private fun teamWords(s: String): Set<String> {
         val all = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
             .replace(com.danilo.fluxiptv.data.Rx.marks, "")
             .split(com.danilo.fluxiptv.data.Rx.notAz09)
             .filter { it.length >= 3 }
+            .map { cityAlias[it] ?: it }
         // "Athletic Club" son puras palabras comunes: entonces se usan igual
         return all.filter { it !in stopWords }.ifEmpty { all }.toSet()
     }

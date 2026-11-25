@@ -71,6 +71,8 @@ object Leagues {
         val league: String? = null,
         /** nombre de la temporada en ESPN ("2026-primera-division-de-chile"): da el nombre de ligas no conocidas */
         val leagueSlug: String? = null,
+        /** quién lo transmite en EE.UU. según ESPN ("NBC", "ESPN", "DAZN MIN") */
+        val broadcasts: List<String> = emptyList(),
     ) {
         val live get() = state == "in"
         val done get() = state == "post"
@@ -203,8 +205,22 @@ object Leagues {
                 team(home, "alternateColor"), team(away, "alternateColor"),
                 e.optString("uid").substringAfter("~l:", "").substringBefore('~').ifEmpty { null },
                 e.optJSONObject("season")?.optString("slug")?.takeIf { it.isNotBlank() && it != "null" },
+                comp.optJSONArray("broadcasts")?.let { b ->
+                    (0 until b.length()).flatMap { j -> b.optJSONObject(j)?.optJSONArray("names")?.let { n -> (0 until n.length()).map { n.optString(it) } }.orEmpty() }
+                }.orEmpty().filter { it.isNotBlank() },
             )
         }
         return out
     }
+
+    private val nbcRx = Regex("^(NBC|NBCSN|Peacock)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * Canal chileno probable de un partido que ninguna página trae con canal. NBA: TNT Sports Premium
+     * da en Chile los partidos que en EE.UU. van por NBC (semana del 23/11/2026: Nets-Wolves por NBCSN,
+     * Celtics-Wizards y Mavericks-Nuggets por NBC, los tres por TNT Sports Premium). Es una regla, no
+     * un dato: si TNT cambia de paquete deja de servir.
+     */
+    fun probableChannels(g: Game): List<String> =
+        if (g.league == "46" && g.broadcasts.any { nbcRx.matches(it.trim()) }) listOf("TNT Sports Premium") else emptyList()
 }
