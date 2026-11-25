@@ -145,8 +145,17 @@ fun SportsScreen(vm: MainViewModel) {
         val m = c.item
         val now = System.currentTimeMillis()
         if (m == null) {
-            Toast.makeText(ctx, if (day == SportsDay.YESTERDAY) c.game?.detail?.ifBlank { null } ?: "Partido terminado"
-                else "No encontré este partido en tus listas", Toast.LENGTH_SHORT).show()
+            val g = c.game
+            if (day == SportsDay.YESTERDAY || g == null || g.done || mosaic) {
+                Toast.makeText(ctx, if (day == SportsDay.YESTERDAY) g?.detail?.ifBlank { null } ?: "Partido terminado"
+                    else if (g?.done == true) "Partido terminado" else "No encontré este partido en tus listas", Toast.LENGTH_SHORT).show()
+                return
+            }
+            // sin canal: a Buscar con el equipo ya escrito (canales, canales-evento y la guía), para elegirlo a mano
+            val term = SportsBoard.searchTerm(g)
+            Toast.makeText(ctx, "No le encontré canal: busca «$term» en tus listas", Toast.LENGTH_SHORT).show()
+            vm.query.value = term
+            vm.section.value = com.danilo.fluxiptv.ui.Section.SEARCH
             return
         }
         val best = bestChannel(m)
@@ -233,7 +242,7 @@ fun SportsScreen(vm: MainViewModel) {
                                         c.game?.done == true -> "Finalizado"
                                         best != null -> best.sName
                                         day == SportsDay.YESTERDAY -> c.game?.detail
-                                        else -> "sin canal"
+                                        else -> "sin canal · OK para buscar"
                                     },
                                     dim = m == null && day != SportsDay.YESTERDAY, mark = mark,
                                     onClick = { open(c) },

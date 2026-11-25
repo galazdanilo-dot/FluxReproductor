@@ -75,4 +75,13 @@ object SportsBoard {
         if (i < 0 || j !in order.indices) return order
         return order.toMutableList().apply { add(j, removeAt(i)) }
     }
+
+    /**
+     * Qué escribir en Buscar para un partido sin canal: el nombre corto del local ("Magic" calza con
+     * "Orlando Magic" y con "Magic vs Pistons"); si el corto es una sigla ("PSG"), el nombre completo.
+     */
+    fun searchTerm(g: Leagues.Game): String {
+        val short = g.home.getOrNull(1)?.trim()
+        return if (short != null && short.length >= 4 && short != short.uppercase()) short else g.home.first().trim()
+    }
 }

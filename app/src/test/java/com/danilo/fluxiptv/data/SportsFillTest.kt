@@ -30,4 +30,12 @@ class SportsFillTest {
         assertSame(had, out[0])
         assertNull(out[1].item)
     }
+
+    @Test fun searchTermIsTheShortTeamName() {
+        assertEquals("Kings", SportsBoard.searchTerm(game("1")))
+        // partido de la página: un solo nombre
+        assertEquals("Colo-Colo", SportsBoard.searchTerm(Leagues.Game("w", listOf("Colo-Colo"), listOf("U. de Chile"), 0, "pre", "", null, null)))
+        // nombre corto que es una sigla: mejor el largo
+        assertEquals("Paris Saint-Germain", SportsBoard.searchTerm(Leagues.Game("p", listOf("Paris Saint-Germain", "PSG"), listOf("x"), 0, "pre", "", null, null)))
+    }
 }
