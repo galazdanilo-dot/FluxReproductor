@@ -14,12 +14,17 @@ object GuideBorrow {
      */
     fun plan(dst: List<Stream>, dstHave: Set<String>, sources: List<Triple<Long, List<Stream>, Set<String>>>): Map<String, Pair<Long, String>> {
         val out = HashMap<String, Pair<Long, String>>()
-        val usable = sources.map { (pid, streams, have) -> pid to streams.filter { s -> s.epgId?.let { it in have } == true } }
+        // agrupados por nombre limpio una sola vez: comparar cada canal contra los miles de la otra
+        // lista recalculando nombres dejaba la CPU al 100 % varios minutos
+        val usable = sources.map { (pid, streams, have) ->
+            pid to streams.filter { s -> s.epgId?.let { it in have } == true }.groupBy { WebChannel.key(it.name) }
+        }
         for (s in dst) {
             val epg = s.epgId?.takeIf { it.isNotBlank() } ?: continue
             if (epg in dstHave || epg in out) continue
-            for ((pid, cands) in usable) {
-                val hit = CrossList.pick(s.name, cands).firstOrNull() ?: continue
+            val key = WebChannel.key(s.name) ?: continue
+            for ((pid, byKey) in usable) {
+                val hit = CrossList.pick(s.name, byKey[key] ?: continue).firstOrNull() ?: continue
                 out[epg] = pid to hit.epgId!!
                 break
             }

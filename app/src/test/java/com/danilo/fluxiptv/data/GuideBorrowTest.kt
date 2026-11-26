@@ -28,4 +28,14 @@ class GuideBorrowTest {
         val myUltra = listOf(s(3, "CL• CANAL 13 (HD) »4«", "742dtv.cl"))
         assertEquals(emptyMap<String, Pair<Long, String>>(), GuideBorrow.plan(myUltra, emptySet(), listOf(Triple(1L, xdgo, setOf("tntpremium.cl")))))
     }
+
+    @Test fun listasGrandesTerminanRapido() {
+        val dst = (1..2000).map { s(1, "FCL• CANAL $it (HD)", "d$it") }
+        val src = (1..20000).map { s(2, "CANAL $it CHILE *FHD", "s$it") }
+        val t0 = System.currentTimeMillis()
+        val plan = GuideBorrow.plan(dst, emptySet(), listOf(Triple(2L, src, src.map { it.epgId!! }.toSet())))
+        val ms = System.currentTimeMillis() - t0
+        org.junit.Assert.assertTrue("tardó $ms ms", ms < 5000)
+        assertEquals(2000, plan.size)
+    }
 }

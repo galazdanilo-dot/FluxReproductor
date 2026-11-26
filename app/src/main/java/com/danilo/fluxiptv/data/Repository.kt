@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -306,7 +307,10 @@ class Repository(
      * Canales sin guía (de cualquier lista) toman la del mismo canal en otra lista (GuideBorrow).
      * Se corre al terminar cada guía: la que llegó puede prestarle a las otras y al revés.
      */
-    private suspend fun borrowGuides() {
+    private val borrowLock = kotlinx.coroutines.sync.Mutex()
+
+    // una a la vez: dos guías que terminan juntas copiaban dos veces lo mismo (programas repetidos)
+    private suspend fun borrowGuides(): Unit = borrowLock.withLock {
         try {
             val lists = db.playlists().observeAll().first().filter { it.type != PlaylistType.MASTER }
             if (lists.size < 2) return
@@ -316,7 +320,18 @@ class Repository(
             for (p in lists) {
                 val plan = GuideBorrow.plan(streams.getValue(p.id), have.getValue(p.id),
                     lists.filter { it.id != p.id }.map { Triple(it.id, streams.getValue(it.id), have.getValue(it.id)) })
-                if (plan.isEmpty()) continue
+                if (plan.isEmpty()) {
+                    // para el registro: por qué no se encontró (nombre limpio y lo parecido en las otras listas)
+                    val missing = streams.getValue(p.id).filter { it.epgId != null && it.epgId !in have.getValue(p.id) }
+                    val sample = missing.filter { "TNT" in it.name.uppercase() || "ESPN" in it.name.uppercase() }.take(3)
+                    android.util.Log.i("FluxEpg", "${p.name}: ${missing.size} canales sin guía, ninguno en otra lista. Ej: " + sample.joinToString(" | ") { m ->
+                        val k = WebChannel.key(m.name)
+                        val alike = lists.filter { it.id != p.id }.flatMap { o -> streams.getValue(o.id).filter { WebChannel.key(it.name) == k }.take(2)
+                            .map { "${o.name.trim()}:${it.name}[${it.epgId}${if (it.epgId in have.getValue(o.id)) "+" else "-"}]" } }
+                        "${m.name}→$k → $alike"
+                    })
+                    continue
+                }
                 val gen = System.currentTimeMillis()
                 for ((dstEpg, src) in plan) db.epg().copyChannel(p.id, dstEpg, src.first, src.second, gen, from)
                 android.util.Log.i("FluxEpg", "${p.name}: ${plan.size} canales sin guía usan la de otra lista (${db.epg().count(p.id)} programas)")
