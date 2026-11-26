@@ -237,13 +237,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.program.start >= dayStart || dayOffset == 0 }
         val hits = candidates(p.id, sportsEpg)
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
-        val events = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd) }
+        val events = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) { com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd) }
         // armar la agenda son varias pasadas con expresiones regulares: fuera del hilo de la pantalla
-        suspend fun build(h: List<com.danilo.fluxiptv.data.ProgramHit>) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        suspend fun build(h: List<com.danilo.fluxiptv.data.ProgramHit>) = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             com.danilo.fluxiptv.data.Agenda.build(h, names, blocked)
         }
         // partidos de fútbol con su canal, desde la página (lo guardado; si está viejo se pide de nuevo aparte)
-        val web = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { webHits(p, streams, names, from, dayEnd) }
+        val web = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) { webHits(p, streams, names, from, dayEnd) }
             .filter { it.program.start >= dayStart || dayOffset == 0 }
         refreshWebAgenda()
         val webDay = webCovers(from, dayEnd)
@@ -369,7 +369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun checkEpgClocks() {
         // se pide varias veces seguidas al abrir la app: una sola revisión a la vez
         if (epgClockJob?.isActive == true) return
-        epgClockJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        epgClockJob = viewModelScope.launch(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             val web = com.danilo.fluxiptv.data.WebAgenda.all(getApplication())
             if (web.size < 5) return@launch
             val now = System.currentTimeMillis()
@@ -814,7 +814,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hits = emptyList<com.danilo.fluxiptv.data.ProgramHit>()
         val tGuide = lap()
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        return kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             val web = webHits(p, streams, names, now, end)
             val tWeb = lap()
             liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end) +
@@ -845,7 +845,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * de partidos. La lista maestra no se recorre: sus canales son copias de las otras.
      */
     suspend fun leagueMatches(league: com.danilo.fluxiptv.data.Leagues.League, dayOffset: Int): List<LeagueMatch> =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             val A = com.danilo.fluxiptv.data.Agenda
             val dayStart = java.util.Calendar.getInstance().apply {
                 set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
@@ -872,7 +872,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     suspend fun gamesChannels(games: List<com.danilo.fluxiptv.data.Leagues.Game>, dayOffset: Int, guide: Boolean):
         Map<String, List<com.danilo.fluxiptv.data.ProgramHit>> =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             if (games.isEmpty()) return@withContext emptyMap()
             val A = com.danilo.fluxiptv.data.Agenda
             val dayStart = java.util.Calendar.getInstance().apply {
@@ -938,7 +938,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshWebAgenda()
         // al abrir la app se pide varias veces seguidas (lista, guía, página): solo vale la última
         teamJob?.cancel()
-        teamJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        teamJob = viewModelScope.launch(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             val teams = myTeamList()
             val p = active.value
             if (teams.isEmpty() || p == null) { teamMatches.value = emptyList(); return@launch }

@@ -15,7 +15,15 @@ object WebChannel {
     private val optionMarkRx = Regex("»\\s*\\d+\\s*«")
 
     /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
-    fun key(name: String): String? {
+    fun key(name: String): String? = keyMemo(name)
+
+    private val keyMemo = StrMemo { compute(it) }
+
+    /** Los nombres limpios quedan guardados entre aperturas de la app (calcularlos para miles de canales cuesta) */
+    fun loadCache(file: java.io.File, tag: String) = keyMemo.load(file, tag)
+    fun saveCache(file: java.io.File, tag: String) = keyMemo.save(file, tag)
+
+    private fun compute(name: String): String? {
         val clean = name.replace(tagRx, "").replace(optionMarkRx, " ")
         var b = Variants.base(clean.replace("+", " PLUS ")).replace("/", " ")
         repeat(2) { b = b.replace(countryAnyRx, "").trim() }

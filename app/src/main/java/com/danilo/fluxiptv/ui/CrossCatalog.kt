@@ -97,7 +97,7 @@ object CrossCatalog {
     }
 
     /** Lo más visto de la semana (TMDB) que esté en alguna lista, en el orden de TMDB */
-    suspend fun trending(vm: MainViewModel, kind: String): List<TitleGroup> = withContext(Dispatchers.Default) {
+    suspend fun trending(vm: MainViewModel, kind: String): List<TitleGroup> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
         val trend = Tmdb.trending(vm.getApplication<android.app.Application>(), vm.settings.value.tmdbKey, kind == Kind.SERIES)
         if (trend.isEmpty()) return@withContext emptyList()
         val pls = lists(vm)

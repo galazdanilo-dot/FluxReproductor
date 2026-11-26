@@ -72,6 +72,26 @@ class FluxApp : Application(), ImageLoaderFactory {
             listOfNotNull("actualizando lista".takeIf { st.running }, "actualizando guía".takeIf { st.epgRunning }).joinToString(" y ")
         }
         com.danilo.fluxiptv.data.MemLog.start(this)
+        keepWebKeys()
+    }
+
+    /**
+     * Nombres limpios de los canales (para cruzar partidos con canales): se cargan del archivo al abrir y se
+     * guardan un minuto después y al salir de la app. Calcularlos de nuevo en cada apertura dejaba la Mi Box
+     * ocupada varios segundos justo cuando uno empieza a moverse por la pantalla.
+     */
+    private fun keepWebKeys() {
+        val file = java.io.File(filesDir, "webkeys.txt")
+        val tag = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString() }.getOrDefault("0")
+        val save = { Thread { runCatching { com.danilo.fluxiptv.data.WebChannel.saveCache(file, tag) } }.start() }
+        Thread {
+            val n = runCatching { com.danilo.fluxiptv.data.WebChannel.loadCache(file, tag) }.getOrDefault(0)
+            android.util.Log.i("FluxPerf", "nombres de canal guardados: $n")
+        }.apply { priority = Thread.MAX_PRIORITY }.start()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ save() }, 60_000)
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(
+            androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) save() },
+        )
     }
 
     override fun onTrimMemory(level: Int) {

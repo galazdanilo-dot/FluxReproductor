@@ -16,7 +16,11 @@ object Variants {
     private val rxSd = Regex("\\b(SD|LQ|LITE)\\b")
 
     /** Nombre sin marcas de calidad ni de opción, para comparar */
-    fun base(name: String): String = name.uppercase()
+    fun base(name: String): String = baseMemo(name)!!
+
+    private val baseMemo = com.danilo.fluxiptv.data.StrMemo { computeBase(it) }
+
+    private fun computeBase(name: String): String = name.uppercase()
         .replace(punctRx, " ")
         .replace(optionRx, " ")
         .replace(qualityRx, " ")
