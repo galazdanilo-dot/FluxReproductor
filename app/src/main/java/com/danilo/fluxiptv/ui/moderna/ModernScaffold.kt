@@ -85,7 +85,11 @@ private fun SectionContent(section: Section, content: @Composable (Section) -> U
             else (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(tween(260)) { it / 40 }) togetherWith fadeOut(tween(90))
         },
         label = "section",
-    ) { s -> content(s) }
+    ) { s ->
+        // cada vez que se entra a la sección, sus filas se arman de a una (ver Stagger)
+        val stagger = androidx.compose.runtime.remember(s) { com.danilo.fluxiptv.ui.Stagger(android.os.SystemClock.uptimeMillis()) }
+        androidx.compose.runtime.CompositionLocalProvider(com.danilo.fluxiptv.ui.LocalStagger provides stagger) { content(s) }
+    }
 }
 
 /** Fila de sub-pestañas cuando la pestaña actual contiene más de una sección (p. ej. Canales · Guía). */

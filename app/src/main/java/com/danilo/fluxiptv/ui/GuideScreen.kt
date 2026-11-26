@@ -218,6 +218,14 @@ private fun GuideRow(
         value = vm.guidePrograms(epg)
     }
     val cell = RoundedCornerShape(10.dp)
+    // solo se arman los programas cerca de lo que se ve (antes, las 14 h de cada fila: ~150 ms al entrar a la Guía
+    // en la Mi Box). Cambia de a 30 min al desplazarse, así no se rearma la fila en cada cuadro del desplazamiento.
+    val pxPerMin = with(LocalDensity.current) { perMin.toPx() }
+    // al entrar a la Guía, los programas de cada fila llegan de a una fila por cuadro (ver Stagger)
+    val ready = com.danilo.fluxiptv.ui.rememberStaggerReady()
+    val win by remember(start, pxPerMin) {
+        androidx.compose.runtime.derivedStateOf { GuideWindow.of(start, hScroll.value / pxPerMin) }
+    }
     Row(Modifier.fillMaxWidth().height(60.dp).padding(vertical = 2.dp)) {
         // canal (fijo a la izquierda)
         FocusBox(
@@ -238,7 +246,7 @@ private fun GuideRow(
         Box(Modifier.fillMaxHeight().horizontalScroll(hScroll)) {
             Box(Modifier.width(perMin * ((end - start) / 60_000f)).fillMaxHeight()) {
                 val list = progs
-                if (list == null) {
+                if (list == null || !ready) {
                     Box(Modifier.fillMaxSize().padding(1.dp).glass(cell))
                 } else if (list.isEmpty()) {
                     // empieza un poco antes de ahora: al enfocarla, la cuadrícula no se va 6 horas atrás (y se ve la línea de ahora)
@@ -253,7 +261,7 @@ private fun GuideRow(
                     list.forEach { p ->
                         val ps = maxOf(p.start, start)
                         val pe = minOf(p.stop, end)
-                        if (pe > ps) {
+                        if (pe > ps && p.stop > win.first && p.start < win.second) {
                             val live = p.start <= now && p.stop > now
                             val past = p.stop <= now
                             val replayable = past && canReplay(p)
@@ -300,5 +308,17 @@ private fun GuideRow(
                 }
             }
         }
+    }
+}
+
+/** Tramo de la guía que se arma: desde 1 h antes de lo visible hasta 6 h después de su borde izquierdo */
+internal object GuideWindow {
+    const val BEFORE_MIN = 60
+    const val AFTER_MIN = 6 * 60
+
+    /** [start] = inicio de la cuadrícula; [scrollMin] = minutos desplazados desde ahí */
+    fun of(start: Long, scrollMin: Float): Pair<Long, Long> {
+        val snapped = (scrollMin.coerceAtLeast(0f) / 30).toInt() * 30
+        return (start + (snapped - BEFORE_MIN) * 60_000L) to (start + (snapped + AFTER_MIN) * 60_000L)
     }
 }

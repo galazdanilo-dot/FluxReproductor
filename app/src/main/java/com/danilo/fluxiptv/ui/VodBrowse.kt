@@ -525,6 +525,8 @@ private fun VodRow(
     }
     val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
     val target = remember { FocusRequester() }
+    // espera su turno al entrar a la sección (ver Stagger), salvo que le toque el foco
+    val ready = com.danilo.fluxiptv.ui.rememberStaggerReady() || wantFocus
     val idx = focusIndex.coerceIn(0, ((list?.size ?: 1) - 1).coerceAtLeast(0))
     // le toca el foco: muestra el póster donde quedaste y se lo da
     androidx.compose.runtime.LaunchedEffect(wantFocus, list) {
@@ -567,6 +569,7 @@ private fun VodRow(
                 androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (rowSpec ?: androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
             ) {
             LazyRow(
+                modifier = if (ready) Modifier else Modifier.width(pad + 2.dp), // arma solo la primera tarjeta (para el alto)
                 state = rowState,
                 contentPadding = PaddingValues(start = pad, end = pad, top = 10.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),

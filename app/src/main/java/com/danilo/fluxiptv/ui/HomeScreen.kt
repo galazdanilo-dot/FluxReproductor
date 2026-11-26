@@ -453,6 +453,8 @@ private fun resume(ctx: android.content.Context, pid: Long?, c: MainViewModel.Co
 
 @Composable
 private fun HomeRow(title: String, hint: String? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    // mientras espera su turno, la fila mide apenas el margen + 2 dp: arma solo su primera tarjeta (para tener el alto)
+    val ready = com.danilo.fluxiptv.ui.rememberStaggerReady()
     Column {
         // encabezado al estilo Flux 2: MAYÚSCULAS chicas en gris
         Text(title.uppercase(), color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim,
@@ -470,7 +472,7 @@ private fun HomeRow(title: String, hint: String? = null, content: androidx.compo
                             androidx.compose.ui.focus.FocusRequester.Cancel
                         else androidx.compose.ui.focus.FocusRequester.Default
                     }
-                }.focusGroup(),
+                }.focusGroup().then(if (ready) Modifier else Modifier.width(18.dp)),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), content = content,
             )
