@@ -27,6 +27,13 @@ android {
             // Para probar rápido: firma el release con la clave debug
             signingConfig = signingConfigs.getByName("debug")
         }
+        // Solo para regenerar el perfil de precompilación (baseline-prof.txt): igual al release pero sin
+        // ofuscar, así la lista de funciones usadas sale con sus nombres reales. Ver docs/perfil-precompilacion.md
+        create("profiling") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
