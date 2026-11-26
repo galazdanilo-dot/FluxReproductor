@@ -497,6 +497,8 @@ class PlayerActivity : ComponentActivity() {
     /** ya se revisó si el servidor manda una página en vez del video (una vez por título) */
     private var notVideoChecked = false
     private var movedChecked = false
+    /** 404/410 seguidos del canal en vivo actual (ver LiveGone) */
+    private var liveGone = 0
 
     /** Busca en la lista actual la película con el mismo nombre y número nuevo; si no está, lo dice */
     private fun openMoved(item: PlayItem, old: Stream) {
@@ -797,6 +799,7 @@ class PlayerActivity : ComponentActivity() {
         val item = items.getOrNull(newIndex) ?: return
         damagedFixAt = 0L
         notVideoChecked = false
+        liveGone = 0
         current?.let { old ->
             val os = old.stream
             if (!variantSwitch && old.isLive && os != null && os.streamId != item.stream?.streamId) { prevStream = os; prevPid = playlist.id }
@@ -1320,6 +1323,24 @@ class PlayerActivity : ComponentActivity() {
                     !item.isLive && item.stream != null && !movedChecked -> {
                     movedChecked = true
                     openMoved(item, item.stream)
+                }
+                // en vivo: el servidor dice que el canal no existe -> otro formato una vez, luego otra versión
+                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && MovedVod.gone(httpCode(error)) && item.isLive -> {
+                    liveGone++
+                    val xtream = item.stream?.url == null && srcPlaylist(item).type == PlaylistType.XTREAM && app.prefs.current.autoFallbackFormat
+                    android.util.Log.i("FluxBuf", "el servidor dice que el canal no existe (${httpCode(error)}), vez $liveGone")
+                    lifecycleScope.launch {
+                        val hasOther = nextVariant() != null
+                        when (LiveGone.next(liveGone, xtream, hasOther)) {
+                            LiveGone.Action.OTHER_FORMAT -> {
+                                liveFormat = if (liveFormat == LiveFormat.TS) LiveFormat.HLS else LiveFormat.TS
+                                hint = StreamHint.AUTO
+                                scheduleReconnect("el servidor no tiene el canal, probando otro formato", fast = true)
+                            }
+                            LiveGone.Action.OTHER_VERSION -> if (!switchVariant("el servidor no tiene este canal")) scheduleReconnect("el servidor no tiene este canal")
+                            LiveGone.Action.RETRY -> scheduleReconnect("el servidor no tiene este canal")
+                        }
+                    }
                 }
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && is4xx(error) && !item.isLive -> {
                     fail(if (MovedVod.gone(httpCode(error))) "Esta película ya no está en la lista (el servidor dice que no existe). Búscala de nuevo en Películas."

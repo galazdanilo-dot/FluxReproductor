@@ -192,6 +192,10 @@ object PlayerFactory {
             if (e is HttpDataSource.InvalidResponseCodeException && MovedVod.gone(e.responseCode) &&
                 MovedVod.isVodUrl(info.loadEventInfo.uri.path.orEmpty())) return C.TIME_UNSET
             if (e is androidx.media3.common.ParserException) return C.TIME_UNSET
+            // canal en vivo que el servidor dice que no existe: un reintento y luego el reproductor decide
+            // (otro formato u otra versión, ver LiveGone); antes eran 8 reintentos y el vigilante encima
+            if (e is HttpDataSource.InvalidResponseCodeException && MovedVod.gone(e.responseCode) &&
+                !LiveGone.retryLive404(info.errorCount)) return C.TIME_UNSET
             return minOf(info.errorCount * 500L, 3_000L)
         }
     }
