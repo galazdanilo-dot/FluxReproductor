@@ -279,6 +279,17 @@ interface EpgDao {
     )
     suspend fun copyPrograms(dst: Long, src: Long, gen: Long)
 
+    /** Guía prestada: los programas de un canal de otra lista, con el id de guía de este canal */
+    @Query(
+        "INSERT INTO programs (playlistId, channelEpgId, start, stop, title, `desc`, gen) " +
+            "SELECT :dst, :dstEpg, start, stop, title, `desc`, :gen FROM programs WHERE playlistId = :src AND channelEpgId = :srcEpg AND stop > :from"
+    )
+    suspend fun copyChannel(dst: Long, dstEpg: String, src: Long, srcEpg: String, gen: Long, from: Long)
+
+    /** Ids de guía que tienen programas en la lista */
+    @Query("SELECT DISTINCT channelEpgId FROM programs WHERE playlistId = :p")
+    suspend fun channelsWithPrograms(p: Long): List<String>
+
     @Query("DELETE FROM programs WHERE playlistId = :p")
     suspend fun deleteAll(p: Long)
 

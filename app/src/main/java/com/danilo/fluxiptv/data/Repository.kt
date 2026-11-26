@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -301,6 +302,30 @@ class Repository(
         result.epgUrl?.let { db.playlists().setEpgUrlIfEmpty(p.id, it) }
     }
 
+    /**
+     * Canales sin guía (de cualquier lista) toman la del mismo canal en otra lista (GuideBorrow).
+     * Se corre al terminar cada guía: la que llegó puede prestarle a las otras y al revés.
+     */
+    private suspend fun borrowGuides() {
+        try {
+            val lists = db.playlists().observeAll().first().filter { it.type != PlaylistType.MASTER }
+            if (lists.size < 2) return
+            val streams = lists.associate { it.id to db.library().listAllOfKind(it.id, Kind.LIVE) }
+            val have = lists.associate { it.id to db.epg().channelsWithPrograms(it.id).toHashSet() }
+            val from = System.currentTimeMillis() - 6 * 3_600_000L
+            for (p in lists) {
+                val plan = GuideBorrow.plan(streams.getValue(p.id), have.getValue(p.id),
+                    lists.filter { it.id != p.id }.map { Triple(it.id, streams.getValue(it.id), have.getValue(it.id)) })
+                if (plan.isEmpty()) continue
+                val gen = System.currentTimeMillis()
+                for ((dstEpg, src) in plan) db.epg().copyChannel(p.id, dstEpg, src.first, src.second, gen, from)
+                android.util.Log.i("FluxEpg", "${p.name}: ${plan.size} canales sin guía usan la de otra lista (${db.epg().count(p.id)} programas)")
+            }
+        } catch (e: Exception) {
+            android.util.Log.i("FluxEpg", "guía prestada falló: ${e.javaClass.simpleName} ${e.message?.take(100)}")
+        }
+    }
+
     private suspend fun refreshEpg(p: Playlist) {
         if (epgJob?.isActive == true) return
         if (p.type == PlaylistType.MASTER) { refreshMasterEpg(p); return }
@@ -323,6 +348,7 @@ class Repository(
             db.epg().deleteStale(p.id, gen)
             db.playlists().setEpgUpdated(p.id, System.currentTimeMillis())
             android.util.Log.i("FluxEpg", "${p.name}: guía lista, ${db.epg().count(p.id)} programas")
+            borrowGuides()
         } catch (e: Exception) {
             android.util.Log.i("FluxEpg", "${p.name}: la guía falló: ${e.javaClass.simpleName} ${e.message?.take(120)}")
             _sync.value = _sync.value.copy(error = "Guía (EPG): ${friendly(e)}")
