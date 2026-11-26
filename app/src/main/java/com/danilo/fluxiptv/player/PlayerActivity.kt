@@ -49,6 +49,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /** Un elemento reproducible (canal, película o episodio). */
 data class PlayItem(
@@ -1330,14 +1331,15 @@ class PlayerActivity : ComponentActivity() {
                     val xtream = item.stream?.url == null && srcPlaylist(item).type == PlaylistType.XTREAM && app.prefs.current.autoFallbackFormat
                     android.util.Log.i("FluxBuf", "el servidor dice que el canal no existe (${httpCode(error)}), vez $liveGone")
                     lifecycleScope.launch {
-                        val hasOther = nextVariant() != null
+                        val hasOther = nextVariant() != null || otherListTarget() != null
                         when (LiveGone.next(liveGone, xtream, hasOther)) {
                             LiveGone.Action.OTHER_FORMAT -> {
                                 liveFormat = if (liveFormat == LiveFormat.TS) LiveFormat.HLS else LiveFormat.TS
                                 hint = StreamHint.AUTO
                                 scheduleReconnect("el servidor no tiene el canal, probando otro formato", fast = true)
                             }
-                            LiveGone.Action.OTHER_VERSION -> if (!switchVariant("el servidor no tiene este canal")) scheduleReconnect("el servidor no tiene este canal")
+                            LiveGone.Action.OTHER_VERSION -> if (!switchVariant("el servidor no tiene este canal") &&
+                                !switchOtherList("el servidor no tiene este canal")) scheduleReconnect("el servidor no tiene este canal")
                             LiveGone.Action.RETRY -> scheduleReconnect("el servidor no tiene este canal")
                         }
                     }
@@ -1548,7 +1550,7 @@ class PlayerActivity : ComponentActivity() {
             // la hay: antes era al 6º (~50 s), y un canal caído (Canal 13 OPC 2) dejaba casi 1 min en negro
             // en 4K se pregunta primero, y mientras tanto se sigue reconectando
             if (item.isLive && Patience4k.askAt(attempts) && ask4kFirst("no responde")) Unit
-            else if (item.isLive && (attempts == 3 || attempts == 6) && switchVariant("no responde")) return@launch
+            else if (item.isLive && (attempts == 3 || attempts == 6) && (switchVariant("no responde") || switchOtherList("no responde"))) return@launch
             delay(wait)
             reload()
         }
@@ -1632,6 +1634,33 @@ class PlayerActivity : ComponentActivity() {
             .filter { it.streamId != s.streamId && it.streamId !in triedVariants && Variants.base(it.name) == base }
             .sortedBy { Variants.preference(s.name, it.name) }
             .firstOrNull()
+    }
+
+    /** El mismo canal en otra lista (si en esta se cayó en todas sus versiones); null si no hay */
+    private suspend fun otherListTarget(): Stream? {
+        if (!app.prefs.current.autoBackup) return null
+        val item = current ?: return null
+        val s = item.stream ?: return null
+        if (!item.isLive || playlist.type == PlaylistType.MASTER) return null
+        val lists = app.repo.playlists.first().filter { it.id != playlist.id && it.type != PlaylistType.MASTER && !CrossList.wasTried(s.name, it.id) }
+        for (p in lists) {
+            val all = try { app.repo.library.listAllOfKind(p.id, Kind.LIVE) } catch (_: Exception) { continue }
+            CrossList.pick(s.name, all).firstOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    /** Abre el canal en otra lista (singleTop: el mismo reproductor la carga en onNewIntent) */
+    private suspend fun switchOtherList(reason: String): Boolean {
+        val s = current?.stream ?: return false
+        val t = otherListTarget() ?: return false
+        // la lista caída queda marcada: la otra no vuelve a ella por 10 min (sin ping-pong)
+        CrossList.markTried(s.name, playlist.id)
+        val to = app.repo.playlists.first().firstOrNull { it.id == t.playlistId }?.name?.trim() ?: "otra lista"
+        android.util.Log.i("FluxBuf", "canal caído en ${playlist.name} ($reason): se abre ${t.name} de $to")
+        android.widget.Toast.makeText(this, "${s.name} no responde en ${playlist.name.trim()}: abriendo ${t.name} de $to", android.widget.Toast.LENGTH_LONG).show()
+        startActivity(intentFor(this, t.playlistId, Kind.LIVE, t.categoryId, t.streamId))
+        return true
     }
 
     // ---- paciencia con el 4K: preguntar antes de dejarlo
