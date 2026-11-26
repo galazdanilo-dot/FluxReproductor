@@ -89,6 +89,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.checkUpdates(manual = false) }
     val upd by vm.update.collectAsState()
     upd?.let { UpdateDialog(it) { vm.update.value = null } }
+    val newVer by vm.newVersion.collectAsState()
+    if (newVer) NewVersionDialog(onLater = { vm.snoozeNewVersion() })
     // aviso de partido con la app abierta (en la TV la notificación no siempre se ve)
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     var kickoff by remember { mutableStateOf<com.danilo.fluxiptv.data.Reminder?>(null) }

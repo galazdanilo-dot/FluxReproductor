@@ -70,3 +70,31 @@ fun UpdateDialog(info: Updater.Info, onDismiss: () -> Unit) {
         dismissButton = { if (progress == null) TvButton(onClick = onDismiss) { Text("Más tarde") } },
     )
 }
+
+/** Versión nueva en MediaFire: se instala con Downloader (MediaFire no deja bajarla desde la app) */
+@Composable
+fun NewVersionDialog(onLater: () -> Unit) {
+    val ctx = LocalContext.current
+    val downloader = remember { ctx.packageManager.getLaunchIntentForPackage("com.esaba.downloader") }
+    AlertDialog(
+        onDismissRequest = onLater,
+        containerColor = FluxColors.Surface,
+        title = { Text("Hay una versión nueva de Flux Reproductor", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text("Tienes la ${Updater.currentVersionName(ctx)}.", color = FluxColors.TextDim, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("Para instalarla abre Downloader y escribe el código", color = FluxColors.Text, fontSize = 14.sp)
+                Text(com.danilo.fluxiptv.data.MediaFireUpdate.DOWNLOADER_CODE, color = FluxColors.Accent, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("Tus listas y ajustes se mantienen.", color = FluxColors.TextDim, fontSize = 13.sp)
+            }
+        },
+        confirmButton = {
+            if (downloader != null) TvButton(onClick = {
+                try { ctx.startActivity(downloader.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                onLater()
+            }) { Text("Abrir Downloader") }
+        },
+        dismissButton = { TvButton(onClick = onLater) { Text(if (downloader != null) "Más tarde" else "Entendido") } },
+    )
+}

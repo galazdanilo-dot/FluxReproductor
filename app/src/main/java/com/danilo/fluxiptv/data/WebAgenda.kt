@@ -18,7 +18,19 @@ import java.util.TimeZone
  * aquí sale qué canal pasa cada uno y la app lo busca en la lista.
  */
 object WebAgenda {
-    data class Match(val home: String, val away: String, val competition: String, val start: Long, val channels: List<String>)
+    /**
+     * [source] = de dónde salió (se muestra en el detalle del partido); [chanSource] = la de los canales
+     * sumados de otra fuente al juntar el mismo partido.
+     */
+    data class Match(val home: String, val away: String, val competition: String, val start: Long, val channels: List<String>,
+                     val source: String = SRC_PAGE, val chanSource: Map<String, String> = emptyMap())
+
+    const val SRC_PAGE = "futbolenvivochile.com"
+    const val SRC_FOTMOB = "FotMob"
+    const val SRC_PROBABLE = "canal probable"
+
+    /** De dónde salió el canal [ch] del partido */
+    fun sourceOf(m: Match, ch: String): String = m.chanSource[ch] ?: m.source
 
     private const val URL = "https://www.futbolenvivochile.com/"
     /** cada cuánto se vuelve a leer (cambian canales y horarios durante la semana) */
@@ -59,7 +71,10 @@ object WebAgenda {
         val out = page.toMutableList()
         for (e in extra) {
             val i = out.indexOfFirst { kotlin.math.abs(it.start - e.start) <= 30 * 60_000L && Agenda.sameTeams("${it.home} vs ${it.away}", "${e.home} vs ${e.away}") }
-            if (i < 0) out += e else out[i] = out[i].copy(channels = (out[i].channels + e.channels).distinct())
+            if (i < 0) { out += e; continue }
+            val o = out[i]
+            val added = e.channels.filter { it !in o.channels }
+            out[i] = o.copy(channels = o.channels + added, chanSource = o.chanSource + added.associateWith { sourceOf(e, it) })
         }
         return out
     }
@@ -195,7 +210,7 @@ object WebAgenda {
         fun cached(ctx: Context): List<Match> {
             mem?.let { return it }
             val s = sp(ctx)
-            val list = try { fromJson(s.getString("fm_json", null) ?: return emptyList()) } catch (_: Exception) { emptyList() }
+            val list = try { fromJson(s.getString("fm_json", null) ?: return emptyList()).map { it.copy(source = SRC_FOTMOB) } } catch (_: Exception) { emptyList() }
             mem = list; memAt = s.getLong("fm_at", 0)
             return list
         }
@@ -238,7 +253,7 @@ object WebAgenda {
                         val start = synchronized(utc) { utc.parse(m.optString("utcTime").take(19)) }?.time ?: continue
                         val home = m.optJSONObject("home")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
                         val away = m.optJSONObject("away")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
-                        out += Match(home, away, m.optString("leagueName", grp.optString("leagueName")), start, chans)
+                        out += Match(home, away, m.optString("leagueName", grp.optString("leagueName")), start, chans, SRC_FOTMOB)
                     }
                 }
             }

@@ -476,7 +476,7 @@ private fun InfoSection(vm: MainViewModel, a: SettingsActions) {
     var crashOpen by remember { mutableStateOf(false) }
     var keysOpen by remember { mutableStateOf(false) }
     SGroup("Flux Reproductor", note = "Versión de prueba: no busca actualizaciones.") {
-        SRow("Versión", value = com.danilo.fluxiptv.data.Updater.currentVersionName(ctx)) {}
+        SRow("Versión", value = com.danilo.fluxiptv.data.Updater.currentVersionName(ctx) + " · OK para buscar otra") { vm.checkUpdates(manual = true) }
         SRow("Botones del control", chevron = true) { keysOpen = true }
         SRow("Informe de errores", chevron = true) { crashOpen = true }
     }

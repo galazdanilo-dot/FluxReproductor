@@ -400,7 +400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             for (ch in com.danilo.fluxiptv.data.WebAgenda.tvChannels(m)) for (s in streamsFor(ch)) {
                 out += com.danilo.fluxiptv.data.ProgramHit(
                     Program(playlistId = p.id, channelEpgId = WEB_EPG, start = m.start, stop = m.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN,
-                        title = title, desc = m.competition, gen = 0),
+                        title = title, desc = webDesc(m, ch), gen = 0),
                     sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
                 )
             }
@@ -408,6 +408,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return out.distinctBy { it.program.title + it.program.start + it.sStreamId }
     }
     private val chileRx = Regex("(?i)(^\\W*(CL|CHI)\\b|\\b(CL|CHI)\\W*$|chile)")
+
+    /** Descripción del canal de la página: la competición y de dónde salió ("Champions League · según FotMob") */
+    private fun webDesc(m: com.danilo.fluxiptv.data.WebAgenda.Match, ch: String): String {
+        val src = com.danilo.fluxiptv.data.WebAgenda.sourceOf(m, ch)
+        val how = if (src == com.danilo.fluxiptv.data.WebAgenda.SRC_PROBABLE) "canal probable: TNT da en Chile los partidos que en EE.UU. van por NBC" else "según $src"
+        return listOf(m.competition.takeIf { it.isNotBlank() }, how).filterNotNull().joinToString(" · ")
+    }
     private val WEB_EPG = com.danilo.fluxiptv.data.Agenda.WEB_EPG
 
     /** Aviso bajo la agenda cuando la lista no tiene guía propia (o se usa la de otra lista) */
@@ -477,13 +484,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ------------------------------------------------------------------ actualizaciones
     val update = MutableStateFlow<com.danilo.fluxiptv.data.Updater.Info?>(null)
     val updateMsg = MutableStateFlow<String?>(null)
+    /** Hay otra versión publicada en MediaFire (se instala con Downloader) */
+    val newVersion = MutableStateFlow(false)
+    fun snoozeNewVersion() {
+        newVersion.value = false
+        getApplication<android.app.Application>().getSharedPreferences("mfupdate_ui", android.content.Context.MODE_PRIVATE)
+            .edit().putLong("snooze", System.currentTimeMillis()).apply()
+    }
 
     /** [manual] = el usuario tocó "Buscar actualización" (muestra "ya está al día") */
     fun checkUpdates(manual: Boolean) {
         val url = settings.value.updateUrl.ifBlank { com.danilo.fluxiptv.data.Updater.DEFAULT_URL }
-        // Flux 2 no tiene repositorio de versiones propio: no se busca nada (si no, ofrecería el APK de Flux)
+        // Flux 2 no tiene repositorio de versiones propio: se mira si cambió el APK publicado en MediaFire
         if (!com.danilo.fluxiptv.data.Updater.ENABLED || url.isBlank()) {
-            if (manual) updateMsg.value = "Las actualizaciones están desactivadas en Flux Reproductor"
+            val ctx = getApplication<android.app.Application>()
+            val sp = ctx.getSharedPreferences("mfupdate_ui", android.content.Context.MODE_PRIVATE)
+            viewModelScope.launch {
+                val newer = try { com.danilo.fluxiptv.data.MediaFireUpdate.check(ctx, force = manual) } catch (e: Exception) {
+                    if (manual) updateMsg.value = com.danilo.fluxiptv.data.Repository.friendly(e); return@launch
+                }
+                when {
+                    // «Más tarde»: se vuelve a avisar al día siguiente
+                    newer && (manual || System.currentTimeMillis() - sp.getLong("snooze", 0) > 24 * 3_600_000L) -> newVersion.value = true
+                    !newer && manual -> updateMsg.value = "Ya tienes la última versión"
+                }
+            }
             return
         }
         val sp = getApplication<android.app.Application>().getSharedPreferences("flux", android.content.Context.MODE_PRIVATE)
@@ -826,7 +851,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // NBA sin canal en ninguna página: el canal chileno probable (ver Leagues.probableChannels)
             val probable = games.mapNotNull { g ->
                 com.danilo.fluxiptv.data.Leagues.probableChannels(g).takeIf { it.isNotEmpty() }
-                    ?.let { com.danilo.fluxiptv.data.WebAgenda.Match(g.home.first(), g.away.first(), "Canal probable (TNT da en Chile los partidos de NBC)", g.start, it) }
+                    ?.let { com.danilo.fluxiptv.data.WebAgenda.Match(g.home.first(), g.away.first(), "NBA", g.start, it, com.danilo.fluxiptv.data.WebAgenda.SRC_PROBABLE) }
             }
             val pls = playlists.value.orEmpty().filter { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
             for (p in pls) {

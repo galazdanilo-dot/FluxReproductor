@@ -54,4 +54,14 @@ class FotMobTest {
         val bad = pairs.filter { (fm, espn) -> espn.none { Agenda.sameTeams(it, fm) } }
         assertTrue("no calzan: $bad", bad.isEmpty())
     }
+
+    @Test fun eachChannelKeepsWhereItCameFrom() {
+        val page = listOf(WebAgenda.Match("Colo Colo", "U. Católica", "Primera División", 1795735800000L, listOf("TNT Sports Premium")))
+        val fm = listOf(WebAgenda.Match("Colo-Colo", "Universidad Católica", "Primera División", 1795735800000L,
+            listOf("TNT Sports Premium", "HBO Max"), WebAgenda.SRC_FOTMOB))
+        val m = WebAgenda.merge(page, fm).single()
+        assertEquals(WebAgenda.SRC_PAGE, WebAgenda.sourceOf(m, "TNT Sports Premium"))
+        assertEquals(WebAgenda.SRC_FOTMOB, WebAgenda.sourceOf(m, "HBO Max"))
+        assertEquals(WebAgenda.SRC_FOTMOB, WebAgenda.sourceOf(WebAgenda.FotMob.parse(json).first(), "ESPN 2"))
+    }
 }

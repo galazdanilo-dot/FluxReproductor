@@ -82,10 +82,15 @@ internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) 
                                 Text(base, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
                                 sorted.forEach { h -> TvButton(onClick = { play(h) }) { Text(versionLabel(h.sName), fontSize = 13.sp) } }
                             }
+                            // de dónde salió el canal (página, FotMob, canal-evento, guía o canal probable)
+                            Text(sorted.map { sourceLabel(it) }.distinct().joinToString(" · "), color = FluxColors.TextDim, fontSize = 11.sp,
+                                modifier = Modifier.align(androidx.compose.ui.Alignment.CenterVertically))
                         }
                     }
                 }
-                first.program.desc?.let { Spacer(Modifier.height(10.dp)); Text(it, color = FluxColors.TextDim, fontSize = 13.sp) }
+                // la descripción de la guía (la de la página solo repite la fuente, que ya sale en cada canal)
+                first.program.desc?.takeIf { first.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.WEB_EPG }
+                    ?.let { Spacer(Modifier.height(10.dp)); Text(it, color = FluxColors.TextDim, fontSize = 13.sp) }
             }
         },
         confirmButton = {
@@ -132,6 +137,14 @@ internal fun channelScore(h: ProgramHit): Int {
     sc += when (Variants.rank(h.sName)) { 3 -> 8; 4 -> 6; 2 -> 4; else -> 0 }
     if (opRx.containsMatchIn(h.sName)) sc -= 3
     return sc
+}
+
+/** De dónde sacó la app que el partido va por este canal */
+internal fun sourceLabel(h: ProgramHit): String = when (h.program.channelEpgId) {
+    com.danilo.fluxiptv.data.Agenda.EVENT_EPG -> "canal del evento"
+    com.danilo.fluxiptv.data.Agenda.WEB_EPG -> h.program.desc?.split(" · ")?.lastOrNull { it.startsWith("según") || it.startsWith("canal probable") }
+        ?.let { if (it.startsWith("canal probable")) "canal probable (TNT da los de NBC)" else it } ?: "según la página de partidos"
+    else -> "según la guía"
 }
 
 /** La mejor señal del partido (la que abre OK) */
