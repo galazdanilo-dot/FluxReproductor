@@ -22,7 +22,7 @@ class LiveTabTest {
         assertEquals("Lista", subLabel(Section.LIVE))
     }
     @Test fun tvOpensGuidePhoneOpensList() {
-        assertEquals(Section.GUIDE, defaultSection(LIVE, phone = false))
+        assertEquals(Section.LIVE, defaultSection(LIVE, phone = false))
         assertEquals(Section.LIVE, defaultSection(LIVE, phone = true))
         assertEquals(Section.HOME, defaultSection(HOME, phone = false))
     }

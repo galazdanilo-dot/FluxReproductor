@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,15 @@ import com.danilo.fluxiptv.ui.cleanCategoryName
 import com.danilo.fluxiptv.ui.hhmm
 import com.danilo.fluxiptv.ui.isWide
 import com.danilo.fluxiptv.ui.minutesLeft
+
+/**
+ * Menú de categorías de TV en directo: ↓ desde la barra de arriba entra directo aquí (a la categoría
+ * abierta), sin pasar por Lista · Guía. [attached] = el menú está en pantalla.
+ */
+object LiveFocus {
+    val categories = FocusRequester()
+    @Volatile var attached = false
+}
 
 /** Lógica sin pantalla de TV en vivo (se prueba aparte) */
 object LiveTv {
@@ -142,7 +152,8 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
             val panel = RoundedCornerShape(18.dp)
             Box(Modifier.width(230.dp).fillMaxHeight().clip(panel).background(if (Perf.lite) Color(0xFF161C26) else ModernColors.Surface)) {
                 // sin dar la vuelta: ↑ en la primera categoría sube a Guía · Lista
-                CategoryColumn(allCats, selected, Modifier.fillMaxWidth(), onFocusSelect = { b.selectIfOpen(it) }, wrap = false) { b.select(it) }
+                androidx.compose.runtime.DisposableEffect(Unit) { LiveFocus.attached = true; onDispose { LiveFocus.attached = false } }
+                CategoryColumn(allCats, selected, Modifier.fillMaxWidth().focusRequester(LiveFocus.categories), onFocusSelect = { b.selectIfOpen(it) }, wrap = false) { b.select(it) }
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).fillMaxHeight()) {

@@ -73,7 +73,10 @@ fun TopPillBar(selected: ModernTab, onSelect: (ModernTab) -> Unit, modifier: Mod
             PillTab(
                 tab = tab,
                 active = tab == selected,
-                modifier = Modifier.focusRequester(focus.getValue(tab)),
+                modifier = Modifier.focusRequester(focus.getValue(tab)).focusProperties {
+                    // en TV en directo, ↓ va directo al menú de categorías de la izquierda
+                    if (selected == ModernTab.LIVE && LiveFocus.attached) down = LiveFocus.categories
+                },
                 onClick = { dwell?.cancel(); onSelect(tab) },
                 onFocus = {
                     dwell?.cancel()

@@ -23,7 +23,7 @@ class ReviewFixesTest {
     @Test fun updatesAreOff() = assertFalse(Updater.ENABLED)
 
     // Guía, Ligas y Favoritos siguen accesibles dentro de su pestaña
-    @Test fun liveHoldsGuide() = assertEquals(listOf(Section.GUIDE, Section.LIVE), subSections(ModernTab.LIVE))
+    @Test fun liveHoldsGuide() = assertEquals(listOf(Section.LIVE, Section.GUIDE), subSections(ModernTab.LIVE))
     @Test fun sportsHoldsLeagues() = assertEquals(listOf(Section.AGENDA, Section.LEAGUES), subSections(ModernTab.SPORTS))
     @Test fun homeHoldsFavorites() = assertEquals(listOf(Section.HOME, Section.FAVORITES), subSections(ModernTab.HOME))
     @Test fun moviesHasNoSubs() = assertEquals(listOf(Section.MOVIES), subSections(ModernTab.MOVIES))
