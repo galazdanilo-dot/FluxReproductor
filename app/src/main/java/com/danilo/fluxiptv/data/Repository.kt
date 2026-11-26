@@ -308,6 +308,20 @@ class Repository(
      * Se corre al terminar cada guía: la que llegó puede prestarle a las otras y al revés.
      */
     private val borrowLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var borrowWait: Job? = null
+
+    /**
+     * Al abrir la app se actualizan varias guías seguidas: el préstamo espera a que terminen y corre
+     * una sola vez (antes corría tras cada lista y dejaba la CPU alta un par de minutos).
+     * Se cancela solo la espera; una copia ya empezada sigue en su propio job.
+     */
+    private fun scheduleBorrow() {
+        borrowWait?.cancel()
+        borrowWait = scope.launch {
+            kotlinx.coroutines.delay(45_000)
+            scope.launch { borrowGuides() }
+        }
+    }
 
     // una a la vez: dos guías que terminan juntas copiaban dos veces lo mismo (programas repetidos)
     private suspend fun borrowGuides(): Unit = borrowLock.withLock {
@@ -363,7 +377,7 @@ class Repository(
             db.epg().deleteStale(p.id, gen)
             db.playlists().setEpgUpdated(p.id, System.currentTimeMillis())
             android.util.Log.i("FluxEpg", "${p.name}: guía lista, ${db.epg().count(p.id)} programas")
-            borrowGuides()
+            scheduleBorrow()
         } catch (e: Exception) {
             android.util.Log.i("FluxEpg", "${p.name}: la guía falló: ${e.javaClass.simpleName} ${e.message?.take(120)}")
             _sync.value = _sync.value.copy(error = "Guía (EPG): ${friendly(e)}")
