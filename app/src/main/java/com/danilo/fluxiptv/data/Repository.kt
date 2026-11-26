@@ -310,6 +310,7 @@ class Repository(
         val gen = System.currentTimeMillis()
         try {
             val ids = db.library().epgIds(p.id).toHashSet()
+            android.util.Log.i("FluxEpg", "${p.name}: descargando guía de ${runCatching { java.net.URI(url).host }.getOrNull()} para ${ids.size} canales con id de guía")
             if (ids.isEmpty()) return
             val now = System.currentTimeMillis()
             Net.get(url, ua(p)).use { r ->
@@ -321,7 +322,9 @@ class Repository(
             }
             db.epg().deleteStale(p.id, gen)
             db.playlists().setEpgUpdated(p.id, System.currentTimeMillis())
+            android.util.Log.i("FluxEpg", "${p.name}: guía lista, ${db.epg().count(p.id)} programas")
         } catch (e: Exception) {
+            android.util.Log.i("FluxEpg", "${p.name}: la guía falló: ${e.javaClass.simpleName} ${e.message?.take(120)}")
             _sync.value = _sync.value.copy(error = "Guía (EPG): ${friendly(e)}")
         } finally {
             _sync.value = _sync.value.copy(epgRunning = false)

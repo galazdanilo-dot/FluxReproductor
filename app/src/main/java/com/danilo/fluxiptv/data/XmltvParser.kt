@@ -31,6 +31,9 @@ object XmltvParser {
         var channel = ""; var start = 0L; var stop = 0L
         var title: String? = null; var desc: String? = null
         var keep = false
+        // para el registro: por qué una guía queda vacía (otros ids de canal, otra hora o archivo vacío)
+        var seen = 0; var idOk = 0; var minStart = Long.MAX_VALUE; var maxStart = 0L
+        val otherIds = LinkedHashSet<String>()
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -41,6 +44,9 @@ object XmltvParser {
                         start = parseTime(parser.getAttributeValue(null, "start")).let { if (it > 0) it + shiftMs else 0 }
                         stop = parseTime(parser.getAttributeValue(null, "stop")).let { if (it > 0) it + shiftMs else 0 }
                         keep = channel in wantedIds && stop > fromMs && start < toMs && start > 0
+                        seen++
+                        if (channel in wantedIds) { idOk++; if (start > 0) { minStart = minOf(minStart, start); maxStart = maxOf(maxStart, start) } }
+                        else if (otherIds.size < 4) otherIds += channel
                         inProgramme = true
                         title = null; desc = null
                     }
@@ -63,6 +69,12 @@ object XmltvParser {
             event = parser.next()
         }
         if (batch.isNotEmpty()) onBatch(batch)
+        try {
+            val f = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US)
+            android.util.Log.i("FluxEpg", "lista $playlistId: $seen programas en el archivo, $idOk de canales de la lista" +
+                (if (idOk > 0) " (del ${f.format(java.util.Date(minStart))} al ${f.format(java.util.Date(maxStart))})" else "") +
+                ", $count guardados; otros ids: $otherIds; ids de la lista: ${wantedIds.take(4)}")
+        } catch (_: Throwable) {}
         return count
     }
 

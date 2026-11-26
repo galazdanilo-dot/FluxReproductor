@@ -193,7 +193,15 @@ class UserStore(ctx: Context) {
     /** Zona horaria en que el proveedor escribe las horas dentro de los nombres de canales ("" = no convertir) */
     fun nameTz(pid: Long): String = sp.getString("nameTz_$pid", "") ?: ""
     fun setNameTz(pid: Long, tz: String) { sp.edit().putString("nameTz_$pid", tz).apply(); bump() }
-    fun setEpgShift(pid: Long, min: Int) { sp.edit().putInt("epgShift_$pid", min).apply(); bump() }
+    /** Corrección elegida a mano en Ajustes: la detección automática ya no la toca */
+    fun setEpgShift(pid: Long, min: Int) { sp.edit().putInt("epgShift_$pid", min).putBoolean("epgShiftManual_$pid", true).remove("epgShiftAuto_$pid").apply(); bump() }
+    fun epgShiftManual(pid: Long): Boolean = sp.getBoolean("epgShiftManual_$pid", false)
+    /** La corrigió la app sola (EpgClock) */
+    fun epgShiftAuto(pid: Long): Boolean = sp.getBoolean("epgShiftAuto_$pid", false)
+    fun setEpgShiftAuto(pid: Long, min: Int) { sp.edit().putInt("epgShift_$pid", min).putBoolean("epgShiftAuto_$pid", true).apply(); bump() }
+    /** Última guía revisada por EpgClock (su fecha de descarga), para revisarla una vez */
+    fun epgClockChecked(pid: Long): Long = sp.getLong("epgClock_$pid", 0)
+    fun setEpgClockChecked(pid: Long, at: Long) { sp.edit().putLong("epgClock_$pid", at).apply() }
     fun setServerTz(pid: Long, tz: String?) { sp.edit().putString("tz_$pid", tz).apply() }
 
     /** Conexiones simultáneas que permite la cuenta (Xtream "max_connections"; 0 = no se sabe) */

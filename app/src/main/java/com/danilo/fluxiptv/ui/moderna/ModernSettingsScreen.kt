@@ -311,7 +311,9 @@ private fun GuideSection(vm: MainViewModel) {
             }
             if (cur.type != PlaylistType.MASTER) {
                 val shift = remember(tick, cur.id) { vm.store.epgShiftMin(cur.id) / 60 }
-                SChoice("Corregir hora de la guía", (-4..4).map { it to SettingsModel.shift(it) }, shift) { h ->
+                val auto = remember(tick, cur.id) { vm.store.epgShiftAuto(cur.id) }
+                SChoice("Corregir hora de la guía", (-6..6).map { it to SettingsModel.shift(it) }, shift,
+                    sub = if (auto) "La app la corrigió sola comparando con la hora real de los partidos" else null) { h ->
                     vm.store.setEpgShift(cur.id, h * 60); vm.repo.refreshEpgNow(cur.id)
                 }
             } else SNote("Lista maestra: la hora de la guía se corrige en cada lista por separado.")

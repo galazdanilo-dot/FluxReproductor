@@ -357,7 +357,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Sube cuando llegan partidos nuevos de la página: la agenda abierta se vuelve a armar */
     val webAgendaVersion = MutableStateFlow(0)
 
+    /**
+     * Hora de la guía de cada lista: se compara con los partidos de la página y FotMob (hora real) y,
+     * si viene corrida horas, se corrige sola y se vuelve a descargar (una vez por guía descargada).
+     * Si el usuario la corrigió a mano en Ajustes, no se toca.
+     */
+    private var epgClockJob: Job? = null
+    private val epgLogged = java.util.Collections.synchronizedSet(HashSet<Long>())
+    private val emptyEpgTried = java.util.Collections.synchronizedSet(HashSet<Long>())
+
+    private fun checkEpgClocks() {
+        // se pide varias veces seguidas al abrir la app: una sola revisión a la vez
+        if (epgClockJob?.isActive == true) return
+        epgClockJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val web = com.danilo.fluxiptv.data.WebAgenda.all(getApplication())
+            if (web.size < 5) return@launch
+            val now = System.currentTimeMillis()
+            for (p in playlists.value.orEmpty()) {
+                if (p.type == com.danilo.fluxiptv.data.PlaylistType.MASTER || p.lastEpgUpdated <= 0) continue
+                if (epgLogged.add(p.id)) android.util.Log.i("FluxEpg", "${p.name}: guía con ${try { repo.epg.count(p.id) } catch (_: Exception) { -1 }} programas, corrección ${store.epgShiftMin(p.id)} min" +
+                    (if (store.epgShiftManual(p.id)) " (a mano)" else if (store.epgShiftAuto(p.id)) " (automática)" else ""))
+                if (store.epgShiftManual(p.id) || store.epgClockChecked(p.id) == p.lastEpgUpdated) continue
+                val progs = try { repo.epg.sportsCandidates(p.id, now - 24 * 3_600_000L, now + 48 * 3_600_000L) } catch (_: Exception) { continue }
+                val deltas = ArrayList<Long>()
+                for (m in web) {
+                    val keys = m.channels.mapNotNull { com.danilo.fluxiptv.data.WebChannel.key(it) }.toSet()
+                    val title = "${m.home} vs ${m.away}"
+                    progs.firstOrNull { h ->
+                        kotlin.math.abs(h.program.start - m.start) <= 6 * 3_600_000L &&
+                            com.danilo.fluxiptv.data.WebChannel.key(h.sName) in keys && com.danilo.fluxiptv.data.Agenda.sameTeams(h.program.title, title)
+                    }?.let { deltas += it.program.start - m.start }
+                }
+                val cur = store.epgShiftMin(p.id)
+                val next = com.danilo.fluxiptv.data.EpgClock.suggest(deltas, cur)
+                val total = try { repo.epg.count(p.id) } catch (_: Exception) { -1 }
+                // guía vacía (falló o nunca bajó): se intenta descargar una vez por sesión
+                if (total == 0 && emptyEpgTried.add(p.id)) repo.refreshEpgNow(p.id)
+                android.util.Log.i("FluxEpg", "${p.name}: guía con $total programas (${progs.size} de deportes), ${deltas.size} partidos, desfase (min) ${deltas.map { it / 60_000 }.sorted()}, corrección ${cur} -> ${next ?: cur}")
+                // con pocos partidos no se puede saber: se vuelve a mirar más tarde (cuando haya más)
+                if (deltas.size >= 3) store.setEpgClockChecked(p.id, p.lastEpgUpdated)
+                if (next != null && next != cur) { store.setEpgShiftAuto(p.id, next); repo.refreshEpgNow(p.id) }
+            }
+        }
+    }
+
     private fun refreshWebAgenda() {
+        checkEpgClocks()
         val ctx = getApplication<android.app.Application>()
         if (!com.danilo.fluxiptv.data.WebAgenda.isStale(ctx)) return
         viewModelScope.launch {
