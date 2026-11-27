@@ -1344,6 +1344,16 @@ class PlayerActivity : ComponentActivity() {
                         }
                     }
                 }
+                // recién se cambió de versión y el servidor no deja otra conexión: volver a la que andaba
+                item.isLive && Patience4k.connectionBusy(error) && variantFrom != null -> {
+                    val back = variantFrom?.name
+                    android.util.Log.i("FluxBuf", "el servidor no deja otra conexión (407): vuelvo a $back")
+                    lightAt = 0L
+                    ask4kSnoozeUntil = android.os.SystemClock.elapsedRealtime() + Patience4k.SNOOZE_MS
+                    backToOriginal()
+                    status = "Tu cuenta permite una conexión a la vez: seguí en $back"
+                    lifecycleScope.launch { delay(5000); if (status?.startsWith("Tu cuenta permite") == true) status = null }
+                }
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && is4xx(error) && !item.isLive -> {
                     fail(if (MovedVod.gone(httpCode(error))) "Esta película ya no está en la lista (el servidor dice que no existe). Búscala de nuevo en Películas."
                         else "El servidor rechazó el contenido (${httpCode(error)}).")
@@ -1506,7 +1516,8 @@ class PlayerActivity : ComponentActivity() {
         ahead30.addLast(ahead)
         while (ahead30.size > 30) ahead30.removeFirst()
         val name = item.stream?.name ?: return
-        if (Variants.rank(name) == 4 && p.isPlaying && now - playStartedAt > 25_000 && ahead30.size == 30 &&
+        if (Variants.rank(name) == 4 && Patience4k.really4k(p.videoFormat?.height ?: 0) &&
+            p.isPlaying && now - playStartedAt > 25_000 && ahead30.size == 30 &&
             ahead < 5_000 && ahead30.first() - ahead >= 6_000 && ahead30.zipWithNext().count { (x, y) -> y <= x } >= 20
         ) {
             ahead30.clear()
@@ -1570,7 +1581,8 @@ class PlayerActivity : ComponentActivity() {
         stallTimes.addLast(now)
         while (stallTimes.isNotEmpty() && stallTimes.first() < now - 4 * 60_000L) stallTimes.removeFirst()
         // en 4K, dos cortes bastan: lo que falta es velocidad, y más buffer no la da
-        if (stallTimes.size >= 2 && current?.stream?.name?.let { Variants.rank(it) } == 4) {
+        if (stallTimes.size >= 2 && current?.stream?.name?.let { Variants.rank(it) } == 4 &&
+            Patience4k.really4k(player?.videoFormat?.height ?: 0)) {
             stallTimes.clear()
             lifecycleScope.launch {
                 if (!ask4kFirst("cortes en 4K")) { if (switchVariant("cortes en 4K")) lightAt = now else escalateBuffer() }
@@ -1678,6 +1690,7 @@ class PlayerActivity : ComponentActivity() {
     private suspend fun ask4kFirst(reason: String): Boolean {
         val s = current?.stream ?: return false
         if (Variants.rank(s.name) != 4) return false
+        if (!Patience4k.really4k(player?.videoFormat?.height ?: 0)) return false
         if (ask4k != null) return true
         if (android.os.SystemClock.elapsedRealtime() < ask4kSnoozeUntil) return true
         val next = nextVariant() ?: return false

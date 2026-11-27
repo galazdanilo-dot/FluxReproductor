@@ -192,6 +192,9 @@ object PlayerFactory {
             if (e is HttpDataSource.InvalidResponseCodeException && MovedVod.gone(e.responseCode) &&
                 MovedVod.isVodUrl(info.loadEventInfo.uri.path.orEmpty())) return C.TIME_UNSET
             if (e is androidx.media3.common.ParserException) return C.TIME_UNSET
+            // 407: la cuenta no deja otra conexión. Que lo decida el reproductor (volver a la versión que
+            // andaba); reintentar aquí, sin que nadie se entere, tenía el canal 16 s en negro (Canal 13, 27/11)
+            if (Patience4k.connectionBusy(e)) return C.TIME_UNSET
             // canal en vivo que el servidor dice que no existe: un reintento y luego el reproductor decide
             // (otro formato u otra versión, ver LiveGone); antes eran 8 reintentos y el vigilante encima
             if (e is HttpDataSource.InvalidResponseCodeException && MovedVod.gone(e.responseCode) &&

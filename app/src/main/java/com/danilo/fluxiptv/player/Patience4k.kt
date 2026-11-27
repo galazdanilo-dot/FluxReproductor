@@ -29,6 +29,34 @@ object Patience4k {
         else -> "HD"
     }
 
+    /**
+     * El canal dice 4K/UHD en el nombre, pero ¿la imagen lo es? Algunas listas llaman «UHD» a un canal
+     * de 1280x720 (Canal 13 UHD de Tvpremiumhd, 27/11): ahí no tiene sentido bajar a «HD», que viene del
+     * mismo servidor. Altura 0 = todavía no se sabe: se cree el nombre.
+     */
+    fun really4k(height: Int): Boolean = height <= 0 || height >= 1440
+
+    /**
+     * 407: el servidor no deja abrir otra conexión porque la cuenta permite una a la vez y aún cuenta la
+     * anterior. Al cambiar de versión, insistir solo lo prolonga (16 s y luego caía a otra lista).
+     */
+    fun connectionBusy(httpCode: Int): Boolean = httpCode == 407
+
+    /**
+     * Lo mismo mirando el error: OkHttp, sin proxy configurado, no devuelve el 407 como respuesta sino
+     * que lanza ProtocolException("Received HTTP_PROXY_AUTH (407)…"), así que no llega como código HTTP.
+     */
+    fun connectionBusy(error: Throwable?): Boolean {
+        var t = error
+        var depth = 0
+        while (t != null && depth++ < 8) {
+            if (t is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException && connectionBusy(t.responseCode)) return true
+            if (t is java.net.ProtocolException && t.message?.contains("407") == true) return true
+            t = t.cause
+        }
+        return false
+    }
+
     /** Reconexiones sin datos: se pregunta al 3er intento y luego cada 3 */
     fun askAt(attempt: Int): Boolean = attempt >= 3 && attempt % 3 == 0
 }
