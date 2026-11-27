@@ -94,6 +94,23 @@ object Leagues {
         return (espn + page).sortedBy { it.start }
     }
 
+    /**
+     * Partidos de la página (futbolenvivochile/FotMob) de las ligas fijas que ESPN no trae, como partidos
+     * con la liga puesta, para que Deportes les dé su propia fila. ESPN no tiene la Primera B chilena
+     * («Campeonato Ascenso» en la página): solo salía en «Otros partidos», y solo si tenía canal (27/11).
+     */
+    fun webGames(web: List<WebAgenda.Match>, from: Long, to: Long, espn: List<Game>): List<Game> {
+        val now = System.currentTimeMillis()
+        return web.filter { it.start in from until to }.mapNotNull { m ->
+            val league = fixed.firstOrNull { it.hasComp(m.competition) } ?: return@mapNotNull null
+            val uid = uidToId.entries.firstOrNull { it.value == league.id }?.key ?: return@mapNotNull null
+            val title = "${m.home} vs ${m.away}"
+            if (espn.any { e -> kotlin.math.abs(e.start - m.start) <= 3_600_000L && Agenda.sameTeams(e.title, title) }) return@mapNotNull null
+            val state = when { now < m.start -> "pre"; now < m.start + WebAgenda.MATCH_LEN -> "in"; else -> "post" }
+            Game("web:${m.home}|${m.away}|${m.start}", listOf(m.home), listOf(m.away), m.start, state, "", null, null, league = uid)
+        }.distinctBy { it.id }
+    }
+
     private suspend fun espnGames(league: League, from: Long, to: Long): List<Game> {
         val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
         // ESPN agrupa por fecha de EE.UU. y no acepta rangos en fútbol: un pedido por día, uno más a cada lado

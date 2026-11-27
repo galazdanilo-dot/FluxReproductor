@@ -184,6 +184,20 @@ object Agenda {
         "lisbon" to "lisboa", "athens" to "atenas", "belgrade" to "belgrado", "copenhagen" to "copenhague",
         "kobenhavn" to "copenhague", "moscow" to "moscu", "seville" to "sevilla", "rome" to "roma",
         "turin" to "torino", "naples" to "napoli", "geneva" to "ginebra", "warsaw" to "varsovia",
+        // selecciones: ESPN las da en inglés y la página en español ("Spain vs Chile" / "España vs Chile",
+        // salían dos veces en Inicio el 27/11). Se lleva todo al español sin tildes.
+        "spain" to "espana", "germany" to "alemania", "england" to "inglaterra", "france" to "francia",
+        "italy" to "italia", "brazil" to "brasil", "netherlands" to "holanda", "bajos" to "holanda",
+        "holland" to "holanda", "belgium" to "belgica", "switzerland" to "suiza", "sweden" to "suecia",
+        "norway" to "noruega", "denmark" to "dinamarca", "croatia" to "croacia", "poland" to "polonia",
+        "japan" to "japon", "korea" to "corea", "states" to "estados", "usa" to "estados", "eeuu" to "estados",
+        "morocco" to "marruecos", "egypt" to "egipto", "turkey" to "turquia", "turkiye" to "turquia",
+        "greece" to "grecia", "scotland" to "escocia", "wales" to "gales", "ireland" to "irlanda",
+        "czechia" to "chequia", "czech" to "chequia", "checa" to "chequia", "ukraine" to "ucrania",
+        "russia" to "rusia", "hungary" to "hungria", "romania" to "rumania", "zealand" to "zelanda",
+        "cameroon" to "camerun", "tunisia" to "tunez", "algeria" to "argelia", "iraq" to "irak",
+        "qatar" to "catar", "saudi" to "saudita", "slovakia" to "eslovaquia", "slovenia" to "eslovenia",
+        "finland" to "finlandia", "iceland" to "islandia", "jordan" to "jordania", "uzbekistan" to "uzbekistan",
     )
 
     private fun teamWords(s: String): Set<String> {

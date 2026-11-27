@@ -90,24 +90,31 @@ fun SportsScreen(vm: MainViewModel) {
     val onlyMine = SportsPrefs.onlyMine
     val mine: (String) -> Boolean = { vm.isMyTeam(it, teams) }
 
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(day, active?.id, sync.epgRunning, webVer, order, hidden, onlyMine, teams) {
         rows = null
         while (true) {
+            // partidos de la página de ligas que ESPN no trae (Primera B): con su propia fila
+            val web = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.danilo.fluxiptv.data.WebAgenda.all(appCtx) }.getOrDefault(emptyList())
+            }
+            fun withWeb(g: List<Leagues.Game>, from: Long, to: Long) = g + Leagues.webGames(web, from, to, g)
             val built: List<SportsBoard.Row> = when (day) {
                 SportsDay.YESTERDAY -> {
-                    val games = Leagues.allGames(dayStart(-1), dayStart(0))
+                    val games = withWeb(Leagues.allGames(dayStart(-1), dayStart(0)), dayStart(-1), dayStart(0))
                     SportsBoard.rows(SportsBoard.pair(emptyList(), games), order, hidden, mine, onlyMine)
                 }
                 SportsDay.TODAY -> {
                     val now = System.currentTimeMillis()
                     // hoy: también lo que empezó anoche y sigue en juego
-                    val games = Leagues.allGames(dayStart(0), dayStart(1)) +
+                    val espnToday = Leagues.allGames(dayStart(0), dayStart(1)) +
                         Leagues.allGames(dayStart(-1), dayStart(0)).filter { it.live }
+                    val games = withWeb(espnToday, dayStart(0), dayStart(1))
                     val items = vm.agendaShared(0, 2 * 60_000L).filter { it.stop > now }
                     SportsBoard.rows(SportsBoard.pair(items, games.distinctBy { it.id }), order, hidden, mine, onlyMine)
                 }
                 SportsDay.UPCOMING -> (1..6).mapNotNull { d ->
-                    val games = Leagues.allGames(dayStart(d), dayStart(d + 1))
+                    val games = withWeb(Leagues.allGames(dayStart(d), dayStart(d + 1)), dayStart(d), dayStart(d + 1))
                     val items = vm.agendaShared(d, 10 * 60_000L)
                     val cards = SportsBoard.pair(items, games).filter { c ->
                         val g = c.game
