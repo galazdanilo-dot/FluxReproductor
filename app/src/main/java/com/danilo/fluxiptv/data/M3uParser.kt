@@ -54,11 +54,7 @@ object M3uParser {
                     val name = displayName(info).ifBlank { attrs["tvg-name"] ?: "Sin nombre" }
                     val group = (attrs["group-title"] ?: pendingGroup)?.trim()?.ifEmpty { null } ?: "Sin categoría"
                     val url = line
-                    val kind = when {
-                        url.contains("/movie/") -> Kind.MOVIE
-                        url.contains("/series/") -> Kind.SERIES
-                        else -> Kind.LIVE
-                    }
+                    val kind = kindOf(url, name, group)
                     val kindCats = cats.getOrPut(kind) { LinkedHashMap() }
                     val catId = group.lowercase()
                     if (!kindCats.containsKey(catId)) kindCats[catId] = group
@@ -101,6 +97,24 @@ object M3uParser {
             cats.mapValues { (_, m) -> m.entries.map { it.key to it.value } },
             total,
         )
+    }
+
+    private val VIDEO_EXT = setOf("mkv", "mp4", "avi", "mov", "m4v", "wmv", "flv", "webm", "mpg", "mpeg")
+    private val RX_SERIES_GROUP = Regex("""(?i)serie|temporada|season|novela""")
+
+    /**
+     * Decide si una entrada es canal en vivo, película o episodio.
+     * Las listas Xtream usan /movie/ y /series/; otras listas solo enlazan el archivo (.mkv, .mp4…),
+     * y eso nunca es un canal en vivo.
+     */
+    fun kindOf(url: String, name: String, group: String): String {
+        if (url.contains("/movie/")) return Kind.MOVIE
+        if (url.contains("/series/")) return Kind.SERIES
+        val path = url.substringBefore('?').substringBefore('#')
+        val ext = path.substringAfterLast('/').substringAfterLast('.', "").lowercase()
+        if (ext !in VIDEO_EXT) return Kind.LIVE
+        val looksEpisode = RX_SE.containsMatchIn(name) || RX_X.containsMatchIn(name)
+        return if (looksEpisode || RX_SERIES_GROUP.containsMatchIn(group)) Kind.SERIES else Kind.MOVIE
     }
 
     data class Ep(val show: String, val season: Int, val number: Int?, val title: String)
