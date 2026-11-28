@@ -1,14 +1,6 @@
 package com.danilo.fluxiptv.ui.moderna
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,21 +67,57 @@ fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Se
     }
 }
 
-/** Cambio suave entre secciones (sin animación en modo liviano), igual que en Flux. */
+/** Secciones pesadas que quedan armadas al salir de ellas (ver SectionContent) */
+private val KEEP_ALIVE = setOf(Section.HOME, Section.MOVIES, Section.SERIES)
+
+/**
+ * Contenido de la sección en la TV. Inicio, Películas y Serie quedan armadas (ocultas, sin dibujarse
+ * ni recibir foco) al pasar a otra pestaña: volver es inmediato y queda donde estabas. Medido en la
+ * Mi Box 27/11: rearmarlas desde cero (filas, pósters, textos) y desarmar la anterior costaba ~10
+ * cuadros de 45-95 ms por cambio. Sin fundido entre secciones: dibujaba las dos pantallas
+ * semitransparentes a la vez (35-50 ms por cuadro, la GPU no da).
+ */
 @Composable
 private fun SectionContent(section: Section, content: @Composable (Section) -> Unit) {
-    AnimatedContent(
-        targetState = section,
-        transitionSpec = {
-            if (Perf.lite) EnterTransition.None togetherWith ExitTransition.None
-            else (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(tween(260)) { it / 40 }) togetherWith fadeOut(tween(90))
-        },
-        label = "section",
-    ) { s ->
-        // cada vez que se entra a la sección, sus filas se arman de a una (ver Stagger)
-        val stagger = androidx.compose.runtime.remember(s) { com.danilo.fluxiptv.ui.Stagger(android.os.SystemClock.uptimeMillis()) }
-        androidx.compose.runtime.CompositionLocalProvider(com.danilo.fluxiptv.ui.LocalStagger provides stagger) { content(s) }
+    // las que ya se visitaron (no es estado: cambia solo cuando cambia la sección, que ya recompone)
+    val kept = androidx.compose.runtime.remember { LinkedHashSet<Section>() }
+    if (section in KEEP_ALIVE) kept.add(section)
+    val noBack = androidx.compose.runtime.remember { HiddenBackOwner() }
+    Box(Modifier.fillMaxSize()) {
+        // orden fijo: cambiar de sección no mueve las que quedan armadas
+        for (s in Section.entries) {
+            if (s != section && s !in kept) continue
+            androidx.compose.runtime.key(s) {
+                val active = s == section
+                // al entrar por primera vez, sus filas se arman de a una (ver Stagger)
+                val stagger = androidx.compose.runtime.remember { com.danilo.fluxiptv.ui.Stagger(android.os.SystemClock.uptimeMillis()) }
+                // una sección oculta no se queda con el botón Atrás (una sola rama: si no, mostrarla la rearmaría)
+                val back = if (active) androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current ?: noBack else noBack
+                ShownWhen(active) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.danilo.fluxiptv.ui.LocalStagger provides stagger,
+                        androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides back,
+                    ) { content(s) }
+                }
+            }
+        }
     }
+}
+
+/** Oculta: no se mide ni se ubica (así no se dibuja ni el control remoto puede llegar a ella; medirla igual no ayudó) */
+@Composable
+private fun ShownWhen(active: Boolean, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, Modifier.fillMaxSize()) { ms, c ->
+        if (!active) return@Layout layout(0, 0) {}
+        val ps = ms.map { it.measure(c) }
+        layout(c.maxWidth, c.maxHeight) { ps.forEach { it.place(0, 0) } }
+    }
+}
+
+private class HiddenBackOwner : androidx.activity.OnBackPressedDispatcherOwner {
+    private val reg = androidx.lifecycle.LifecycleRegistry.createUnsafe(this).apply { currentState = androidx.lifecycle.Lifecycle.State.CREATED }
+    override val lifecycle: androidx.lifecycle.Lifecycle get() = reg
+    override val onBackPressedDispatcher = androidx.activity.OnBackPressedDispatcher()
 }
 
 /** Fila de sub-pestañas cuando la pestaña actual contiene más de una sección (p. ej. Canales · Guía). */
