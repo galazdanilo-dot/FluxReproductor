@@ -14,6 +14,22 @@ object WebChannel {
     // número de opción al final: «»1«», «»3«»
     private val optionMarkRx = Regex("»\\s*\\d+\\s*«")
 
+    private val countryWords = mapOf(
+        "CL" to "CL", "CHI" to "CL", "CHILE" to "CL",
+        "AR" to "AR", "ARG" to "AR", "ARGENTINA" to "AR",
+        "BR" to "BR", "BRA" to "BR", "BRASIL" to "BR", "BRAZIL" to "BR",
+        "MX" to "MX", "MEX" to "MX", "MEXICO" to "MX", "MÉXICO" to "MX",
+        "US" to "US", "USA" to "US", "EEUU" to "US",
+        "ES" to "ES", "ESP" to "ES", "ESPAÑA" to "ES", "ESPANA" to "ES", "SPAIN" to "ES",
+    )
+    private val wordSplit = Regex("[^\\p{L}]+")
+
+    private fun countryIn(s: String): String? =
+        s.uppercase().split(wordSplit).firstNotNullOfOrNull { countryWords[it] }
+
+    /** País del canal (CL/AR/BR/MX/US/ES) por su nombre o, si no dice, por su categoría; null si ninguno lo dice */
+    fun countryOf(name: String, category: String): String? = countryIn(name) ?: countryIn(category)
+
     /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
     fun key(name: String): String? = keyMemo(name)
 

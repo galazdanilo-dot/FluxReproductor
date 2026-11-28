@@ -421,7 +421,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun webHits(p: Playlist, streams: List<Stream>, names: Map<String, String>, from: Long, to: Long,
                         given: List<com.danilo.fluxiptv.data.WebAgenda.Match>? = null): List<com.danilo.fluxiptv.data.ProgramHit> {
-        val matches = (given ?: com.danilo.fluxiptv.data.WebAgenda.all(getApplication()))
+        val matches = (given ?: com.danilo.fluxiptv.data.WebAgenda.forChannels(getApplication()))
             .filter { it.start < to && it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > from }
         if (matches.isEmpty()) return emptyList()
         // índice de nombres: se arma una vez por lista (son miles de canales)
@@ -435,9 +435,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val all = com.danilo.fluxiptv.data.WebChannel.key(ch)?.let { byKey[it] }.orEmpty()
             val chile = all.filter { s -> chileRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) || chileRx.containsMatchIn(names[s.categoryId].orEmpty()) }
             val plain = all.filter { s -> !com.danilo.fluxiptv.data.WebChannel.countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) }
-            // de Chile y los que no dicen país; si no hay, cualquiera. Mejor calidad primero, máx. 3
+            // de Chile y los que no dicen país; si no hay, cualquiera. Mejor calidad primero, todas las versiones
             (chile + plain).distinct().ifEmpty { all }.sortedWith(compareByDescending<Stream> { it in chile }
-                .thenByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) }).take(3)
+                .thenByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) })
+        }
+        // canales de otro país: solo los que en la lista dicen ese país (el ESPN 4 de Brasil no es el de Chile)
+        fun abroadFor(country: String, ch: String) = found.getOrPut("$country|$ch") {
+            com.danilo.fluxiptv.data.WebChannel.key(ch)?.let { byKey[it] }.orEmpty()
+                .filter { s -> com.danilo.fluxiptv.data.WebChannel.countryOf(s.name, names[s.categoryId].orEmpty()) == country }
+                .sortedByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) }
         }
         val out = ArrayList<com.danilo.fluxiptv.data.ProgramHit>()
         for (m in matches) {
@@ -446,6 +452,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 out += com.danilo.fluxiptv.data.ProgramHit(
                     Program(playlistId = p.id, channelEpgId = WEB_EPG, start = m.start, stop = m.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN,
                         title = title, desc = webDesc(m, ch), gen = 0),
+                    sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+                )
+            }
+            for ((country, chans) in m.abroad) for (ch in chans) for (s in abroadFor(country, ch)) {
+                out += com.danilo.fluxiptv.data.ProgramHit(
+                    Program(playlistId = p.id, channelEpgId = WEB_EPG, start = m.start, stop = m.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN,
+                        title = title, desc = "${m.competition} · según FotMob (${com.danilo.fluxiptv.data.WebAgenda.countryName(country)})", gen = 0),
                     sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
                 )
             }

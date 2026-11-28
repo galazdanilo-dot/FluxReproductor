@@ -72,7 +72,7 @@ internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) 
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
                     // un renglón por canal; sus versiones (4K/FHD/HD/op2) como botones, la mejor primero
                     chans.sortedByDescending { channelScore(it) }.groupBy { Variants.base(it.sName) }.values
-                        .take(if (byList.size > 1) 4 else 10).forEach { versions ->
+                        .take(if (byList.size > 1) 10 else 20).forEach { versions ->
                         val sorted = versions.sortedByDescending { Variants.rank(it.sName) }
                         val base = channelName(sorted.first().sName)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
