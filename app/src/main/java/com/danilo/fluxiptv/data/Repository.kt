@@ -209,6 +209,19 @@ class Repository(
         }
     }
 
+    /** Estado de la cuenta Xtream ahora mismo (conexiones en uso, máximo, vencimiento); null si falla. */
+    suspend fun accountInfo(p: Playlist): XtreamApi.AuthInfo? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (p.type != PlaylistType.XTREAM) return@withContext null
+        try {
+            Net.get(XtreamApi.authUrl(p), ua(p)).use { r ->
+                XtreamApi.readAuth(XtreamApi.reader(r.body!!.byteStream()))
+            }.also { if (it.maxConnections > 0) store.setMaxConnections(p.id, it.maxConnections) }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
+    }
+
     /** Reintenta una descarga hasta 3 veces (los paneles IPTV a veces tardan o cortan la conexión). */
     private suspend fun <T> withRetry(what: String, block: suspend () -> T): T {
         var last: Exception? = null
@@ -220,6 +233,8 @@ class Repository(
                 // credenciales malas: no tiene sentido reintentar
                 if (e.message?.startsWith("Acceso denegado") == true) throw e
                 last = e
+                android.util.Log.i("FluxSync", "$what intento ${attempt + 1}/3 falló: ${e.javaClass.simpleName}: " +
+                    (e.message ?: "-").replace(Regex("(username|password)=[^&\\s]+"), "$1=***"))
                 _sync.value = _sync.value.copy(message = "$what: reintentando (${attempt + 2}/3)…")
                 kotlinx.coroutines.delay(2_000L * (attempt + 1))
             }

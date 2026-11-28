@@ -247,6 +247,19 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
         val nHid = remember(tick, cur.id) { vm.store.hiddenChannels(cur.id).size }
         SGroup("Lista en uso") {
             SRow(cur.name, sub = typeLabel(cur.type) + " · actualizada: " + fmtDate(cur.lastUpdated), check = true) { listsOpen = true }
+            if (cur.type == PlaylistType.XTREAM) {
+                // se pregunta al servidor al entrar y cada 30 s, para ver si la cuenta está usando todas sus conexiones
+                val acc by androidx.compose.runtime.produceState<com.danilo.fluxiptv.data.XtreamApi.AuthInfo?>(null, cur.id) {
+                    while (true) {
+                        value = vm.repo.accountInfo(cur) ?: value
+                        kotlinx.coroutines.delay(30_000)
+                    }
+                }
+                val info = acc
+                val conText = info?.let { com.danilo.fluxiptv.data.XtreamApi.connectionsText(it.activeConnections, it.maxConnections) }
+                SRow("Conexiones", value = conText ?: if (info == null) "consultando…" else "no informa") {}
+                if (info != null) SRow("Vence", value = com.danilo.fluxiptv.data.XtreamApi.expiryText(info.expires)) {}
+            }
             SRow("Actualizar ahora") {
                 vm.repo.refreshIfNeeded(cur.id, force = true)
                 android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()

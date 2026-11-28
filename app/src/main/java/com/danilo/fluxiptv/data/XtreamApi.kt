@@ -289,12 +289,29 @@ object XtreamApi {
         reader.endArray()
     }
 
-    data class AuthInfo(val error: String?, val timezone: String?, val maxConnections: Int = 0)
+    /** [activeConnections] -1 = no se sabe; [expires] en segundos epoch, null = sin vencimiento. */
+    data class AuthInfo(
+        val error: String?, val timezone: String?, val maxConnections: Int = 0,
+        val activeConnections: Int = -1, val expires: Long? = null,
+    )
+
+    /** "1 de 2 en uso", "máximo 3" o null si el servidor no dijo nada. */
+    fun connectionsText(active: Int, max: Int): String? = when {
+        max <= 0 -> null
+        active < 0 -> "máximo $max"
+        else -> "$active de $max en uso"
+    }
+
+    fun expiryText(expires: Long?, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
+        if (expires == null || expires <= 0) "sin vencimiento"
+        else java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).apply { timeZone = tz }
+            .format(java.util.Date(expires * 1000))
 
     /** Lee user_info (credenciales) y server_info (zona horaria, necesaria para el catch-up). */
     fun readAuth(reader: JsonReader): AuthInfo {
         if (reader.peek() != JsonToken.BEGIN_OBJECT) return AuthInfo("Respuesta inesperada del servidor", null)
         var auth: String? = null; var status: String? = null; var tz: String? = null; var maxCon = 0
+        var activeCon = -1; var exp: Long? = null
         reader.beginObject()
         while (reader.hasNext()) {
             val name = reader.nextName()
@@ -304,6 +321,8 @@ object XtreamApi {
                     "auth" -> auth = reader.str()
                     "status" -> status = reader.str()
                     "max_connections" -> maxCon = reader.str()?.toIntOrNull() ?: 0
+                    "active_cons" -> activeCon = reader.str()?.toIntOrNull() ?: -1
+                    "exp_date" -> exp = reader.str()?.toLongOrNull()
                     else -> reader.skipValue()
                 }
                 reader.endObject()
@@ -322,7 +341,7 @@ object XtreamApi {
             status != null && !status.equals("Active", true) -> "Cuenta no activa ($status)"
             else -> null
         }
-        return AuthInfo(err, tz?.ifBlank { null }, maxCon)
+        return AuthInfo(err, tz?.ifBlank { null }, maxCon, activeCon, exp)
     }
 
     /** Verifica credenciales; devuelve mensaje de error o null si todo bien. */
