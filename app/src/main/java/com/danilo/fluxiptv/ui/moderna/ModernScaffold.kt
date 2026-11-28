@@ -15,6 +15,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -50,16 +57,25 @@ fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Se
                 onSelect = open,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
             )
-            // en Inicio: la hora a la izquierda de la barra y la lista en uso a la derecha
+            // en Inicio: la hora a la izquierda de la barra y la lista en uso a la derecha (con Actualizar debajo)
             if (tabFor(section, phone = false) == ModernTab.HOME) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
                 Box(Modifier.align(Alignment.TopStart).padding(start = 40.dp, top = 14.dp).height(56.dp), contentAlignment = Alignment.CenterStart) {
                     HomeClock()
                 }
                 val active by vm.active.collectAsState()
                 active?.let { pl ->
-                    Box(Modifier.align(Alignment.TopEnd).padding(end = 40.dp, top = 14.dp).height(56.dp), contentAlignment = Alignment.CenterEnd) {
-                        Text(pl.name, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                    Column(Modifier.align(Alignment.TopEnd).padding(end = 40.dp, top = 14.dp), horizontalAlignment = Alignment.End) {
+                        Box(Modifier.height(56.dp), contentAlignment = Alignment.CenterEnd) {
+                            Text(pl.name, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                        }
+                        // mientras actualiza no se muestra: la franja de arriba ya dice cómo va
+                        val sync by vm.sync.collectAsState()
+                        if (!sync.running) RefreshListButton {
+                            vm.refresh(force = true)
+                            android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
@@ -160,4 +176,23 @@ private fun HomeClock() {
     }
     val text = androidx.compose.runtime.remember(now) { android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(now)) }
     Text(text, color = ModernColors.Text, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, maxLines = 1)
+}
+
+/** Botón chico "Actualizar" bajo el nombre de la lista (blanco con el foco, como las pestañas) */
+@Composable
+private fun RefreshListButton(onClick: () -> Unit) {
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val fg = if (focused) ModernColors.OnFocused else ModernColors.Text
+    androidx.compose.foundation.layout.Row(
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+            .background(if (focused) ModernColors.SurfaceFocused else ModernColors.surface(Perf.lite, Backdrop.BLUE))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .height(36.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Refresh, null, tint = fg, modifier = Modifier.size(18.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        Text("Actualizar", color = fg, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+    }
 }
