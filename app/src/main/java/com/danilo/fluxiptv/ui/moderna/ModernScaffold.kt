@@ -65,16 +65,15 @@ fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Se
                 }
                 val active by vm.active.collectAsState()
                 active?.let { pl ->
-                    Column(Modifier.align(Alignment.TopEnd).padding(end = 40.dp, top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.height(56.dp), contentAlignment = Alignment.CenterEnd) {
-                            Text(pl.name, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
-                                fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
-                        }
-                        // mientras actualiza no se muestra: la franja de arriba ya dice cómo va
-                        val sync by vm.sync.collectAsState()
-                        if (!sync.running) RefreshListButton {
-                            vm.refresh(force = true)
-                            android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()
+                    // un solo botón: el nombre de la lista con el ícono de actualizar; mientras actualiza, la
+                    // franja de arriba dice cómo va y el ícono se apaga
+                    val sync by vm.sync.collectAsState()
+                    Box(Modifier.align(Alignment.TopEnd).padding(end = 28.dp, top = 14.dp).height(56.dp), contentAlignment = Alignment.CenterEnd) {
+                        ListRefreshButton(pl.name, busy = sync.running) {
+                            if (!sync.running) {
+                                vm.refresh(force = true)
+                                android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -178,18 +177,23 @@ private fun HomeClock() {
     Text(text, color = ModernColors.Text, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, maxLines = 1)
 }
 
-/** Botón redondo chico con el ícono de actualizar, centrado bajo el nombre de la lista (blanco con el foco) */
+/** Nombre de la lista en uso con el ícono de actualizar: un solo botón (blanco con el foco, como las pestañas) */
 @Composable
-private fun RefreshListButton(onClick: () -> Unit) {
+private fun ListRefreshButton(name: String, busy: Boolean, onClick: () -> Unit) {
     val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    Box(
-        Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape)
-            .background(if (focused) ModernColors.SurfaceFocused else ModernColors.surface(Perf.lite, Backdrop.BLUE))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    val fg = if (focused) ModernColors.OnFocused else ModernColors.TextDim
+    androidx.compose.foundation.layout.Row(
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+            .background(if (focused) ModernColors.SurfaceFocused else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .height(44.dp).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(name, color = fg, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Refresh, "Actualizar lista",
-            tint = if (focused) ModernColors.OnFocused else ModernColors.Text, modifier = Modifier.size(18.dp))
+            tint = if (busy && !focused) fg.copy(alpha = 0.35f) else fg, modifier = Modifier.size(18.dp))
     }
 }
