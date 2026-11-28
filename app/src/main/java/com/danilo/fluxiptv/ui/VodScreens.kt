@@ -129,8 +129,9 @@ internal fun PosterCard(
         onFocus = if (onFocus != null) ({ onFocus(s) }) else null,
     ) { _ ->
         // carátula con el título sobre un degradado, estilo streaming
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).glass(shape)) {
-            VodPoster(s, Modifier.fillMaxSize())
+        // el recorte se queda: el degradado de abajo necesita las esquinas redondeadas (la grilla no se desplaza tanto)
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape)) {
+            VodPoster(s, Modifier.fillMaxSize(), corner = 16.dp)
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF005060A))))

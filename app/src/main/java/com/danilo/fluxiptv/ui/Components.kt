@@ -115,6 +115,12 @@ fun FocusBox(
 fun Logo(
     url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit, fallback: String = "",
     onBroken: (() -> Unit)? = null,
+    /**
+     * Carátulas 2:3: las esquinas redondeadas vienen ya en la imagen (se hace una vez al cargarla) en vez de
+     * recortarla en cada cuadro. Medido en la Mi Box 27/11: el recorte de cada póster era ~20 % del
+     * dibujo, y al bajar entre filas la GPU va al límite (16-20 ms por cuadro).
+     */
+    corner: androidx.compose.ui.unit.Dp? = null,
 ) {
     // logos de canales (Fit): todos en la misma tarjeta, con aire alrededor; los oscuros con fondo
     // transparente (se perdían sobre el fondo de la app) van sobre una tarjeta clara
@@ -124,15 +130,34 @@ fun Logo(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // logo que no carga (enlace roto): las iniciales en vez de una tarjeta vacía
     var broken by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(if (dark) LogoLightBg else FluxColors.SurfaceHi), contentAlignment = Alignment.Center) {
+    // carátulas: el fondo gris solo mientras carga; ya cargada la tapa entera y dibujarlo debajo en cada
+    // cuadro era trabajo perdido (la GPU de la Mi Box va justa: ~16 ms por cuadro con las filas)
+    var loaded by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
+    val shape = RoundedCornerShape(corner ?: 12.dp)
+    Box(
+        modifier.then(if (corner == null) Modifier.clip(shape) else Modifier)
+            .then(if (!tile && loaded) Modifier else Modifier.background(if (dark) LogoLightBg else FluxColors.SurfaceHi, shape)),
+        contentAlignment = Alignment.Center,
+    ) {
         if (url.isNullOrBlank() || broken) {
-            Monogram(fallback, Modifier.fillMaxSize())
+            Monogram(fallback, if (corner != null) Modifier.fillMaxSize().clip(shape) else Modifier.fillMaxSize())
         } else {
             // el pedido se arma una sola vez por logo (antes se recreaba en cada redibujo de la lista)
             val ctx = LocalContext.current
             val lite = Perf.lite
-            val request = remember(url, lite, tile) {
-                ImageRequest.Builder(ctx).data(url).size(if (lite) 200 else 300)
+            val radius = corner?.let { with(androidx.compose.ui.platform.LocalDensity.current) { it.toPx() } }
+            val request = remember(url, lite, tile, radius) {
+                ImageRequest.Builder(ctx).data(url)
+                    .apply {
+                        if (radius == null) size(if (lite) 200 else 300)
+                        else {
+                            // tamaño 2:3 exacto (si no, el redondeo recorta la imagen a un cuadrado); el radio va
+                            // en píxeles de la imagen, que se ve a ~280x420 en la tele
+                            val w = if (lite) 200 else 300
+                            size(w, w * 3 / 2)
+                            transformations(coil.transform.RoundedCornersTransformation(radius * w / 280f))
+                        }
+                    }
                     // para poder mirar sus colores (solo logos chicos)
                     .apply { if (tile) allowHardware(false) }
                     .build()
@@ -143,7 +168,7 @@ fun Logo(
                 contentScale = contentScale,
                 modifier = if (tile) Modifier.fillMaxSize(0.82f) else Modifier.fillMaxSize(),
                 onError = { if (fallback.isNotBlank()) broken = true; onBroken?.invoke() },
-                onSuccess = if (!tile) null else { st ->
+                onSuccess = if (!tile) ({ loaded = true }) else { st ->
                     // se mira fuera del hilo de la pantalla (antes, al recorrer listas largas, cada logo nuevo
                     // se analizaba en medio del dibujo) y queda guardado para las próximas veces
                     if (DarkLogos.get(ctx, url) == null) scope.launch(kotlinx.coroutines.Dispatchers.Default) {
@@ -162,7 +187,7 @@ fun Logo(
  * de TMDB. Se pide recién si la tarjeta sigue en pantalla 350 ms (al pasar rápido no se consulta nada).
  */
 @Composable
-fun VodPoster(s: com.danilo.fluxiptv.data.Stream, modifier: Modifier = Modifier) {
+fun VodPoster(s: com.danilo.fluxiptv.data.Stream, modifier: Modifier = Modifier, corner: androidx.compose.ui.unit.Dp = 12.dp) {
     val series = s.kind == com.danilo.fluxiptv.data.Kind.SERIES
     // series de listas M3U: su imagen suele ser una escena de un episodio; primero la portada de TMDB
     val m3u = series && s.streamId.contains("m3us:")
@@ -178,7 +203,7 @@ fun VodPoster(s: com.danilo.fluxiptv.data.Stream, modifier: Modifier = Modifier)
         }
     }
     Logo(if (own) s.logo else tmdb, modifier, contentScale = ContentScale.Crop, fallback = s.name,
-        onBroken = if (own) ({ own = false }) else null)
+        onBroken = if (own) ({ own = false }) else null, corner = corner)
 }
 
 /** Barra de "Continuar viendo": lo que llevas (color) sobre lo que falta (gris), bien visible */

@@ -355,8 +355,11 @@ fun VodBrowse(
     val open: (Stream) -> Unit = remember(onOpen, mem) { { s -> mem.returning = true; onOpen(s) } }
     val focusState = remember { mutableStateOf<VodFocus?>(if (returning) mem.focus else null) }
     val firstLoadedState = remember { mutableStateOf<VodFocus?>(null) }
+    // las filas de arriba y abajo se preparan con la pantalla quieta, póster por póster (ver AheadPrefetch)
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(
         initialFirstVisibleItemIndex = if (returning) mem.row.coerceAtLeast(0) else 0,
+        prefetchStrategy = remember { AheadPrefetch(nested = 8) },
     )
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val favOffset = if (favs.isNotEmpty()) 1 else 0
@@ -448,7 +451,10 @@ fun VodBrowse(
                 // (el filtrado de ocultos/control parental, fuera del hilo principal)
                 val top = topRows?.get(c.categoryId)?.second
                 val genreIds = autoRows[c.categoryId]?.second
-                val list by produceState<List<Stream>?>(null, pid, c.categoryId, tick, top, genreIds) {
+                // la clave cambia si cambia lo que alimenta la fila (lista, ocultos/favoritos, tendencias, géneros)
+                val rowKey = "$pid:${b.kind}:${c.categoryId}:$tick:${top?.map { it.streamId }?.hashCode()}:${genreIds?.hashCode()}"
+                val list by produceState(rowListCache.get(rowKey), pid, c.categoryId, tick, top, genreIds) {
+                    if (value != null) return@produceState
                     val raw = when {
                         top != null -> top
                         // fila de género: sus títulos recién ahora (hasta 60), en el orden del panel
@@ -463,6 +469,7 @@ fun VodBrowse(
                         l.filter { it.categoryId in ok }
                     } ?: vm.repo.library.listByCategory(pid, b.kind, c.categoryId)
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.store.decorate(pid, raw) }
+                        .also { rowListCache.put(rowKey, it) }
                 }
                 // la portada parte mostrando el primer título disponible (nunca vacía)
                 androidx.compose.runtime.LaunchedEffect(list) {
@@ -485,6 +492,37 @@ fun VodBrowse(
             PosterGrid(l, favIds, progress, open, onFav, Modifier.weight(1f), firstFocus = gridFocus)
         }
     }
+    }
+}
+
+/**
+ * Títulos de cada fila ya leídos (5 min): al volver a pasar por una fila, o al prepararla antes de que
+ * asome, los pósters están al tiro y no hay que esperar la base de datos.
+ */
+private val rowListCache = com.danilo.fluxiptv.data.ScreenCache<List<Stream>>(5 * 60_000L, max = 120)
+
+/**
+ * Prepara las filas vecinas (una arriba, dos abajo) también con la pantalla quieta, y sus pósters de a
+ * uno. Compose solo adelanta trabajo si cree que entra antes del próximo cuadro: una fila entera
+ * (20-30 ms en la Mi Box) nunca entraba y se armaba en el cuadro en que asomaba (un salto en cada ↓);
+ * un póster (3-4 ms) sí entra.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class AheadPrefetch(private val nested: Int) : androidx.compose.foundation.lazy.LazyListPrefetchStrategy {
+    private val handles = HashMap<Int, androidx.compose.foundation.lazy.layout.LazyLayoutPrefetchState.PrefetchHandle>()
+    override fun androidx.compose.foundation.lazy.LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: androidx.compose.foundation.lazy.LazyListLayoutInfo) = ahead(layoutInfo)
+    override fun androidx.compose.foundation.lazy.LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: androidx.compose.foundation.lazy.LazyListLayoutInfo) = ahead(layoutInfo)
+    private fun androidx.compose.foundation.lazy.LazyListPrefetchScope.ahead(info: androidx.compose.foundation.lazy.LazyListLayoutInfo) {
+        val vis = info.visibleItemsInfo
+        if (vis.isEmpty()) return
+        val first = vis.first().index; val last = vis.last().index
+        val want = listOf(last + 1, last + 2, first - 1).filter { it in 0 until info.totalItemsCount }
+        val drop = handles.keys.filter { it !in want }
+        for (i in drop) handles.remove(i)?.cancel()   // ya visible (queda armada) o se alejó
+        for (i in want) if (i !in handles) handles[i] = schedulePrefetch(i)
+    }
+    override fun androidx.compose.foundation.lazy.layout.NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) {
+        repeat(nested) { schedulePrefetch(firstVisibleItemIndex + it) }
     }
 }
 
@@ -652,8 +690,9 @@ private fun RowPoster(
         onFocus = onFocus, modifier = modifier.width(posterW()),
     ) { focused ->
         Column {
-            Box(Modifier.fillMaxWidth().height(posterH()).clip(shape).background(FluxColors.Surface)) {
-                VodPoster(s, Modifier.fillMaxSize())
+            // sin fondo ni recorte propios: la carátula trae las esquinas redondeadas y pone su fondo mientras carga
+            Box(Modifier.fillMaxWidth().height(posterH())) {
+                VodPoster(s, Modifier.fillMaxSize(), corner = 12.dp)
                 fmtRating(s.rating)?.let {
                     Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.TopStart).padding(5.dp)
@@ -662,7 +701,7 @@ private fun RowPoster(
                 if (fav) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Star, "Favorito",
                     tint = FluxColors.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).width(16.dp).height(16.dp))
                 if (progress == 1f) WatchedBadge(Modifier.align(Alignment.BottomEnd).padding(5.dp))
-                else if (progress != null) WatchBar(progress, Modifier.align(Alignment.BottomStart))
+                else if (progress != null) WatchBar(progress, Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp))   // dentro de las esquinas
             }
             Text(
                 s.name, color = if (focused) Color.White else com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim, fontSize = 13.sp, maxLines = 1,

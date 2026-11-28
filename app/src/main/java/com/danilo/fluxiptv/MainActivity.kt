@@ -48,6 +48,9 @@ class MainActivity : ComponentActivity() {
         ) { finish(); return }
         com.danilo.fluxiptv.player.preferNormalRate(this)   // TVs que quedan a 48 Hz (TCL)
         setContent { ModernTheme { AppRoot(vm) } }
+        // la app pinta su propio fondo en toda la pantalla: el de la ventana quedaba debajo, tapado, y se
+        // pintaba igual en cada cuadro (medido en la Mi Box 27/11: con la GPU justa, una capa entera de más)
+        window.decorView.post { window.setBackgroundDrawable(null) }
         openSectionFrom(intent)
         // "Abrir en el último canal": solo al abrir la app (no al volver del reproductor ni al rotar)
         if (savedInstanceState == null && intent?.action == android.content.Intent.ACTION_MAIN) {
