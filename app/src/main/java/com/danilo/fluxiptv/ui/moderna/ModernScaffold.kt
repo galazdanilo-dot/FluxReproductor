@@ -15,6 +15,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import com.danilo.fluxiptv.ui.MainViewModel
 import com.danilo.fluxiptv.ui.Perf
 import com.danilo.fluxiptv.ui.Section
@@ -43,6 +50,19 @@ fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Se
                 onSelect = open,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
             )
+            // en Inicio: la hora a la izquierda de la barra y la lista en uso a la derecha
+            if (tabFor(section, phone = false) == ModernTab.HOME) {
+                Box(Modifier.align(Alignment.TopStart).padding(start = 40.dp, top = 14.dp).height(56.dp), contentAlignment = Alignment.CenterStart) {
+                    HomeClock()
+                }
+                val active by vm.active.collectAsState()
+                active?.let { pl ->
+                    Box(Modifier.align(Alignment.TopEnd).padding(end = 40.dp, top = 14.dp).height(56.dp), contentAlignment = Alignment.CenterEnd) {
+                        Text(pl.name, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                    }
+                }
+            }
         }
     } else {
         var moreOpen by rememberSaveable { mutableStateOf(false) }
@@ -125,4 +145,19 @@ private class HiddenBackOwner : androidx.activity.OnBackPressedDispatcherOwner {
 private fun SubTabsFor(section: Section, onSelect: (Section) -> Unit, modifier: Modifier = Modifier, backdrop: Backdrop = Backdrop.BLUE) {
     val subs = subSections(tabFor(section, phone = false))
     if (subs.size > 1) SubTabs(subs, section, onSelect, modifier, backdrop)
+}
+
+/** Hora del equipo (24 h o 12 h según su ajuste); cambia justo al pasar el minuto */
+@Composable
+private fun HomeClock() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var now by androidx.compose.runtime.remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000 + 50)
+            now = System.currentTimeMillis()
+        }
+    }
+    val text = androidx.compose.runtime.remember(now) { android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(now)) }
+    Text(text, color = ModernColors.Text, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, maxLines = 1)
 }
