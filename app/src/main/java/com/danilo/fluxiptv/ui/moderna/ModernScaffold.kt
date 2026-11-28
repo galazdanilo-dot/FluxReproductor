@@ -184,16 +184,16 @@ private fun ListRefreshButton(name: String, busy: Boolean, onClick: () -> Unit) 
     val focused by interaction.collectIsFocusedAsState()
     val fg = if (focused) ModernColors.OnFocused else ModernColors.TextDim
     androidx.compose.foundation.layout.Row(
-        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
             .background(if (focused) ModernColors.SurfaceFocused else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .height(44.dp).padding(horizontal = 12.dp),
+            .height(36.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(name, color = fg, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
-        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+            fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Refresh, "Actualizar lista",
-            tint = if (busy && !focused) fg.copy(alpha = 0.35f) else fg, modifier = Modifier.size(18.dp))
+            tint = if (busy && !focused) fg.copy(alpha = 0.35f) else fg, modifier = Modifier.size(15.dp))
     }
 }
