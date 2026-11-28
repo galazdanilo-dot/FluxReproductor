@@ -250,7 +250,9 @@ object WebAgenda {
             return list
         }
 
-        fun isStale(ctx: Context): Boolean { cached(ctx); return System.currentTimeMillis() - memAt > MAX_AGE }
+        fun isStale(ctx: Context): Boolean { cached(ctx); return System.currentTimeMillis() - memAt > MAX_AGE || abroadStale(ctx) }
+
+        private fun abroadStale(ctx: Context) = System.currentTimeMillis() - sp(ctx).getLong("fm_ab_at", 0) > MAX_AGE
 
         /** Lo guardado de los otros países ([COUNTRIES]), cada canal bajo su país */
         fun cachedAbroad(ctx: Context): List<Match> {
@@ -273,18 +275,25 @@ object WebAgenda {
         } catch (_: Exception) { null }
 
         /** Baja los otros países uno por uno; el que falla se queda con lo último guardado */
-        private suspend fun refreshAbroad(ctx: Context) = withContext(Dispatchers.IO) {
+        private suspend fun refreshAbroad(ctx: Context): Boolean = withContext(Dispatchers.IO) {
             val e = sp(ctx).edit()
+            var got = 0
             for (c in COUNTRIES) {
                 val list = withTimeoutOrNull(20_000) { download(c) }?.let { try { parseAbroad(it, c) } catch (_: Exception) { null } }
-                if (!list.isNullOrEmpty()) e.putString("fm_json_$c", toJson(list))
+                android.util.Log.i("FluxWeb", "FotMob $c: ${list?.size ?: "sin respuesta"} partidos con canal")
+                if (!list.isNullOrEmpty()) { e.putString("fm_json_$c", toJson(list)); got++ }
             }
-            e.apply()
+            // sin red: se vuelve a probar en 20 min, no a cada rato
+            val now = System.currentTimeMillis()
+            e.putLong("fm_ab_at", if (got > 0) now else now - MAX_AGE + 20 * 60_000L).apply()
             abroadMem = null
+            got > 0
         }
 
         suspend fun refresh(ctx: Context): Boolean = lock.withLock {
             if (!isStale(ctx)) return false
+            // Chile al día: solo faltan los otros países
+            if (System.currentTimeMillis() - memAt <= MAX_AGE) return refreshAbroad(ctx)
             val list = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(20_000) {
                     try {
