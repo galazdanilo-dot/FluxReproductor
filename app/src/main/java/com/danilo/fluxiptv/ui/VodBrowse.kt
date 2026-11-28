@@ -114,6 +114,25 @@ private fun fmtRating(r: String?): String? =
  * Catálogo por nombre limpio, para cruzarlo con las tendencias. Armarlo con 17 mil películas toma
  * un par de segundos en la TV: se guarda y se rehace solo si cambia la cantidad de títulos.
  */
+/**
+ * Filas de Películas/Serie (tendencias, recién agregados, por género): se guardan 30 min por lista y
+ * tipo, junto con la cantidad de títulos (si la lista se actualiza, cambia y se rehacen). Al volver a
+ * la pestaña aparecen al tiro y no se relee el catálogo; el cálculo corre una sola vez aunque se
+ * cambie de pestaña rápido (antes se acumulaban y ocupaban los 4 núcleos: tirones de 60-90 ms).
+ */
+private val topRowsCache = com.danilo.fluxiptv.data.ScreenCache<Pair<Int, Map<String, Pair<String, List<Stream>>>>>(30 * 60_000L)
+private val autoRowsCache = com.danilo.fluxiptv.data.ScreenCache<Pair<Int, Map<String, Pair<String, List<String>>>>>(30 * 60_000L)
+private val rowsInFlight = HashMap<String, kotlinx.coroutines.Deferred<Any?>>()
+@Suppress("UNCHECKED_CAST")
+private suspend fun <T> onceAtATime(vm: MainViewModel, key: String, block: suspend () -> T): T {
+    val d = synchronized(rowsInFlight) {
+        rowsInFlight[key]?.takeIf { it.isActive } ?: vm.viewModelScope.async(kotlinx.coroutines.Dispatchers.Default) {
+            try { block() } finally { synchronized(rowsInFlight) { rowsInFlight.remove(key) } }
+        }.also { rowsInFlight[key] = it as kotlinx.coroutines.Deferred<Any?> }
+    }
+    return d.await() as T
+}
+
 private val nameIndexCache = HashMap<String, Pair<Int, Map<String, String>>>()
 /** nombre limpio → streamId */
 private suspend fun nameIndex(vm: MainViewModel, pid: Long, kind: String): Map<String, String> {
@@ -276,8 +295,11 @@ fun VodBrowse(
     // arriba de todo: lo más visto de la semana (TMDB) que esté en el catálogo, y lo último agregado.
     // La lista espera a tenerlas (máx. 3 s): si llegaran después quedarían arriba, fuera de la vista,
     // y correrían el número de cada fila (↑/↓ irían a la fila equivocada)
-    val topRows by produceState<Map<String, Pair<String, List<Stream>>>?>(null, pid, b.kind) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    val topKey = "$pid:${b.kind}"
+    val topRows by produceState(topRowsCache.get(topKey)?.second, pid, b.kind) {
+        val n = vm.repo.library.countOfKind(pid, b.kind)
+        topRowsCache.get(topKey)?.takeIf { it.first == n }?.let { value = it.second; return@produceState }
+        value = onceAtATime(vm, "top:$topKey:$n") {
             val out = LinkedHashMap<String, Pair<String, List<Stream>>>()
             kotlinx.coroutines.withTimeoutOrNull(3_000) {
                 val trend = com.danilo.fluxiptv.data.Tmdb.trending(ctx, vm.settings.value.tmdbKey, b.kind == com.danilo.fluxiptv.data.Kind.SERIES)
@@ -291,18 +313,25 @@ fun VodBrowse(
             }
             vm.repo.library.listNewest(pid, b.kind, 40).takeIf { it.size >= 3 }
                 ?.let { out[TOP_PREFIX + "new"] = "Recién agregados" to it }
+            // sin Tendencias (TMDB tardó o falló) no se guarda: la próxima vez se reintenta
+            if (TOP_PREFIX + "trend" in out) topRowsCache.put(topKey, n to out)
             out
         }
     }
     // filas por género (lo informa el panel), debajo de las categorías del panel. Consulta liviana
     // (id y género, sin sinopsis ni nada más); cada fila trae sus títulos recién al aparecer
-    val autoRows by produceState<Map<String, Pair<String, List<String>>>>(emptyMap(), pid, b.kind, cats) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    val autoKey = remember(pid, b.kind, cats) { "$pid:${b.kind}:" + cats.map { it.categoryId }.sorted().hashCode() }
+    val autoRows by produceState(autoRowsCache.get(autoKey)?.second ?: emptyMap(), autoKey) {
+        val n = vm.repo.library.countOfKind(pid, b.kind)
+        autoRowsCache.get(autoKey)?.takeIf { it.first == n }?.let { value = it.second; return@produceState }
+        value = onceAtATime(vm, "auto:$autoKey:$n") {
             val visible = cats.mapTo(HashSet()) { it.categoryId }   // nada de categorías ocultas por el panel
             val all = vm.repo.library.genresOfKind(pid, b.kind).filter { it.categoryId in visible }
-            com.danilo.fluxiptv.data.Genres.group(all).associateTo(LinkedHashMap()) { (g, l) ->
+            val m: Map<String, Pair<String, List<String>>> = com.danilo.fluxiptv.data.Genres.group(all).associateTo(LinkedHashMap()) { (g, l) ->
                 (com.danilo.fluxiptv.data.Genres.PREFIX + g.key) to (g.label to l.take(60).map { it.streamId })
             }
+            autoRowsCache.put(autoKey, n to m)
+            m
         }
     }
     val rowCats = remember(cats, tick, pid, autoRows, topRows) {
