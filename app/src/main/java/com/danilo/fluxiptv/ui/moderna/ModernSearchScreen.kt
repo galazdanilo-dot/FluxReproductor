@@ -101,7 +101,8 @@ fun ModernSearchScreen(vm: MainViewModel) {
     val voiceReq by vm.voiceRequest.collectAsState()
     LaunchedEffect(voiceReq) { if (voiceReq > 0) startVoice() }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 6.dp)) {
+    // arriba deja lugar al botón Actualizar (esquina derecha, bajo el nombre de la lista)
+    Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 6.dp)) {
         OutlinedTextField(
             value = q, onValueChange = { vm.query.value = it; SearchMemory.last = null }, singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null, tint = ModernColors.TextDim) },
