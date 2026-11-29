@@ -126,7 +126,9 @@ fun SportsScreen(vm: MainViewModel) {
                     else SportsBoard.Row("d$d", dayLabel(dayStart(d) + 12 * 3_600_000L), null, cards.take(60))
                 }
             }
-            rows = built
+            // lo que ya se había encontrado en las otras listas sale al tiro (antes: «sin canal» al volver)
+            val memo = vm.sportsChannels.get()
+            rows = if (memo.isEmpty()) built else built.map { r -> r.copy(cards = SportsBoard.fill(r.cards, memo)) }
             // partidos sin canal en la lista en uso: buscarlos en las otras listas y en canales-evento sin hora
             // ("NBA 03: Kings vs Spurs"); la pantalla ya se ve mientras tanto
             if (day != SportsDay.YESTERDAY) {
@@ -134,7 +136,9 @@ fun SportsScreen(vm: MainViewModel) {
                 val byDay = missing.groupBy { g -> ((g.start - dayStart(0)) / 86_400_000L).toInt().coerceAtLeast(0) }
                 val found = byDay.flatMap { (d, gs) -> runCatching { vm.gamesChannels(gs, d, guide = false) }.getOrDefault(emptyMap()).entries }
                     .associate { it.key to it.value }
-                if (found.values.any { it.isNotEmpty() }) rows = built.map { r -> r.copy(cards = SportsBoard.fill(r.cards, found)) }
+                vm.sportsChannels.put(found, missing.associate { it.id to it.start })
+                val known = vm.sportsChannels.get()
+                if (known.isNotEmpty()) rows = built.map { r -> r.copy(cards = SportsBoard.fill(r.cards, known)) }
             }
             if (day != SportsDay.TODAY) break
             val anyLive = built.any { r -> r.cards.any { it.game?.live == true } }

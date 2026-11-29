@@ -357,6 +357,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Sube cuando llegan partidos nuevos de la página: la agenda abierta se vuelve a armar */
     val webAgendaVersion = MutableStateFlow(0)
+    /** Canales que Deportes encontró en las otras listas (ver SportsBoard.ChannelMemo) */
+    val sportsChannels = com.danilo.fluxiptv.data.SportsBoard.ChannelMemo()
 
     /**
      * Hora de la guía de cada lista: se compara con los partidos de la página y FotMob (hora real) y,

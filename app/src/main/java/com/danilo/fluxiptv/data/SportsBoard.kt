@@ -80,6 +80,24 @@ object SportsBoard {
             isEvent = hits.all { it.program.channelEpgId == Agenda.EVENT_EPG }, isWeb = hits.any { it.program.channelEpgId == Agenda.WEB_EPG }))
     }
 
+    /**
+     * Canales encontrados en las otras listas para los partidos sin canal (id del partido -> canales).
+     * Se recuerdan mientras la app está abierta: al volver a Deportes salen al tiro, en vez de «sin canal»
+     * hasta que la búsqueda termina otra vez; y una búsqueda que falla no borra lo que ya se sabía.
+     */
+    class ChannelMemo {
+        private val map = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<ProgramHit>>>()
+        /** [found]: lo que trajo una búsqueda; [starts]: la hora de cada partido. Lo vacío no reemplaza nada. */
+        fun put(found: Map<String, List<ProgramHit>>, starts: Map<String, Long>) {
+            for ((id, hits) in found) if (hits.isNotEmpty()) map[id] = (starts[id] ?: System.currentTimeMillis()) to hits
+        }
+        /** Lo recordado, sin los partidos que empezaron hace más de un día */
+        fun get(now: Long = System.currentTimeMillis()): Map<String, List<ProgramHit>> {
+            map.entries.removeIf { now - it.value.first > 86_400_000L }
+            return map.mapValues { it.value.second }
+        }
+    }
+
     /** Sube ([by] = -1) o baja (+1) una liga en el orden */
     fun move(order: List<String>, key: String, by: Int): List<String> {
         val i = order.indexOf(key); val j = i + by

@@ -38,4 +38,19 @@ class SportsFillTest {
         // nombre corto que es una sigla: mejor el largo
         assertEquals("Paris Saint-Germain", SportsBoard.searchTerm(Leagues.Game("p", listOf("Paris Saint-Germain", "PSG"), listOf("x"), 0, "pre", "", null, null)))
     }
+
+    /** Al volver a Deportes salía «sin canal» hasta que la búsqueda terminaba de nuevo (o fallaba) */
+    @Test fun foundChannelsAreRememberedAcrossSearches() {
+        val memo = SportsBoard.ChannelMemo()
+        memo.put(mapOf("1" to listOf(hit(2, "a")), "2" to emptyList()), mapOf("1" to 100 * h, "2" to 100 * h))
+        // otra búsqueda que no encontró nada (o falló) no borra lo recordado
+        memo.put(emptyMap(), emptyMap())
+        assertEquals(listOf("a"), memo.get(now = 101 * h)["1"]?.map { it.sStreamId })
+        assertNull(memo.get(now = 101 * h)["2"])
+        // lo nuevo reemplaza a lo anterior
+        memo.put(mapOf("1" to listOf(hit(3, "b"))), mapOf("1" to 100 * h))
+        assertEquals(listOf("b"), memo.get(now = 101 * h)["1"]?.map { it.sStreamId })
+        // un día después del partido se olvida
+        assertNull(memo.get(now = 125 * h)["1"])
+    }
 }
