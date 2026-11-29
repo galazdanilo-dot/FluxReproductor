@@ -62,6 +62,8 @@ object PlayerLook {
 
 /** Fondo de paneles y barras: vidrio oscuro (sólido en modo liviano) */
 internal fun panelColor() = if (Perf.lite) Color(0xFF1C2230) else Color(0xF01C2230)
+/** Lista de canales sobre el video (Atrás): se ve el canal detrás. Igual en equipos lentos: es una sola capa sobre el video */
+internal fun channelPanelColor() = Color(0xA61C2230)
 internal fun barColor() = if (Perf.lite) Color(0xFF151A24) else Color(0xE6151A24)
 
 /** Panel centrado con título, como los cuadros de Ajustes. Tocar fuera lo cierra. */

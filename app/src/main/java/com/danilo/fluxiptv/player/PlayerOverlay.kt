@@ -590,7 +590,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
     LaunchedEffect(a.listCat) { if (a.listStreams.none { it.streamId == playingId }) chState.scrollToItem(0) }
     Row(
         Modifier.fillMaxHeight().width(620.dp).padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
-            .clip(RoundedCornerShape(24.dp)).background(panelColor())
+            .clip(RoundedCornerShape(24.dp)).background(channelPanelColor())
             .padding(vertical = 14.dp),
     ) {
         // categorías (← desde los canales)
@@ -696,7 +696,7 @@ private fun SimpleChannelList(a: PlayerActivity) {
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(
         Modifier.fillMaxHeight().width(400.dp).padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
-            .clip(RoundedCornerShape(24.dp)).background(panelColor()).padding(vertical = 14.dp),
+            .clip(RoundedCornerShape(24.dp)).background(channelPanelColor()).padding(vertical = 14.dp),
     ) {
         Text(if (a.items.firstOrNull()?.isLive == false) "Episodios" else "Canales", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

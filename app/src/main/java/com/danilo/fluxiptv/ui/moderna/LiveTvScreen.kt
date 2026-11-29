@@ -134,7 +134,7 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
         if (guide) GuideGrid(vm, streams, m, play, replay, onProgram = { s, p -> detail = s to p },
             onFocusChannel = if (wide) focus else null, onChannelLong = { menu = it })
         else ChannelList(streams, favIds, now, play, onFav = { menu = it }, modifier = m, onFocus = if (wide) focus else null,
-            scan = scan?.takeIf { it.catId == selected })
+            scan = scan?.takeIf { it.catId == selected }, compact = wide)
     }
 
     // al cambiar de categoría, la cabecera no se queda con un canal que ya no está en la lista

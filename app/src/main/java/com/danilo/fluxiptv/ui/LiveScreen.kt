@@ -112,6 +112,8 @@ internal fun ChannelList(
     header: (@Composable () -> Unit)? = null,
     fails: Map<String, Long> = emptyMap(),
     scan: com.danilo.fluxiptv.data.ChannelScanner.Scan? = null,
+    /** TV: filas más bajas para que quepan más canales bajo la ficha */
+    compact: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val wrap = rememberWrapNav(listState)
@@ -132,12 +134,12 @@ internal fun ChannelList(
                         String.format(java.util.Locale("es", "CL"), "%,d canales", streams.size) +
                             (scan?.let { "  ·  " + scanText(it) } ?: ""),
                         color = if (scan?.running == true) FluxColors.Accent else FluxColors.TextDim, fontSize = 14.sp,
-                        modifier = Modifier.padding(start = 28.dp, top = 4.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(start = 28.dp, top = if (compact) 0.dp else 4.dp, bottom = if (compact) 2.dp else 8.dp),
                     )
                 }
                 itemsIndexed(streams, key = { _, s -> s.streamId }, contentType = { _, _ -> 0 }) { i, s ->
                     ChannelRow(s, s.streamId in favIds, s.epgId?.let { now[it] }, onPlay, onFav, onFocus,
-                        Modifier.wrapNav(wrap, i, streams.size, offset = if (header != null) 2 else 1), down = fails[s.streamId])
+                        Modifier.wrapNav(wrap, i, streams.size, offset = if (header != null) 2 else 1), down = fails[s.streamId], compact = compact)
                 }
             }
         }
@@ -154,6 +156,7 @@ fun ChannelRow(
     onFocus: ((Stream) -> Unit)? = null,
     modifier: Modifier = Modifier,
     down: Long? = null,
+    compact: Boolean = false,
 ) {
     FocusBox(
         onClick = { onPlay(s) },
@@ -163,20 +166,21 @@ fun ChannelRow(
         modifier = modifier.fillMaxWidth(),
         onFocus = if (onFocus != null) ({ onFocus(s) }) else null,
     ) { focused ->
-        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        val pad = if (compact) 5.dp else 9.dp
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = pad, bottom = pad), verticalAlignment = Alignment.CenterVertically) {
             // número del canal, grande y condensado como en una guía de TV
             Text(
                 s.num.toString(), color = if (focused) FluxColors.Accent else FluxColors.TextDim,
-                fontSize = 22.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.SemiBold,
+                fontSize = if (compact) 19.sp else 22.sp, fontFamily = FluxFonts.Display, fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1,
-                modifier = Modifier.width(52.dp),
+                modifier = Modifier.width(if (compact) 46.dp else 52.dp),
             )
             Spacer(Modifier.width(16.dp))
-            Logo(s.logo, Modifier.size(width = 64.dp, height = 40.dp), fallback = s.name)
+            Logo(s.logo, if (compact) Modifier.size(width = 54.dp, height = 34.dp) else Modifier.size(width = 64.dp, height = 40.dp), fallback = s.name)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.name, color = if (focused) Color.White else FluxColors.Text, fontSize = 21.sp,
+                    Text(s.name, color = if (focused) Color.White else FluxColors.Text, fontSize = if (compact) 18.sp else 21.sp,
                         fontFamily = FluxFonts.Display, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (fav) {
@@ -192,13 +196,14 @@ fun ChannelRow(
                     }
                 }
                 if (prog != null) {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(if (compact) 1.dp else 3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(prog.title, color = FluxColors.TextSoft, fontSize = 14.sp, maxLines = 1,
+                        Text(prog.title, color = FluxColors.TextSoft, fontSize = if (compact) 13.sp else 14.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(12.dp))
                         val t = System.currentTimeMillis()
-                        ProgressLine(
+                        // sin barra en el relleno de 24 h (no dice nada)
+                        if (!com.danilo.fluxiptv.ui.moderna.LiveTv.isFiller(prog)) ProgressLine(
                             (t - prog.start).toFloat() / (prog.stop - prog.start).coerceAtLeast(1),
                             Modifier.width(120.dp),
                         )
