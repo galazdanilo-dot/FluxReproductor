@@ -178,13 +178,17 @@ fun SportsScreen(vm: MainViewModel) {
             }
             return
         }
-        if (live) scope.launch {
-            val st = vm.repo.library.listByIds(best.program.playlistId, Kind.LIVE, listOf(best.sStreamId)).firstOrNull()
-            if (st != null) PlayerActivity.startStream(ctx, st, st.categoryId) else detail = m
-        } else {
-            askNotif()
-            val on = Reminders.toggle(ctx, Reminder(best.program.playlistId, best.sStreamId, best.sCategoryId, m.start, m.title, best.sName))
-            Toast.makeText(ctx, if (on) "🔔 Te aviso ${Reminders.LEAD_MIN} min antes: ${m.title}" else "Aviso quitado", Toast.LENGTH_SHORT).show()
+        // OK: la ventana del partido con sus canales de todas las listas (la lista en uso primero);
+        // desde ahí se elige cuál ver o se activa «Recordarme»
+        detail = m
+        val g = c.game ?: return
+        scope.launch {
+            val d = ((g.start - dayStart(0)) / 86_400_000L).toInt().coerceAtLeast(0)
+            val more = runCatching { vm.gamesChannels(listOf(g), d, guide = true)[g.id] }.getOrNull().orEmpty()
+            val act = active?.id
+            val all = (m.channels + more).distinctBy { it.program.playlistId to it.sStreamId }
+                .sortedByDescending { it.program.playlistId == act }
+            if (all.size > m.channels.size && detail === m) detail = m.copy(channels = all)
         }
     }
 
