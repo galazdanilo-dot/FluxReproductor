@@ -240,6 +240,31 @@ object Leagues {
      * Celtics-Wizards y Mavericks-Nuggets por NBC, los tres por TNT Sports Premium). Es una regla, no
      * un dato: si TNT cambia de paquete deja de servir.
      */
-    fun probableChannels(g: Game): List<String> =
-        if (g.league == "46" && g.broadcasts.any { nbcRx.matches(it.trim()) }) listOf("TNT Sports Premium") else emptyList()
+    fun probableChannels(g: Game): List<String> = when {
+        g.league == "46" && g.broadcasts.any { nbcRx.matches(it.trim()) } -> listOf("TNT Sports Premium")
+        g.league in dsportsCups -> listOf("DSports", "DSports 2", "DSports+")
+        else -> emptyList()
+    }
+
+    /**
+     * Mundiales Sub-17, Sub-20 y femenino de la FIFA: los da DSports en Chile (futbolenvivochile lleva
+     * 198 partidos del Sub-17 y 192 del Sub-20 por DSports). Ninguna fuente que se pueda leer trae su
+     * canal en Chile: directvsports.com bloquea las consultas y FotMob no los lista.
+     */
+    private val dsportsCups = mapOf("5697" to "Mundial Sub-17", "5694" to "Mundial Sub-20", "795" to "Mundial Femenino")
+    private const val DSPORTS_CUP_IDS = "fifa.world.u17,fifa.world.u20,fifa.wwc"
+
+    /** El partido con su canal probable, como si viniera de la página; null si no hay regla */
+    fun probableMatch(g: Game): WebAgenda.Match? = probableChannels(g).takeIf { it.isNotEmpty() }?.let {
+        WebAgenda.Match(g.home.first(), g.away.first(), dsportsCups[g.league] ?: "NBA", g.start, it, WebAgenda.SRC_PROBABLE)
+    }
+
+    /** Por qué se supone ese canal (va en el detalle del canal) */
+    fun probableWhy(competition: String): String =
+        if (competition == "NBA") "canal probable: TNT da en Chile los partidos que en EE.UU. van por NBC"
+        else "canal probable: DSports da en Chile los mundiales juveniles y femeninos"
+
+    /** Partidos de los mundiales que da DSports entre [from] y [to] (ESPN, caché 5 min por día) */
+    suspend fun dsportsCupGames(from: Long, to: Long): List<Game> =
+        espnGames(League(DSPORTS_CUP_IDS, ""), from, to).filter { it.league in dsportsCups }
 }

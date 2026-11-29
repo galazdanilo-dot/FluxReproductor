@@ -27,4 +27,16 @@ class ProbableChannelTest {
         assertEquals(listOf("NBC", "MNMT"), g.broadcasts)
         assertEquals(listOf("TNT Sports Premium"), Leagues.probableChannels(g))
     }
+
+    /** DSports da en Chile los mundiales juveniles y femeninos (futbolenvivochile: 198 del Sub-17, 192 del Sub-20) */
+    @Test fun fifaYouthAndWomenGoOnDsports() {
+        val ds = listOf("DSports", "DSports 2", "DSports+")
+        for (l in listOf("5697", "5694", "795")) assertEquals(ds, Leagues.probableChannels(nba(league = l)))
+        assertEquals("Mundial Sub-17", Leagues.probableMatch(nba(league = "5697"))?.competition)
+        assertEquals(null, Leagues.probableMatch(nba(league = "730")))
+        // los nombres de la página y de las listas calzan con estos
+        assertEquals(WebChannel.key("D.SPORTS 1 HD"), WebChannel.key("DSports"))
+        assertEquals(WebChannel.key("DSPORTS 2"), WebChannel.key("DSports 2"))
+        assertEquals(WebChannel.key("DSPORTS+ HD"), WebChannel.key("DSports+"))
+    }
 }

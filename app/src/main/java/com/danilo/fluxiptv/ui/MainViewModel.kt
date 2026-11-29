@@ -470,7 +470,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Descripción del canal de la página: la competición y de dónde salió ("Champions League · según FotMob") */
     private fun webDesc(m: com.danilo.fluxiptv.data.WebAgenda.Match, ch: String): String {
         val src = com.danilo.fluxiptv.data.WebAgenda.sourceOf(m, ch)
-        val how = if (src == com.danilo.fluxiptv.data.WebAgenda.SRC_PROBABLE) "canal probable: TNT da en Chile los partidos que en EE.UU. van por NBC" else "según $src"
+        val how = if (src == com.danilo.fluxiptv.data.WebAgenda.SRC_PROBABLE) com.danilo.fluxiptv.data.Leagues.probableWhy(m.competition) else "según $src"
         return listOf(m.competition.takeIf { it.isNotBlank() }, how).filterNotNull().joinToString(" · ")
     }
     private val WEB_EPG = com.danilo.fluxiptv.data.Agenda.WEB_EPG
@@ -798,10 +798,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val act = active.value ?: return@coroutineScope emptyList()
         val lists = if (act.type == com.danilo.fluxiptv.data.PlaylistType.MASTER) listOf(act)
             else listOf(act) + playlists.value.orEmpty().filter { it.id != act.id && it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
+        // mundiales juveniles y femeninos de tus equipos (la selección Sub-17…): ninguna página les trae canal
+        val probable = try {
+            val now = System.currentTimeMillis()
+            com.danilo.fluxiptv.data.Leagues.dsportsCupGames(now - com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN, now + teamDays * 86_400_000L)
+                .filter { g -> g.home.any { h -> g.away.any { a -> isMyTeam("$h vs $a", teams) } } }
+                .mapNotNull { com.danilo.fluxiptv.data.Leagues.probableMatch(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
         // las listas a la vez (antes una tras otra: con 3 listas la fila tardaba el triple)
         val jobs = lists.map { p ->
             async {
-                try { teamAgendaOf(p, teams) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                try { teamAgendaOf(p, teams, probable) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
             }
         }
         // la lista en uso se muestra apenas está; las otras se suman después
@@ -810,7 +817,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         com.danilo.fluxiptv.data.Agenda.mergeLists(listOf(first) + jobs.drop(1).map { it.await() })
     }
 
-    private suspend fun teamAgendaOf(p: Playlist, teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>): List<com.danilo.fluxiptv.data.AgendaItem> {
+    private suspend fun teamAgendaOf(p: Playlist, teams: List<com.danilo.fluxiptv.data.MyTeam.Fav>,
+                                     probable: List<com.danilo.fluxiptv.data.WebAgenda.Match> = emptyList()): List<com.danilo.fluxiptv.data.AgendaItem> {
         val now = System.currentTimeMillis()
         val todayStart = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
@@ -828,7 +836,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tGuide = lap()
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
         return kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
-            val web = webHits(p, streams, names, now, end)
+            val web = webHits(p, streams, names, now, end) +
+                (if (probable.isEmpty()) emptyList() else webHits(p, streams, names, now, end, probable))
             val tWeb = lap()
             liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end) +
                 web, names, blocked), webCovers(now, end)).also {
@@ -907,10 +916,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .map { "%" + it.replace(com.danilo.fluxiptv.data.Rx.vowels, "_").replace(' ', '%') + "%" }
             val out = games.associateWith { ArrayList<com.danilo.fluxiptv.data.ProgramHit>() }
             // NBA sin canal en ninguna página: el canal chileno probable (ver Leagues.probableChannels)
-            val probable = games.mapNotNull { g ->
-                com.danilo.fluxiptv.data.Leagues.probableChannels(g).takeIf { it.isNotEmpty() }
-                    ?.let { com.danilo.fluxiptv.data.WebAgenda.Match(g.home.first(), g.away.first(), "NBA", g.start, it, com.danilo.fluxiptv.data.WebAgenda.SRC_PROBABLE) }
-            }
+            val probable = games.mapNotNull { g -> com.danilo.fluxiptv.data.Leagues.probableMatch(g) }
             val pls = playlists.value.orEmpty().filter { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
             for (p in pls) {
                 val streams = try { repo.library.listAllOfKind(p.id, Kind.LIVE) } catch (_: Exception) { continue }
