@@ -26,4 +26,13 @@ class WebLeagueGamesTest {
             t - 1, t + 1, emptyList())
         assertEquals(0, g.size)
     }
+
+    /** «Inter» en ESPN e «Inter Milan» en la página salían dos veces, la copia sin resultado (28/11) */
+    @Test fun noRepiteAunqueCadaFuenteEscribaDistinto() {
+        val espn = Leagues.Game("2", listOf("Internazionale", "Inter"), listOf("Génova", "Genoa"), t, "post", "", "4", "0", league = "730")
+        val g = Leagues.webGames(listOf(m("Inter Milan", "Genoa", "Serie A Italiana")), t - 1, t + 1, listOf(espn))
+        assertEquals(0, g.size)
+        // sin el de ESPN sí entra (la prueba no pasa por no reconocer la liga)
+        assertEquals(1, Leagues.webGames(listOf(m("Inter Milan", "Genoa", "Serie A Italiana")), t - 1, t + 1, emptyList()).size)
+    }
 }

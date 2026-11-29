@@ -105,7 +105,9 @@ object Leagues {
             val league = fixed.firstOrNull { it.hasComp(m.competition) } ?: return@mapNotNull null
             val uid = uidToId.entries.firstOrNull { it.value == league.id }?.key ?: return@mapNotNull null
             val title = "${m.home} vs ${m.away}"
-            if (espn.any { e -> kotlin.math.abs(e.start - m.start) <= 3_600_000L && Agenda.sameTeams(e.title, title) }) return@mapNotNull null
+            // ESPN trae varios nombres por equipo («Internazionale», «Inter»; «Génova», «Genoa») y la página otro
+            if (espn.any { e -> kotlin.math.abs(e.start - m.start) <= 3_600_000L &&
+                    e.home.any { h -> e.away.any { a -> SportsBoard.sameMatch("$h vs $a", title) } } }) return@mapNotNull null
             val state = when { now < m.start -> "pre"; now < m.start + WebAgenda.MATCH_LEN -> "in"; else -> "post" }
             Game("web:${m.home}|${m.away}|${m.start}", listOf(m.home), listOf(m.away), m.start, state, "", null, null, league = uid)
         }.distinctBy { it.id }
