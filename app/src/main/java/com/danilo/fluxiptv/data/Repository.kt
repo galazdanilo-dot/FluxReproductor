@@ -33,6 +33,8 @@ class Repository(
     private val _sync = MutableStateFlow(SyncState())
     val sync: StateFlow<SyncState> = _sync.asStateFlow()
     private var listJob: Job? = null
+    /** Cada cuánto se ponen al día las listas que no están en uso (canales-evento del día) */
+    private val OTHERS_MAX_AGE = 6 * 3_600_000L
     private var epgJob: Job? = null
     private val seriesCache = ConcurrentHashMap<String, XtreamApi.SeriesInfo>()
     private val vodCache = ConcurrentHashMap<String, XtreamApi.VodInfo>()
@@ -181,6 +183,44 @@ class Repository(
         }
     }
 
+    private var othersJob: Job? = null
+    private val othersAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    /** Avisa cuando otra lista quedó al día (Tu equipo y Deportes vuelven a buscar sus partidos) */
+    val othersVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /**
+     * Las listas que NO están en uso: solo sus canales en vivo, en segundo plano y sin avisos en pantalla.
+     * Sus canales-evento cambian cada día («29/11 19:15 | A. Italiano vs Palestino») y Tu equipo y
+     * Deportes los buscan en todas las listas; antes solo se actualizaba la lista en uso y las otras
+     * quedaban con los partidos del último día en que se usaron.
+     */
+    fun refreshOthers(activeId: Long) {
+        if (othersJob?.isActive == true) return
+        othersJob = scope.launch {
+            listJob?.join()
+            var changed = false
+            for (p in db.playlists().all()) {
+                if (p.id == activeId || p.type == PlaylistType.MASTER) continue
+                if (System.currentTimeMillis() - maxOf(p.lastUpdated, othersAt[p.id] ?: 0L) < OTHERS_MAX_AGE) continue
+                try {
+                    val gen = System.currentTimeMillis()
+                    if (p.type == PlaylistType.XTREAM) {
+                        if (refreshXtream(p, gen, liveOnly = true, report = false).isEmpty()) { othersAt[p.id] = System.currentTimeMillis(); changed = true }
+                    } else {
+                        refreshM3u(p, gen, report = false)
+                        db.playlists().setUpdated(p.id, System.currentTimeMillis())
+                        changed = true
+                    }
+                    android.util.Log.i("FluxSync", "otra lista ${p.name.trim()}: canales en vivo al día")
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    android.util.Log.i("FluxSync", "otra lista ${p.name.trim()}: no se pudo actualizar (${e.javaClass.simpleName})")
+                }
+            }
+            if (changed) othersVersion.value++
+        }
+    }
+
     fun refreshEpgNow(playlistId: Long) {
         scope.launch { db.playlists().get(playlistId)?.let { refreshEpg(it) } }
     }
@@ -223,7 +263,7 @@ class Repository(
     }
 
     /** Reintenta una descarga hasta 3 veces (los paneles IPTV a veces tardan o cortan la conexión). */
-    private suspend fun <T> withRetry(what: String, block: suspend () -> T): T {
+    private suspend fun <T> withRetry(what: String, report: Boolean = true, block: suspend () -> T): T {
         var last: Exception? = null
         repeat(3) { attempt ->
             try {
@@ -235,7 +275,7 @@ class Repository(
                 last = e
                 android.util.Log.i("FluxSync", "$what intento ${attempt + 1}/3 falló: ${e.javaClass.simpleName}: " +
                     (e.message ?: "-").replace(Regex("(username|password)=[^&\\s]+"), "$1=***"))
-                _sync.value = _sync.value.copy(message = "$what: reintentando (${attempt + 2}/3)…")
+                if (report) _sync.value = _sync.value.copy(message = "$what: reintentando (${attempt + 2}/3)…")
                 kotlinx.coroutines.delay(2_000L * (attempt + 1))
             }
         }
@@ -247,7 +287,7 @@ class Repository(
      * cada sección es independiente: si Películas falla, TV en vivo igual se actualiza.
      * Devuelve los nombres de las secciones que fallaron.
      */
-    private suspend fun refreshXtream(p: Playlist, gen: Long): List<String> {
+    private suspend fun refreshXtream(p: Playlist, gen: Long, liveOnly: Boolean = false, report: Boolean = true): List<String> {
         // zona horaria del servidor (para catch-up); si falla no es grave
         try {
             Net.get(XtreamApi.authUrl(p), ua(p)).use { r ->
@@ -261,24 +301,24 @@ class Repository(
             listOf(Kind.LIVE, "get_live_categories", "get_live_streams", "TV en vivo"),
             listOf(Kind.MOVIE, "get_vod_categories", "get_vod_streams", "Películas"),
             listOf(Kind.SERIES, "get_series_categories", "get_series", "Series"),
-        )
+        ).let { if (liveOnly) it.take(1) else it }
         val failed = ArrayList<String>()
         for ((kind, catAction, streamAction, label) in sections) {
             try {
-                _sync.value = _sync.value.copy(message = "Cargando $label…")
-                val cats = withRetry(label) {
+                if (report) _sync.value = _sync.value.copy(message = "Cargando $label…")
+                val cats = withRetry(label, report) {
                     Net.get(XtreamApi.apiUrl(p, catAction), ua(p)).use { r ->
                         XtreamApi.readCategories(XtreamApi.reader(r.body!!.byteStream()))
                     }
                 }
                 db.library().insertCategories(cats.mapIndexed { i, c -> Category(p.id, kind, c.id, c.name, i, gen) })
-                withRetry(label) {
+                withRetry(label, report) {
                     Net.get(XtreamApi.apiUrl(p, streamAction), ua(p)).use { r ->
                         var n = 0
                         XtreamApi.readStreams(XtreamApi.reader(r.body!!.byteStream()), p.id, kind, gen) { batch ->
                             db.library().insertStreams(batch)
                             n += batch.size
-                            _sync.value = _sync.value.copy(message = "Cargando $label… $n")
+                            if (report) _sync.value = _sync.value.copy(message = "Cargando $label… $n")
                         }
                     }
                 }
@@ -296,13 +336,13 @@ class Repository(
         return failed
     }
 
-    private suspend fun refreshM3u(p: Playlist, gen: Long) {
+    private suspend fun refreshM3u(p: Playlist, gen: Long, report: Boolean = true) {
         var n = 0
         val result = Net.get(p.url, ua(p)).use { r ->
             M3uParser.parse(Net.maybeGunzip(r.body!!.byteStream()), p.id, gen) { batch ->
                 db.library().insertStreams(batch)
                 n += batch.size
-                _sync.value = _sync.value.copy(message = "Cargando… $n canales")
+                if (report) _sync.value = _sync.value.copy(message = "Cargando… $n canales")
             }
         }
         if (result.total == 0) throw IllegalStateException("La lista está vacía o no es M3U válida")

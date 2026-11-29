@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -746,10 +747,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 listOf(live, movies, series).forEach { it.selected.value = VirtualCat.ALL }
                 guideMem.clear()
                 repo.refreshIfNeeded(id)
+                repo.refreshOthers(id)
                 startTicker()
             }
         }
-        // Favoritos en vivo -> fila en la pantalla de inicio de Android TV
+        // otra lista al día: sus canales-evento nuevos entran a Tu equipo y Deportes
+        viewModelScope.launch {
+            repo.othersVersion.drop(1).collect { webAgendaVersion.value++; refreshTeam() }
+        }
+                // Favoritos en vivo -> fila en la pantalla de inicio de Android TV
         viewModelScope.launch {
             combine(active, live.favorites) { p, f -> p to f }
                 .debounce(1500)
@@ -1008,7 +1014,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             while (true) {
                 loadNowPlaying()
                 // cada 30 min: los partidos de mi equipo (aparecen canales-evento nuevos, salen los terminados)
-                if (minutes++ % 30 == 29) refreshTeam()
+                if (minutes++ % 30 == 29) { refreshTeam(); active.value?.let { repo.refreshOthers(it.id) } }
                 delay(60_000)
             }
         }
