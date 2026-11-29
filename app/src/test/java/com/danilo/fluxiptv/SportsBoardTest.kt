@@ -75,4 +75,23 @@ class SportsBoardTest {
         assertEquals(all, SportsBoard.move(all, "640", -1))
         assertEquals(all, SportsBoard.move(all, "nope", 1))
     }
+
+    // la guía repite el partido más tarde: no es otro partido (Deportes mostraba la repetición en «Tus equipos»)
+    @Test fun replayOfARealMatchIsDropped() {
+        val h = 3_600_000L
+        val cards = SportsBoard.pair(listOf(item("Colo Colo vs La Serena", t0), item("Colo Colo vs Deportes La Serena", t0 + 3 * h)),
+            listOf(g("1", "Colo Colo", "La Serena", t0, "640")))
+        assertEquals(1, cards.size)
+        assertEquals("1", cards.single().game?.id)
+    }
+
+    @Test fun guideMatchWithoutEspnStays() {
+        val cards = SportsBoard.pair(listOf(item("Magallanes vs San Marcos", t0)), listOf(g("1", "Colo Colo", "La Serena", t0, "640")))
+        assertEquals(2, cards.size)
+    }
+
+    @Test fun replayWrittenInPortugueseIsDropped() {
+        val cards = SportsBoard.pair(listOf(item("Espanha vs Chile", t0 + 6 * 3_600_000L)), listOf(g("9", "España", "Chile", t0, "fifa")))
+        assertEquals(listOf("9"), cards.map { it.game?.id })
+    }
 }

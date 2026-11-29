@@ -31,7 +31,18 @@ object SportsBoard {
             if (hit != null) free.remove(hit)
             Card(g, hit)
         }
-        return out + free.filter { it.isMatch || it.isEvent }.map { Card(null, it) }
+        // lo que queda de la guía con los equipos de un partido real del día, a otra hora, es repetición
+        val replays = free.filter { i -> !i.isEvent && games.any { g -> kotlin.math.abs(g.start - i.start) > 30 * 60_000L && sameMatch(i.title, g.title) } }
+        return out + free.filter { (it.isMatch || it.isEvent) && it !in replays }.map { Card(null, it) }
+    }
+
+    /** Los mismos dos equipos, aunque cada fuente los escriba algo distinto («Espanha» / «España») */
+    internal fun sameMatch(x: String, y: String): Boolean {
+        if (Agenda.sameTeams(x, y)) return true
+        val (a1, a2) = Agenda.teamsOf(x) ?: return false
+        val (b1, b2) = Agenda.teamsOf(y) ?: return false
+        fun like(p: Set<String>, q: Set<String>) = p.any { u -> q.any { v -> u == v || (u.length >= 4 && v.length >= 4 && u.take(4) == v.take(4)) } }
+        return (like(a1, b1) && like(a2, b2)) || (like(a1, b2) && like(a2, b1))
     }
 
     /**
