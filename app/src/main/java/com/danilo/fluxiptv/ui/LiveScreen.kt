@@ -126,7 +126,7 @@ internal fun ChannelList(
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 state = listState,
-                contentPadding = PaddingValues(top = 6.dp, bottom = navInset()),
+                contentPadding = PaddingValues(top = if (compact) 0.dp else 6.dp, bottom = navInset()),
             ) {
                 if (header != null) item(key = "__header") { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
                 item(key = "__count") {
@@ -166,7 +166,7 @@ fun ChannelRow(
         modifier = modifier.fillMaxWidth(),
         onFocus = if (onFocus != null) ({ onFocus(s) }) else null,
     ) { focused ->
-        val pad = if (compact) 5.dp else 9.dp
+        val pad = if (compact) 4.dp else 9.dp
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = pad, bottom = pad), verticalAlignment = Alignment.CenterVertically) {
             // número del canal, grande y condensado como en una guía de TV
             Text(

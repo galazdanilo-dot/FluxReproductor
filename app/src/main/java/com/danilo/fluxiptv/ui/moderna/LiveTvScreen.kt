@@ -160,7 +160,7 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 ChannelHeader(vm, streams?.firstOrNull(), preview, Modifier.fillMaxWidth().height(110.dp))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(2.dp))
                 bottom(Modifier.weight(1f).fillMaxWidth())
             }
         }
