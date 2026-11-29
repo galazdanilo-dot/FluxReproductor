@@ -39,6 +39,17 @@ class FotMobScoresTest {
         assertEquals("67’", g.detail)
     }
 
+    // la página escribe «SM Arica» y FotMob «San Marcos»: misma hora y un equipo igual basta
+    @Test fun apply_sameTimeAndOneTeam() {
+        val g = FotMobScores.apply(listOf(web("Magallanes", "SM Arica", t1800)), FotMobScores.parse(json)).single()
+        assertEquals("1", g.scoreHome); assertEquals("1", g.scoreAway)
+    }
+
+    @Test fun apply_oneTeamButOtherTimeUntouched() {
+        val g0 = web("Magallanes", "SM Arica", t1800 + 3_600_000L)
+        assertEquals(g0, FotMobScores.apply(listOf(g0), FotMobScores.parse(json)).single())
+    }
+
     @Test fun apply_otherMatchUntouched() {
         val g0 = web("Huachipato", "Everton", t1800)
         assertEquals(g0, FotMobScores.apply(listOf(g0), FotMobScores.parse(json)).single())

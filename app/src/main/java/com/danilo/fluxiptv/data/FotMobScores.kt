@@ -46,12 +46,27 @@ object FotMobScores {
         if (!g.id.startsWith("web:")) return@map g
         val title = "${g.home.first()} vs ${g.away.first()}"
         val s = scores.firstOrNull { kotlin.math.abs(it.start - g.start) <= 3 * 3_600_000L && Agenda.sameTeams("${it.home} vs ${it.away}", title) }
+            // cada fuente abrevia distinto («SM Arica» / «San Marcos»): a la misma hora basta un equipo igual
+            ?: scores.filter { kotlin.math.abs(it.start - g.start) <= 15 * 60_000L && oneTeam(g, it) != 0 }.singleOrNull()
             ?: return@map g
         // los equipos pueden venir al revés en cada fuente
-        val swapped = Agenda.teamsOrder(title, "${s.home} vs ${s.away}") < 0
+        val order = Agenda.teamsOrder(title, "${s.home} vs ${s.away}")
+        val swapped = if (order != 0) order < 0 else oneTeam(g, s) < 0
         val (sh, sa) = if (swapped) s.scoreAway to s.scoreHome else s.scoreHome to s.scoreAway
         g.copy(state = if (s.finished) "post" else "in", scoreHome = "$sh", scoreAway = "$sa",
             detail = if (s.finished) g.detail else s.minute)
+    }
+
+    /** 1 = un equipo igual en el mismo lado, -1 = en el lado contrario, 0 = ninguno */
+    private fun oneTeam(g: Leagues.Game, s: Score): Int {
+        val h = Agenda.teamWordsOf(g.home.first()); val a = Agenda.teamWordsOf(g.away.first())
+        val sh = Agenda.teamWordsOf(s.home); val sa = Agenda.teamWordsOf(s.away)
+        fun hit(p: Set<String>, q: Set<String>) = p.any { it in q }
+        return when {
+            hit(h, sh) || hit(a, sa) -> 1
+            hit(h, sa) || hit(a, sh) -> -1
+            else -> 0
+        }
     }
 
     private val cache = HashMap<String, Pair<Long, List<Score>>>()
