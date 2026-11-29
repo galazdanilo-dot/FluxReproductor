@@ -98,7 +98,9 @@ fun SportsScreen(vm: MainViewModel) {
             val web = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { com.danilo.fluxiptv.data.WebAgenda.all(appCtx) }.getOrDefault(emptyList())
             }
-            fun withWeb(g: List<Leagues.Game>, from: Long, to: Long) = g + Leagues.webGames(web, from, to, g)
+            // los de la página no traen marcador: se lo pone FotMob si ya empezaron
+            suspend fun withWeb(g: List<Leagues.Game>, from: Long, to: Long) =
+                g + com.danilo.fluxiptv.data.FotMobScores.enrich(Leagues.webGames(web, from, to, g))
             val built: List<SportsBoard.Row> = when (day) {
                 SportsDay.YESTERDAY -> {
                     val games = withWeb(Leagues.allGames(dayStart(-1), dayStart(0)), dayStart(-1), dayStart(0))
