@@ -30,6 +30,12 @@ object WebChannel {
     /** País del canal (CL/AR/BR/MX/US/ES) por su nombre o, si no dice, por su categoría; null si ninguno lo dice */
     fun countryOf(name: String, category: String): String? = countryIn(name) ?: countryIn(category)
 
+    /** ¿[current] es el mismo canal que alguno de [channels]? (otra lista u otra versión cuentan) */
+    fun isAnyOf(current: String?, channels: List<String>): Boolean {
+        val k = current?.let { key(it) } ?: return false
+        return channels.any { key(it) == k }
+    }
+
     /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
     fun key(name: String): String? = keyMemo(name)
 

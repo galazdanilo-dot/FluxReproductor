@@ -457,6 +457,12 @@ class PlayerActivity : ComponentActivity() {
             // sin aviso no se sabe en qué canal va: el cartel solo informa
             val target = r ?: com.danilo.fluxiptv.data.Reminder(playlist.id, "", "", g.start, line, "", 0)
             if (target.streamId.isNotEmpty() && target.pid == playlist.id && target.streamId == current?.stream?.streamId) continue // ya lo está viendo
+            // ya lo está viendo en otro canal del partido (otra lista u otra versión del mismo canal)
+            val matchChannels = listOfNotNull(r?.channel?.takeIf { it.isNotBlank() }) +
+                com.danilo.fluxiptv.data.WebAgenda.forChannels(this).filter { m ->
+                    kotlin.math.abs(m.start - g.start) <= 90 * 60_000L && com.danilo.fluxiptv.data.Agenda.sameTeams("${m.home} vs ${m.away}", t)
+                }.flatMap { m -> m.channels + m.abroad.values.flatten() }
+            if (com.danilo.fluxiptv.data.WebChannel.isAnyOf(current?.stream?.name, matchChannels)) continue
             kickoffHeader = "⚽ ¡Gol de $scorer!"
             showKickoff(target.copy(title = line))
         }
