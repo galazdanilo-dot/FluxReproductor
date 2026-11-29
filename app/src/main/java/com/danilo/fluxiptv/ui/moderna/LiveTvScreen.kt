@@ -84,6 +84,9 @@ object LiveTv {
         return cur to next
     }
 
+    /** Relleno de horas («Programación exclusiva 24/7»): el tiempo que queda no dice nada */
+    fun isFiller(p: Program): Boolean = p.stop - p.start > 6 * 3_600_000L
+
     fun progress(p: Program, t: Long): Float = ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
@@ -126,7 +129,6 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
     val focus: (Stream) -> Unit = { vm.focusedChannel.value = it }
     // la vista previa usa otra conexión: se apaga mientras se revisan canales
     val preview = settings.preview && scan?.running != true
-    val catName = allCats.firstOrNull { it.categoryId == selected }?.name ?: ""
 
     val bottom: @Composable (Modifier) -> Unit = { m ->
         if (guide) GuideGrid(vm, streams, m, play, replay, onProgram = { s, p -> detail = s to p },
@@ -157,7 +159,7 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                ChannelHeader(vm, streams?.firstOrNull(), catName, preview, Modifier.fillMaxWidth().height(172.dp))
+                ChannelHeader(vm, streams?.firstOrNull(), preview, Modifier.fillMaxWidth().height(110.dp))
                 Spacer(Modifier.height(8.dp))
                 bottom(Modifier.weight(1f).fillMaxWidth())
             }
@@ -220,54 +222,56 @@ private fun rememberShownChannel(vm: MainViewModel, first: Stream?): Stream? {
 }
 
 @Composable
-private fun ChannelHeader(vm: MainViewModel, first: Stream?, catName: String, preview: Boolean, modifier: Modifier) {
+private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, modifier: Modifier) {
     val ch = rememberShownChannel(vm, first)
     val schedule by vm.focusedSchedule.collectAsState()
     val now by vm.nowPlaying.collectAsState()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 18.dp)) {
+        // vista previa chica a la izquierda (o el logo, si la vista previa está apagada)
+        Box(Modifier.width(190.dp)) {
+            if (preview) PreviewPlayer(vm, ch)
+            else Box(
+                Modifier.fillMaxWidth().height(107.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (Perf.lite) Color(0xFF161C26) else ModernColors.Surface),
+                contentAlignment = Alignment.Center,
+            ) { if (ch != null) Logo(ch.logo, Modifier.size(width = 120.dp, height = 70.dp), fallback = ch.name) }
+        }
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
             if (ch == null) {
                 Text("Recorre los canales para ver su información", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 15.sp)
                 return@Column
             }
             val t = System.currentTimeMillis()
             val (cur, next) = LiveTv.nowNext(schedule, ch.epgId?.let { now[it] }, t)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${ch.num}", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                if (catName.isNotBlank()) Text("  ·  ${cleanCategoryName(catName)}", color = ModernColors.TextDim,
-                    fontFamily = ModernFonts.Inter, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(ch.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 28.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(6.dp))
+            Text(ch.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 22.sp,
+                lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
             if (cur != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LiveTag()
                     Spacer(Modifier.width(10.dp))
-                    Text(cur.title, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                    Text(cur.title, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressLine(LiveTv.progress(cur, t), Modifier.width(220.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(minutesLeft(cur.stop).replaceFirstChar { it.uppercase() }, color = ModernColors.TextDim,
-                        fontFamily = ModernFonts.Inter, fontSize = 13.sp)
+                // barra, lo que queda y lo que sigue en una sola línea; sin barra en el relleno de 24 h
+                val filler = LiveTv.isFiller(cur)
+                if (!filler || next != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!filler) {
+                            ProgressLine(LiveTv.progress(cur, t), Modifier.width(120.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(minutesLeft(cur.stop).replaceFirstChar { it.uppercase() }, color = ModernColors.TextDim,
+                                fontFamily = ModernFonts.Inter, fontSize = 13.sp, maxLines = 1)
+                        }
+                        next?.let {
+                            Text((if (!filler) "  ·  " else "") + "${hhmm(it.start)}  ${it.title}", color = ModernColors.TextDim,
+                                fontFamily = ModernFonts.Inter, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             } else Text("Sin guía de programación", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 15.sp)
-            next?.let {
-                Spacer(Modifier.height(8.dp))
-                Text("A continuación  ${hhmm(it.start)}  ${it.title}", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter,
-                    fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Box(Modifier.width(290.dp)) {
-            if (preview) PreviewPlayer(vm, ch)
-            else Box(
-                Modifier.fillMaxWidth().height(163.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (Perf.lite) Color(0xFF161C26) else ModernColors.Surface),
-                contentAlignment = Alignment.Center,
-            ) { if (ch != null) Logo(ch.logo, Modifier.size(width = 170.dp, height = 104.dp), fallback = ch.name) }
         }
     }
 }
