@@ -347,7 +347,10 @@ class UserStore(ctx: Context) {
         val ed = edits(pid)
         val tz = nameTz(pid)
         val parental = parentalOn()
-        if (hid.isEmpty() && ed.isEmpty() && tz.isEmpty() && !parental) return list
+        // canales-evento con la zona escrita («14:00 CDMX»): la hora pasa a la de la app aunque no haya nada más que hacer
+        if (hid.isEmpty() && ed.isEmpty() && tz.isEmpty() && !parental)
+            return list.map { s -> if (s.kind == Kind.LIVE) Agenda.localName(s.name).let { n -> if (n == s.name) s else s.copy(name = n) } else s }
+                .let { out -> if (out.indices.all { out[it] === list[it] }) list else out }
         val adult = parental && adultFilter()
         val locks = HashMap<String, Set<String>>()
         val conv = ChannelTime.converter(tz)
@@ -356,7 +359,11 @@ class UserStore(ctx: Context) {
             else if (parental && (s.categoryId in locks.getOrPut(s.kind) { locked(pid, s.kind) } || (adult && adultRx.containsMatchIn(s.name)))) null
             else {
                 val d = ed[s.streamId]?.let { e -> s.copy(name = e.name ?: s.name, logo = e.logo ?: s.logo) } ?: s
-                if (conv != null && d.kind == Kind.LIVE) d.copy(name = conv(d.name)) else d
+                if (d.kind != Kind.LIVE) d
+                else Agenda.localName(d.name).let { n ->
+                    // si el nombre decía su zona ya quedó en la hora de la app: no se vuelve a convertir
+                    if (n != d.name) d.copy(name = n) else if (conv != null) d.copy(name = conv(d.name)) else d
+                }
             }
         }
     }

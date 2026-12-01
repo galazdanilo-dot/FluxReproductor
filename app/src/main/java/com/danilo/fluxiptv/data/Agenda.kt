@@ -107,7 +107,7 @@ object Agenda {
             if (title.length < 3) continue
             out += ProgramHit(
                 Program(playlistId = s.playlistId, channelEpgId = EVENT_EPG, start = start, stop = stop, title = title, desc = null, gen = 0),
-                sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+                sStreamId = s.streamId, sName = localName(s.name), sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
             )
         }
         return out
@@ -122,6 +122,22 @@ object Agenda {
     )
     // «CDMX» = hora de Ciudad de México (Latinostream: «01/12 14:00 CDMX. COPA DEL REY. …», 01/12/2026)
     private val tzRx = Regex("\\b(ET|EST|EDT|PT|PST|PDT|CET|CEST|UK|GMT|BST|UTC|CDMX)\\b")
+
+    /**
+     * El nombre de un canal-evento con la hora pasada a la de la app cuando dice su zona:
+     * «01/12 14:00 CDMX. COPA DEL REY. …» → «01/12 17:00. COPA DEL REY. …». Sin zona escrita no cambia.
+     */
+    fun localName(name: String): String {
+        val tag = tzRx.find(name) ?: return name
+        val m = dateTimeRx.find(name) ?: return name
+        val start = parseStart(m, name) ?: return name
+        val local = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(java.util.Date(start))
+        val withTime = name.replaceRange(m.range, local)
+        // la etiqueta está después de la fecha: su posición se corre lo que cambió el largo
+        val shift = local.length - (m.range.last - m.range.first + 1)
+        val r = if (tag.range.first > m.range.last) IntRange(tag.range.first + shift, tag.range.last + shift) else tag.range
+        return withTime.removeRange(r).replace(Regex("\\s+([.,|·])"), "$1").replace(com.danilo.fluxiptv.data.Rx.spaces, " ").trim()
+    }
 
     private fun parseStart(m: MatchResult, name: String): Long? {
         val g = m.groupValues

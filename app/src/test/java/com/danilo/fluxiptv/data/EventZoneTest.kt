@@ -36,4 +36,22 @@ class EventZoneTest {
         // «CDMX» no queda en el título
         assertFalse(hits[0].program.title.contains("CDMX"))
     }
+
+    @Test fun nameShowsChileTimeWithoutZoneTag() {
+        val now = System.currentTimeMillis()
+        val c = Calendar.getInstance(TimeZone.getTimeZone("America/Mexico_City")).apply { timeInMillis = now }
+        val day = "%02d/%02d".format(c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.MONTH) + 1)
+        val mx = Calendar.getInstance(TimeZone.getTimeZone("America/Mexico_City")).apply {
+            timeInMillis = now; set(Calendar.HOUR_OF_DAY, 14); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val cl = Calendar.getInstance(TimeZone.getTimeZone("America/Santiago")).apply { timeInMillis = mx.timeInMillis }
+        val clDay = "%02d/%02d".format(cl.get(Calendar.DAY_OF_MONTH), cl.get(Calendar.MONTH) + 1)
+        val name = "$day 14:00 CDMX. COPA DEL REY. FC Cartagena vs Elche"
+        assertEquals("$clDay ${chileTime(mx.timeInMillis)}. COPA DEL REY. FC Cartagena vs Elche", Agenda.localName(name))
+        // la tarjeta muestra el nombre ya corregido
+        assertEquals(Agenda.localName(name), Agenda.events(listOf(stream(name)), 0L, 0L, Long.MAX_VALUE)[0].sName)
+        // sin zona escrita, el nombre no cambia
+        assertEquals("$day 14:00 COPA DEL REY. A vs B", Agenda.localName("$day 14:00 COPA DEL REY. A vs B"))
+        assertEquals("ESPN 2 HD", Agenda.localName("ESPN 2 HD"))
+    }
 }
