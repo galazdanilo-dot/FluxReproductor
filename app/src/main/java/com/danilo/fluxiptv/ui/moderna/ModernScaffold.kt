@@ -165,7 +165,6 @@ private fun SubTabsFor(section: Section, onSelect: (Section) -> Unit, modifier: 
 /** Hora del equipo (24 h o 12 h según su ajuste); cambia justo al pasar el minuto */
 @Composable
 private fun HomeClock() {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     var now by androidx.compose.runtime.remember { mutableStateOf(System.currentTimeMillis()) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) {
@@ -173,7 +172,7 @@ private fun HomeClock() {
             now = System.currentTimeMillis()
         }
     }
-    val text = androidx.compose.runtime.remember(now) { android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(now)) }
+    val text = androidx.compose.runtime.remember(now) { com.danilo.fluxiptv.ui.hhmm(now) } // siempre 24 h, como el resto de Flux
     Text(text, color = ModernColors.Text, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, maxLines = 1)
 }
 
