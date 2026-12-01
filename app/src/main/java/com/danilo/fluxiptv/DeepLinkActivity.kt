@@ -18,6 +18,27 @@ class DeepLinkActivity : Activity() {
         val app = application as FluxApp
         val lastPid = app.prefs.current.activePlaylistId
         val lastSid = if (uri?.authority == "last") app.userStore.recents(lastPid).firstOrNull() else null
+        // pruebas desde el computador (comparar listas): flux2://lists anota las listas en el registro;
+        // flux2://find?pid=3&q=espn&n=0 abre el canal en vivo n.º n cuyo nombre contiene q en esa lista
+        if (uri?.authority == "lists") {
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { app.db.playlists().all() }
+                .forEach { android.util.Log.i("FluxBench", "lista ${it.id} · ${it.name.trim()} · ${it.type}") }
+            finish(); return
+        }
+        val q = uri?.getQueryParameter("q")
+        if (uri?.authority == "find" && pid != null && !q.isNullOrBlank()) {
+            val n = uri.getQueryParameter("n")?.toIntOrNull() ?: 0
+            val found = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { app.repo.library.search(pid, q) }
+                .filter { it.kind == Kind.LIVE }
+            android.util.Log.i("FluxBench", "buscar «$q» en lista $pid: ${found.size} canales · " +
+                found.take(12).mapIndexed { i, s -> "$i=${s.name}" }.joinToString(" | "))
+            found.getOrNull(n)?.let { s ->
+                android.util.Log.i("FluxBench", "abrir lista $pid: ${s.name}")
+                startActivity(PlayerActivity.intentFor(this, pid, Kind.LIVE, s.categoryId, s.streamId)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            }
+            finish(); return
+        }
         if (uri?.authority == "play" && pid != null && sid != null && cat != null) {
             startActivity(PlayerActivity.intentFor(this, pid, Kind.LIVE, cat, sid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else if (lastSid != null) {
