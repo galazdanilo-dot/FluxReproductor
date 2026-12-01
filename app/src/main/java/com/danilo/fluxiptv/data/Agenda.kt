@@ -120,7 +120,8 @@ object Agenda {
         "(\\d{1,2})[/.](\\d{1,2})(?:[/.](\\d{2,4}))?\\s*[-|,·]?\\s*(\\d{1,2})[:h](\\d{2})" +
             "|(\\d{1,2})[:h](\\d{2})\\s*[-|,·]?\\s*(\\d{1,2})[/.](\\d{1,2})(?:[/.](\\d{2,4}))?"
     )
-    private val tzRx = Regex("\\b(ET|EST|EDT|PT|PST|PDT|CET|CEST|UK|GMT|BST|UTC)\\b")
+    // «CDMX» = hora de Ciudad de México (Latinostream: «01/12 14:00 CDMX. COPA DEL REY. …», 01/12/2026)
+    private val tzRx = Regex("\\b(ET|EST|EDT|PT|PST|PDT|CET|CEST|UK|GMT|BST|UTC|CDMX)\\b")
 
     private fun parseStart(m: MatchResult, name: String): Long? {
         val g = m.groupValues
@@ -134,6 +135,7 @@ object Agenda {
             "CET", "CEST" -> "Europe/Madrid"
             "UK", "GMT", "BST" -> "Europe/London"
             "UTC" -> "UTC"
+            "CDMX" -> "America/Mexico_City"
             else -> null
         }
         val cal = Calendar.getInstance(zone?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault())
