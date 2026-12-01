@@ -102,7 +102,7 @@ object Agenda {
             val stop = start + EVENT_LEN
             if (stop <= from || start >= dayEnd || (start < dayStart && from == dayStart)) continue
             val title = s.name.removeRange(m.range).replace(tzRx, " ")
-                .trim(' ', '|', '-', '–', ':', '·', ',', '/').replace(com.danilo.fluxiptv.data.Rx.spaces, " ")
+                .trim(' ', '|', '-', '–', ':', '·', ',', '/', '.').replace(com.danilo.fluxiptv.data.Rx.spaces, " ")
                 .replace(com.danilo.fluxiptv.data.Rx.leadPunct, "")
             if (title.length < 3) continue
             out += ProgramHit(

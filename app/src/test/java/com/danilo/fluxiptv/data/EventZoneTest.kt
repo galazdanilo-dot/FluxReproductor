@@ -35,6 +35,8 @@ class EventZoneTest {
         assertEquals(mx.timeInMillis, hits[0].program.start)
         // «CDMX» no queda en el título
         assertFalse(hits[0].program.title.contains("CDMX"))
+        // ni el punto que venía después de «CDMX»
+        assertEquals("COPA DEL REY. FC Cartagena vs Elche", hits[0].program.title)
     }
 
     @Test fun nameShowsChileTimeWithoutZoneTag() {
