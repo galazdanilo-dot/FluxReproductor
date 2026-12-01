@@ -56,4 +56,17 @@ class EventZoneTest {
         assertEquals("$day 14:00 COPA DEL REY. A vs B", Agenda.localName("$day 14:00 COPA DEL REY. A vs B"))
         assertEquals("ESPN 2 HD", Agenda.localName("ESPN 2 HD"))
     }
+
+    @Test fun competitionPrefixIsNotPartOfTheHomeTeam() {
+        assertEquals(listOf("Southern Indiana Screaming Eagles", "West Georgia Wolves"),
+            Agenda.matchSides("NCAA BASKETBALL. Southern Indiana Screaming Eagles @ West Georgia Wolves")?.map { it.trim() })
+        assertEquals(listOf("FC Cartagena", "Elche"), Agenda.matchSides("COPA DEL REY. FC Cartagena vs Elche")?.map { it.trim() })
+        assertEquals(listOf("Club Sando FC", "Violette AC"),
+            Agenda.matchSides("CONCACAF CARIBBEAN CUP. Club Sando FC vs Violette AC (Paramount+)")?.map { it.trim() })
+        // todo en mayúsculas: igual se saca la competición
+        assertEquals(listOf("AMERICA", "TOLUCA"), Agenda.matchSides("LIGA MX. AMERICA VS TOLUCA")?.map { it.trim() })
+        // iniciales con punto siguen siendo parte del equipo
+        assertEquals(listOf("U. de Chile", "Colo Colo"), Agenda.matchSides("U. de Chile vs Colo Colo")?.map { it.trim() })
+        assertEquals(listOf("St. Louis Blues", "Dallas Stars"), Agenda.matchSides("NHL: St. Louis Blues vs Dallas Stars")?.map { it.trim() })
+    }
 }

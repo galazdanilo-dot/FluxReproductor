@@ -181,8 +181,14 @@ object Agenda {
     /** La parte del título con el partido: "Fútbol: A vs B" -> "A vs B" */
     private fun matchPart(title: String): String {
         val t = title.replace(com.danilo.fluxiptv.data.Rx.brackets2, " ")
-        return t.split(':', '|').map { it.trim() }.firstOrNull { vsRx.containsMatchIn(" $it ") || dashRx.containsMatchIn(it) } ?: t
+        val part = t.split(':', '|').map { it.trim() }.firstOrNull { vsRx.containsMatchIn(" $it ") || dashRx.containsMatchIn(it) } ?: t
+        // competición en mayúsculas delante, separada con punto: «NCAA BASKETBALL. A @ B», «COPA DEL REY. A vs B»
+        val rest = part.replaceFirst(compPrefixRx, "")
+        return if (rest != part && vsRx.containsMatchIn(" $rest ")) rest else part
     }
+
+    // uno o más tramos de 3+ caracteres sin minúsculas terminados en ". " (no toma «U. de Chile» ni «St. Louis»)
+    private val compPrefixRx = Regex("^(?:[\\p{Lu}\\d][\\p{Lu}\\d &'+/-]{2,}\\.\\s+)+")
 
     // palabras que no identifican a un equipo (las comparten muchos)
     private val stopWords = setOf(
