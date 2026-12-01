@@ -102,6 +102,11 @@ fun MatchCard(
                             fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
                         Text(center, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
                             fontSize = if (bigCenter) 28.sp else 22.sp, textAlign = TextAlign.Center, maxLines = 1)
+                        // bajo el marcador: «Finalizado», el minuto o «Entretiempo»
+                        val status = if (bigCenter && game != null) MatchArt.statusLine(game) else null
+                        if (status != null) Text(status, color = if (game?.live == true) Color.White else Color(0xCCFFFFFF),
+                            fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                            lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 1)
                     }
                     Crest(game?.awayLogo, awayName)
                 }

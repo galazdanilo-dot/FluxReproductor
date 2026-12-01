@@ -51,6 +51,22 @@ object MatchArt {
     }
 
     /** El partido de [games] con los mismos equipos que [title] y que empieza a ±3 h de [start] */
+    private val halftimeRx = Regex("(?i)^(ht|halftime|half time|medio tiempo|entretiempo|descanso|mt)$")
+
+    /** La línea bajo el marcador: «Finalizado», el minuto («56'») o «Entretiempo»; null si no ha empezado */
+    fun statusLine(g: Leagues.Game): String? {
+        val d = g.detail.trim()
+        return when {
+            g.statusName == "STATUS_CANCELED" -> "Cancelado"
+            g.statusName == "STATUS_POSTPONED" -> "Postergado"
+            g.done -> if (g.statusName == "STATUS_FINAL_PEN") "Finalizado (penales)" else "Finalizado"
+            !g.live -> null
+            g.statusName == "STATUS_HALFTIME" || halftimeRx.matches(d) -> "Entretiempo"
+            d.isEmpty() || d.equals("Scheduled", true) -> null
+            else -> d
+        }
+    }
+
     fun find(games: List<Leagues.Game>, title: String, start: Long): Leagues.Game? =
         games.filter { kotlin.math.abs(it.start - start) <= 3 * 3_600_000L }
             .firstOrNull { g -> g.home.take(3).any { h -> g.away.take(3).any { a -> Agenda.sameTeams("$h vs $a", title) } } }

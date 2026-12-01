@@ -73,6 +73,8 @@ object Leagues {
         val leagueSlug: String? = null,
         /** quién lo transmite en EE.UU. según ESPN ("NBC", "ESPN", "DAZN MIN") */
         val broadcasts: List<String> = emptyList(),
+        /** estado de ESPN ("STATUS_HALFTIME", "STATUS_FULL_TIME"…): distingue el entretiempo del minuto */
+        val statusName: String = "",
     ) {
         val live get() = state == "in"
         val done get() = state == "post"
@@ -227,6 +229,7 @@ object Leagues {
                 comp.optJSONArray("broadcasts")?.let { b ->
                     (0 until b.length()).flatMap { j -> b.optJSONObject(j)?.optJSONArray("names")?.let { n -> (0 until n.length()).map { n.optString(it) } }.orEmpty() }
                 }.orEmpty().filter { it.isNotBlank() },
+                type?.optString("name").orEmpty(),
             )
         }
         return out
