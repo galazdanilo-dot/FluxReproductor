@@ -103,7 +103,11 @@ fun MatchCard(
                         Text(center, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
                             fontSize = if (bigCenter) 28.sp else 22.sp, textAlign = TextAlign.Center, maxLines = 1)
                         // bajo el marcador: «Finalizado», el minuto o «Entretiempo»
-                        val status = if (bigCenter && game != null) MatchArt.statusLine(game) else null
+                        // en vivo, el minuto avanza solo entre consultas: se vuelve a calcular cada 20 s
+                        val now = androidx.compose.runtime.produceState(System.currentTimeMillis(), game?.live, game?.at) {
+                            while (game?.live == true) { kotlinx.coroutines.delay(20_000); value = System.currentTimeMillis() }
+                        }
+                        val status = if (bigCenter && game != null) MatchArt.statusLine(game, now.value) else null
                         if (status != null) Text(status, color = if (game?.live == true) Color.White else Color(0xCCFFFFFF),
                             fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
                             lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 1)

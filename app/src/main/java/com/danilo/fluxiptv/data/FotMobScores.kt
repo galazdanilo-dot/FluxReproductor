@@ -54,7 +54,7 @@ object FotMobScores {
         val swapped = if (order != 0) order < 0 else oneTeam(g, s) < 0
         val (sh, sa) = if (swapped) s.scoreAway to s.scoreHome else s.scoreHome to s.scoreAway
         g.copy(state = if (s.finished) "post" else "in", scoreHome = "$sh", scoreAway = "$sa",
-            detail = if (s.finished) g.detail else s.minute)
+            detail = if (s.finished) g.detail else s.minute, at = System.currentTimeMillis())
     }
 
     /** 1 = un equipo igual en el mismo lado, -1 = en el lado contrario, 0 = ninguno */

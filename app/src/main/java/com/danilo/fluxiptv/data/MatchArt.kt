@@ -54,7 +54,7 @@ object MatchArt {
     private val halftimeRx = Regex("(?i)^(ht|halftime|half time|medio tiempo|entretiempo|descanso|mt)$")
 
     /** La línea bajo el marcador: «Finalizado», el minuto («56'») o «Entretiempo»; null si no ha empezado */
-    fun statusLine(g: Leagues.Game): String? {
+    fun statusLine(g: Leagues.Game, now: Long = System.currentTimeMillis()): String? {
         val d = g.detail.trim()
         return when {
             g.statusName == "STATUS_CANCELED" -> "Cancelado"
@@ -63,8 +63,23 @@ object MatchArt {
             !g.live -> null
             g.statusName == "STATUS_HALFTIME" || halftimeRx.matches(d) -> "Entretiempo"
             d.isEmpty() || d.equals("Scheduled", true) -> null
-            else -> d
+            else -> advance(d, g, now)
         }
+    }
+
+    private val minuteRx = Regex("^(\\d{1,3})'$")
+
+    /** «57'» consultado hace 2 min → «59'»; no pasa del 45' en el primer tiempo ni del 90' en el segundo */
+    private fun advance(d: String, g: Leagues.Game, now: Long): String {
+        val m = minuteRx.find(d)?.groupValues?.get(1)?.toIntOrNull() ?: return d
+        if (g.at <= 0L || now <= g.at) return d
+        val cap = when (g.statusName) {
+            "STATUS_FIRST_HALF" -> 45
+            "STATUS_SECOND_HALF", "" -> 90
+            else -> return d   // alargue, penales u otros: como vino
+        }
+        if (m >= cap) return d
+        return "${minOf(cap, m + ((now - g.at) / 60_000L).toInt())}'"
     }
 
     fun find(games: List<Leagues.Game>, title: String, start: Long): Leagues.Game? =

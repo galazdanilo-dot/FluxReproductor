@@ -37,4 +37,30 @@ class MatchStatusTest {
             "competitors":[{"homeAway":"home","score":"1","team":{"displayName":"Holstein Kiel"}},{"homeAway":"away","score":"0","team":{"displayName":"Cologne"}}]}]}]}"""
         assertEquals("STATUS_HALFTIME", Leagues.parse(body).single().statusName)
     }
+
+    private fun live(detail: String, status: String, at: Long) =
+        Leagues.Game("1", listOf("A"), listOf("B"), 0L, "in", detail, "1", "0", statusName = status, at = at)
+
+    @Test fun minuteAdvancesBetweenRefreshes() {
+        val at = 1_000_000_000L
+        val m = 60_000L
+        assertEquals("57'", MatchArt.statusLine(live("57'", "STATUS_SECOND_HALF", at), at + 30_000))
+        assertEquals("59'", MatchArt.statusLine(live("57'", "STATUS_SECOND_HALF", at), at + 2 * m + 5_000))
+        // no pasa del final de cada tiempo
+        assertEquals("45'", MatchArt.statusLine(live("43'", "STATUS_FIRST_HALF", at), at + 6 * m))
+        assertEquals("90'", MatchArt.statusLine(live("88'", "STATUS_SECOND_HALF", at), at + 6 * m))
+        // el entretiempo y los descuentos que ya trae ESPN no se tocan
+        assertEquals("Entretiempo", MatchArt.statusLine(live("HT", "STATUS_HALFTIME", at), at + 6 * m))
+        assertEquals("45'+2'", MatchArt.statusLine(live("45'+2'", "STATUS_FIRST_HALF", at), at + 3 * m))
+        // FotMob no dice el tiempo: hasta el 90'
+        assertEquals("90'", MatchArt.statusLine(live("88'", "", at), at + 4 * m))
+        assertEquals("30'", MatchArt.statusLine(live("28'", "", at), at + 2 * m))
+        // sin hora de consulta, el minuto queda como vino
+        assertEquals("57'", MatchArt.statusLine(live("57'", "STATUS_SECOND_HALF", 0L), at))
+    }
+
+    @Test fun liveGamesAreCachedShorter() {
+        assertEquals(90_000L, Leagues.cacheAge(listOf(live("57'", "STATUS_SECOND_HALF", 1L))))
+        assertEquals(5 * 60_000L, Leagues.cacheAge(listOf(g("post", "F", "STATUS_FULL_TIME"))))
+    }
 }

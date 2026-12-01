@@ -75,6 +75,8 @@ object Leagues {
         val broadcasts: List<String> = emptyList(),
         /** estado de ESPN ("STATUS_HALFTIME", "STATUS_FULL_TIME"…): distingue el entretiempo del minuto */
         val statusName: String = "",
+        /** cuándo se consultó (ms): el minuto de la tarjeta avanza desde ahí hasta la próxima consulta */
+        val at: Long = 0L,
     ) {
         val live get() = state == "in"
         val done get() = state == "post"
@@ -123,7 +125,7 @@ object Leagues {
         val all = ArrayList<Game>()
         for (id in league.id.split(',')) for (d in days) {
             val key = "$id|$d"
-            val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }?.second }
+            val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < cacheAge(it.second) }?.second }
             if (hit != null) { all += hit; continue }
             val body = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(12_000) {
@@ -143,6 +145,9 @@ object Leagues {
         }
         return pick(all.distinctBy { it.id }, from, to)
     }
+
+    /** Cuánto sirve lo guardado: 90 s si hay partidos en juego (los marcadores llegan en ~2 min), si no 5 min */
+    internal fun cacheAge(games: List<Game>): Long = if (games.any { it.live }) 90_000L else 5 * 60_000L
 
     private fun pick(l: List<Game>, from: Long, to: Long) = l.filter { it.start in from until to }.sortedBy { it.start }
 
@@ -230,6 +235,7 @@ object Leagues {
                     (0 until b.length()).flatMap { j -> b.optJSONObject(j)?.optJSONArray("names")?.let { n -> (0 until n.length()).map { n.optString(it) } }.orEmpty() }
                 }.orEmpty().filter { it.isNotBlank() },
                 type?.optString("name").orEmpty(),
+                System.currentTimeMillis(),
             )
         }
         return out
