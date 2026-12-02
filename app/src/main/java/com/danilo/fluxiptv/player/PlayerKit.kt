@@ -38,6 +38,13 @@ import com.danilo.fluxiptv.ui.moderna.ModernFonts
 
 /** Textos del reproductor (sin pantalla, se prueban aparte) */
 object PlayerLook {
+    /** «Lista · Sección» del canal que se ve; sin sección conocida, solo la lista */
+    fun sourceLabel(playlist: String, category: String?): String {
+        fun clean(x: String) = x.trim().replace(Regex("\\s+"), " ")
+        val c = category?.let(::clean).orEmpty()
+        return if (c.isEmpty()) clean(playlist) else "${clean(playlist)} · $c"
+    }
+
     /** «Quedan 25 min» / «Quedan 1 h 5 min» hasta [stop] */
     fun left(stop: Long, t: Long): String {
         val m = ((stop - t) / 60_000).coerceAtLeast(0)

@@ -458,6 +458,12 @@ private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
                     parts?.flag?.let { Spacer(Modifier.width(10.dp)); Text(it, fontSize = if (wide) 22.sp else 16.sp) }
                     if (wide) a.qualityTags.forEach { t -> Spacer(Modifier.width(8.dp)); QualityTag(t) }
                 }
+                // de qué lista y sección es el canal
+                a.sourceLabel?.let { src ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(src, color = ModernColors.TextDim, fontSize = if (wide) 15.sp else 12.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LiveBadge(a)

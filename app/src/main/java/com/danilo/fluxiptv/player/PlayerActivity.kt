@@ -86,6 +86,8 @@ class PlayerActivity : ComponentActivity() {
     internal var controllerVisible by mutableStateOf(false)
     internal var numberInput by mutableStateOf("")
     internal var nowNext by mutableStateOf<List<Program>>(emptyList())
+    /** «Lista · Sección» del canal que se ve (en la lista maestra, la lista de donde viene de verdad) */
+    internal var sourceLabel by mutableStateOf<String?>(null)
     internal var nowPlayingMap by mutableStateOf<Map<String, Program>>(emptyMap())
     internal var techInfo by mutableStateOf("")
     /** Etiquetas del cartel del canal: "FHD", "50 fps", "HEVC", "5.1", "Español" */
@@ -278,7 +280,7 @@ class PlayerActivity : ComponentActivity() {
         if (topBarActive) { topBarActive = false; playerView.controllerShowTimeoutMs = 4000 }
         playerView.hideController()
         refreshFav()
-        current?.let { if (it.isLive) loadNowNext(it) }
+        current?.let { if (it.isLive) loadNowNext(it); loadSource(it) }
         quickOpen = true
         setOverlayFocusable(true)
     }
@@ -858,7 +860,7 @@ class PlayerActivity : ComponentActivity() {
         castTarget?.let { d ->
             player?.stop()
             if (item.isLive) {
-                showBannerFor(4500); loadNowNext(item)
+                showBannerFor(4500); loadNowNext(item); loadSource(item)
                 item.stream?.let { app.userStore.addRecent(playlist.id, it.streamId) }
             }
             castTo(d)
@@ -892,7 +894,7 @@ class PlayerActivity : ComponentActivity() {
         }
         if (!item.isLive) maybeResume(item)
         if (item.isLive) {
-            showBannerFor(4500); loadNowNext(item)
+            showBannerFor(4500); loadNowNext(item); loadSource(item)
             item.stream?.let { app.userStore.addRecent(playlist.id, it.streamId) }
         }
         playerView.requestFocus()
@@ -1085,7 +1087,7 @@ class PlayerActivity : ComponentActivity() {
         lastZapAt = now
         if (!app.prefs.current.fastZap || !rapid || castTarget != null) { play(n); return }
         zapPreview = n
-        items.getOrNull(n)?.let { loadNowNext(it) }
+        items.getOrNull(n)?.let { loadNowNext(it); loadSource(it) }
         showBannerFor(4500)
         zapJob?.cancel()
         zapJob = lifecycleScope.launch { delay(550); play(n) }
@@ -2079,6 +2081,19 @@ class PlayerActivity : ComponentActivity() {
     }
 
     // ------------------------------------------------------------------ EPG / UI
+
+    private fun loadSource(item: PlayItem) {
+        val st = item.stream ?: run { sourceLabel = null; return }
+        lifecycleScope.launch {
+            sourceLabel = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val (rp, rs) = app.repo.resolve(playlist, st)
+                    val cat = app.repo.library.categoriesOf(rp.id, rs.kind).firstOrNull { it.categoryId == rs.categoryId }?.name
+                    PlayerLook.sourceLabel(rp.name, cat)
+                }
+            }.getOrNull()
+        }
+    }
 
     private fun loadNowNext(item: PlayItem) {
         val epg = item.epgId ?: run { nowNext = emptyList(); return }

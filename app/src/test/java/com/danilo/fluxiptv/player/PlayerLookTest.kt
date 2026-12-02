@@ -15,4 +15,13 @@ class PlayerLookTest {
         assertEquals(1f, PlayerLook.progress(0, 100, 500), 0.001f)
         assertEquals(0f, PlayerLook.progress(100, 100, 50), 0.001f)
     }
+
+    @Test fun sourceLabelShowsListAndSection() {
+        org.junit.Assert.assertEquals("Xdgo · DEPORTES CHILE", PlayerLook.sourceLabel(" Xdgo ", "DEPORTES CHILE"))
+        // sin sección conocida, solo la lista
+        org.junit.Assert.assertEquals("Latinostream", PlayerLook.sourceLabel("Latinostream", null))
+        org.junit.Assert.assertEquals("Latinostream", PlayerLook.sourceLabel("Latinostream", "  "))
+        // los adornos de las secciones («|DEP| ▸ ...») se dejan como vienen, sin espacios de más
+        org.junit.Assert.assertEquals("Stejar · SP: CL", PlayerLook.sourceLabel("Stejar", " SP:  CL "))
+    }
 }
