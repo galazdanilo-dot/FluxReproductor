@@ -84,7 +84,8 @@ fun HomeScreen(vm: MainViewModel) {
                 set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
                 set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
             }.timeInMillis
-            val got = try { com.danilo.fluxiptv.data.Leagues.allGames(day - 6 * 3_600_000L, day + 30 * 3_600_000L) } catch (_: Exception) { emptyList() }
+            val got = try { com.danilo.fluxiptv.data.Leagues.allGames(day - 6 * 3_600_000L, day + 30 * 3_600_000L) } catch (_: Exception) { emptyList() } +
+                chileExtra(day - 6 * 3_600_000L, day + 30 * 3_600_000L)
             if (got.isNotEmpty()) value = got
             kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 10 * 60_000L)
         }
@@ -135,7 +136,8 @@ fun HomeScreen(vm: MainViewModel) {
         if (teamDays.isEmpty()) return@produceState
         kotlinx.coroutines.delay(4_000)
         while (true) {
-            val got = teamDays.flatMap { d -> try { com.danilo.fluxiptv.data.Leagues.allGames(d, d + 86_400_000L) } catch (_: Exception) { emptyList() } }
+            val got = teamDays.flatMap { d -> try { com.danilo.fluxiptv.data.Leagues.allGames(d, d + 86_400_000L) } catch (_: Exception) { emptyList() } +
+                chileExtra(d, d + 86_400_000L) }
             if (got.isNotEmpty()) value = got
             kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 15 * 60_000L)
         }
@@ -540,3 +542,12 @@ private fun PosterMini(vm: MainViewModel, s: Stream, series: Boolean, modifier: 
         }
     }
 }
+
+/**
+ * Lo chileno que ESPN no trae, de 365Scores: la Primera B y el básquetbol (Liga Nacional). Va después
+ * de ESPN, así que un partido que está en los dos usa el de ESPN.
+ */
+private suspend fun chileExtra(from: Long, to: Long): List<com.danilo.fluxiptv.data.Leagues.Game> = try {
+    val S = com.danilo.fluxiptv.data.Scores365
+    S.games(S.FOOTBALL, from, to, 2 * 60_000L) + S.games(S.BASKETBALL, from, to, 2 * 60_000L)
+} catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
