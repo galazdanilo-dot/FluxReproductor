@@ -31,6 +31,30 @@ object XtreamApi {
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
+    /**
+     * Lista M3U que en verdad es una cuenta Xtream («…/get.php?username=…&password=…»): la misma lista
+     * como Xtream (carga más rápido, trae portadas, guía y repeticiones). Null si es un M3U común.
+     */
+    fun asXtream(p: Playlist): Playlist? {
+        if (p.type != PlaylistType.M3U) return null
+        val uri = runCatching { java.net.URI(p.url.trim()) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme != "http" && scheme != "https" || uri.host.isNullOrBlank()) return null
+        val path = uri.rawPath.orEmpty()
+        if (!path.endsWith("/get.php")) return null
+        val q = uri.rawQuery.orEmpty().split('&').mapNotNull {
+            val i = it.indexOf('=')
+            if (i <= 0) null else it.substring(0, i).lowercase() to runCatching { java.net.URLDecoder.decode(it.substring(i + 1), "UTF-8") }.getOrDefault("")
+        }.toMap()
+        val user = q["username"].orEmpty(); val pass = q["password"].orEmpty()
+        if (user.isBlank() || pass.isBlank()) return null
+        val port = if (uri.port > 0) ":${uri.port}" else ""
+        val server = "$scheme://${uri.host}$port${path.removeSuffix("/get.php")}"
+        // la guía xmltv.php de esta misma cuenta: Xtream la pone sola
+        val epg = p.epgUrl.takeUnless { it.contains("/xmltv.php") && runCatching { java.net.URI(it.trim()).host }.getOrNull() == uri.host }.orEmpty()
+        return p.copy(type = PlaylistType.XTREAM, url = server, username = user, password = pass, epgUrl = epg)
+    }
+
     // ---------------------------------------------------------------------------------
 
     data class RawCategory(val id: String, val name: String)

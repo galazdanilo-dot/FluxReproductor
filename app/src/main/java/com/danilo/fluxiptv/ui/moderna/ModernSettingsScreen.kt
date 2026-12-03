@@ -238,6 +238,8 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
     var failed by remember { mutableStateOf(false) }
     var hidden by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<Playlist?>(null) }
+    var toXtream by remember { mutableStateOf<Playlist?>(null) }
+    val convScope = androidx.compose.runtime.rememberCoroutineScope()
     val list = playlists.orEmpty()
     val cur = active
     if (cur == null) SGroup("Lista en uso") { SNote("Todavía no hay una lista en uso.") }
@@ -266,6 +268,9 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
             }
             SRow("Organizar categorías", sub = "Ordenar, ocultar o bloquear con PIN", chevron = true, onClick = a.onOrganize)
             if (cur.type != PlaylistType.MASTER) SRow("Editar lista", chevron = true) { a.onEdit(cur) }
+            // M3U que es una cuenta Xtream (get.php): se puede pasar a Xtream
+            if (com.danilo.fluxiptv.data.XtreamApi.asXtream(cur) != null)
+                SRow("Pasar a Xtream", sub = "Carga más rápido y trae portadas, guía y repeticiones") { toXtream = cur }
         }
         SGroup("Canales") {
             SRow("Ordenar favoritos", chevron = true) { favOrg = true }
@@ -297,6 +302,24 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
         onDelete = { confirmDelete = it }, onClose = { listsOpen = false },
     )
     if (pluginsOpen) PluginsDialog(vm) { pluginsOpen = false }
+    toXtream?.let { p ->
+        AlertDialog(
+            onDismissRequest = { toXtream = null },
+            title = { Text("Pasar a Xtream") },
+            text = { Text("«${p.name.trim()}» es una cuenta Xtream. Como Xtream carga más rápido y trae portadas, guía y repeticiones. " +
+                "La lista se vuelve a descargar, y puede que se pierdan sus favoritos, recientes y «Continuar viendo».") },
+            confirmButton = { TvButton(onClick = {
+                toXtream = null
+                convScope.launch {
+                    val err = vm.repo.convertToXtream(p)
+                    android.widget.Toast.makeText(ctx, err?.let { "No se pudo pasar a Xtream: $it" } ?: "Lista pasada a Xtream. Actualizando…",
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
+            }) { Text("Pasar a Xtream") } },
+            dismissButton = { TvButton(onClick = { toXtream = null }) { Text("Cancelar") } },
+            containerColor = Color(0xFF1C2230),
+        )
+    }
     confirmDelete?.let { p ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },

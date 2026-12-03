@@ -131,9 +131,29 @@ class Repository(
     // ------------------------------------------------------------------ listas
 
     suspend fun addPlaylist(p: Playlist): Long = withContext(Dispatchers.IO) {
-        val id = db.playlists().insert(p)
+        val id = db.playlists().insert(preferXtream(p))
         prefs.update { it.copy(activePlaylistId = id) }
         id
+    }
+
+    /**
+     * Un M3U que es una cuenta Xtream (get.php) se guarda como Xtream, si el servidor responde a la
+     * cuenta; si no, queda como M3U (nunca una lista que no ande).
+     */
+    suspend fun preferXtream(p: Playlist): Playlist {
+        val x = XtreamApi.asXtream(p) ?: return p
+        val err = runCatching { test(x) }.getOrElse { it.message ?: "error" }
+        android.util.Log.i("FluxSync", "M3U «${p.name.trim()}» como Xtream: ${err ?: "sí"}")
+        return if (err == null) x else p
+    }
+
+    /** Pasa a Xtream una lista M3U ya guardada (mismo número de lista). Devuelve el error o null. */
+    suspend fun convertToXtream(p: Playlist): String? = withContext(Dispatchers.IO) {
+        val x = XtreamApi.asXtream(p) ?: return@withContext "Esta lista no es una cuenta Xtream"
+        test(x)?.let { return@withContext it }
+        db.playlists().upsert(x.copy(lastUpdated = 0, lastEpgUpdated = 0))
+        refreshIfNeeded(p.id, force = true)
+        null
     }
 
     suspend fun updatePlaylist(p: Playlist) = withContext(Dispatchers.IO) { db.playlists().upsert(p) }
