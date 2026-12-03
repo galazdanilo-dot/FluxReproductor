@@ -8,3 +8,6 @@ local.properties
 .DS_Store
 captures/
 .superpowers/
+
+# notas privadas (IPs de las TVs): no van al repositorio público
+NOTAS.md
