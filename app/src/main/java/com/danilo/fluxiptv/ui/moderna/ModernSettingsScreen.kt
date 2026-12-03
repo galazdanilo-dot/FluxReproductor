@@ -416,7 +416,7 @@ private fun PlayerSection(vm: MainViewModel, a: SettingsActions) {
                 BufferProfile.MAX to "Máximo (internet inestable)"),
             s.bufferProfile, sub = "Más alto = menos cortes, cambio de canal un poco más lento",
         ) { b -> vm.prefs.update { it.copy(bufferProfile = b) } }
-        SToggle("Ajuste de cuadros (AFR)", s.afr, sub = "Cambia la TV a 50 o 60 Hz según el canal") { v -> vm.prefs.update { it.copy(afr = v) } }
+        SToggle("Ajuste de cuadros (AFR)", s.afr, sub = "Cambia la TV a 24 Hz en películas y a 50 o 60 Hz en vivo, según lo que se ve") { v -> vm.prefs.update { it.copy(afr = v) } }
         SToggle("Volumen parejo entre canales", s.leveler) { v -> vm.prefs.update { it.copy(leveler = v) } }
     }
     SGroup("Subtítulos", note = "Automáticos: con audio en inglés se ponen solos en español. Sin clave de OpenSubtitles solo se usan los que trae el video.") {
