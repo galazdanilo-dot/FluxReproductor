@@ -45,6 +45,12 @@ object PlayerLook {
         return if (c.isEmpty()) clean(playlist) else "${clean(playlist)} · $c"
     }
 
+    /**
+     * La película llegó al final (o a los créditos: hasta 5 min antes). Sin duración conocida se da
+     * por terminada. Si el servidor corta antes, no: el reproductor no se cierra solo.
+     */
+    fun reachedEnd(pos: Long, dur: Long): Boolean = dur <= 0 || pos >= dur - 5 * 60_000L
+
     /** «Quedan 25 min» / «Quedan 1 h 5 min» hasta [stop] */
     fun left(stop: Long, t: Long): String {
         val m = ((stop - t) / 60_000).coerceAtLeast(0)

@@ -24,4 +24,17 @@ class PlayerLookTest {
         // los adornos de las secciones («|DEP| ▸ ...») se dejan como vienen, sin espacios de más
         org.junit.Assert.assertEquals("Stejar · SP: CL", PlayerLook.sourceLabel("Stejar", " SP:  CL "))
     }
+
+    // al terminar una película (o el último episodio) se vuelve a su ficha; si el servidor corta
+    // antes del final, no se cierra el reproductor (03/12/2026)
+    @Test fun endedMovieGoesBackToDetail() {
+        val m = 60_000L
+        org.junit.Assert.assertTrue(PlayerLook.reachedEnd(pos = 120 * m, dur = 120 * m))
+        // los créditos: unos minutos antes también cuenta
+        org.junit.Assert.assertTrue(PlayerLook.reachedEnd(pos = 117 * m, dur = 120 * m))
+        // sin duración conocida: se da por terminada
+        org.junit.Assert.assertTrue(PlayerLook.reachedEnd(pos = 50 * m, dur = -1L))
+        // cortada a la mitad: no
+        org.junit.Assert.assertFalse(PlayerLook.reachedEnd(pos = 60 * m, dur = 120 * m))
+    }
 }

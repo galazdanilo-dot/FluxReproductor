@@ -1284,6 +1284,8 @@ class PlayerActivity : ComponentActivity() {
                             lifecycleScope.launch { app.repo.progress.save(WatchProgress(playlist.id, k, item.title, d, d, System.currentTimeMillis())) }
                         }
                         if (index < items.size - 1 && item.stream == null && !nextEpCancelled) play(index + 1) // siguiente episodio
+                        // película o último episodio terminado: vuelve a su ficha
+                        else if (PlayerLook.reachedEnd(player?.currentPosition ?: 0L, player?.duration?.takeIf { it != C.TIME_UNSET } ?: -1L)) finish()
                     }
                 }
                 else -> Unit
