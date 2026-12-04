@@ -39,6 +39,18 @@ class DeepLinkActivity : Activity() {
             }
             finish(); return
         }
+        // tarjeta de «Continuar viendo» de Google TV: sigue la película o el episodio donde quedó
+        val key = uri?.getQueryParameter("key")
+        if (uri?.authority == "resume" && pid != null && !key.isNullOrBlank()) {
+            val info = app.userStore.resume(pid, key)
+            val title = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.repo.progress.get(pid, key)?.title }.getOrNull() }
+            if (info != null) {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                PlayerActivity.startQueue(this, pid, listOf(title ?: ""), listOf(info.url), listOf(key), 0, info.logo,
+                    info.altUrl?.let { listOf(it) })
+            } else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish(); return
+        }
         if (uri?.authority == "play" && pid != null && sid != null && cat != null) {
             startActivity(PlayerActivity.intentFor(this, pid, Kind.LIVE, cat, sid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else if (lastSid != null) {

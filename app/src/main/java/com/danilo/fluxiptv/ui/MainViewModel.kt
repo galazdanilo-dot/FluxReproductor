@@ -763,6 +763,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .debounce(1500)
                 .collect { (p, favs) -> if (p != null) com.danilo.fluxiptv.data.TvHome.sync(getApplication(), p.id, favs) }
         }
+        // Películas y episodios a medias -> «Continuar viendo» del inicio de Google TV
+        viewModelScope.launch {
+            combine(active, continueWatching) { p, c -> p to c }
+                .debounce(3000)
+                .collect { (p, items) ->
+                    if (p != null) com.danilo.fluxiptv.data.TvHome.syncWatchNext(getApplication(), p.id, items.map {
+                        com.danilo.fluxiptv.data.TvHome.Resume(it.progress.key, it.progress.title, it.info.logo,
+                            it.progress.positionMs, it.progress.durationMs, it.progress.updatedAt)
+                    })
+                }
+        }
         // Al terminar de bajar la guía, refresca "ahora en emisión"
         viewModelScope.launch {
             sync.map { it.epgRunning }.distinctUntilChanged().collect { running ->
