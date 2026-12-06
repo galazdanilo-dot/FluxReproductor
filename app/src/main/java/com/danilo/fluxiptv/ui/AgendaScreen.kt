@@ -33,87 +33,14 @@ import com.danilo.fluxiptv.player.PlayerActivity
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.launch
 
-/** Detalle de un partido: canales para verlo, recordatorio y grabar (también se abre desde el Inicio) */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun MatchDialog(vm: MainViewModel, m: AgendaItem, onClose: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val askNotif = rememberNotificationPermission()
-    val t = System.currentTimeMillis()
-    val live = m.start <= t && m.stop > t
-    val first = bestChannel(m)
-    val remTick by Reminders.changes.collectAsState()
-    val hasRem = remember(remTick) { Reminders.has(ctx, first.program.playlistId, first.sStreamId, m.start) }
-
-    fun play(h: ProgramHit) {
-        scope.launch {
-            val s = vm.repo.library.listByIds(h.program.playlistId, Kind.LIVE, listOf(h.sStreamId)).firstOrNull()
-            if (s != null) PlayerActivity.startStream(ctx, s, s.categoryId)
-        }
-        onClose()
-    }
-
-    AlertDialog(
-        onDismissRequest = onClose,
-        containerColor = FluxColors.Surface,
-        title = { Text(m.title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                Text("${dayLabel(m.start)} ${hhmm(m.start)} - ${hhmm(m.stop)}", color = FluxColors.Accent, fontSize = 13.sp)
-                if (hasRem) Text("🔔 Te avisaremos ${Reminders.LEAD_MIN} min antes", color = FluxColors.Good, fontSize = 12.sp)
-                Spacer(Modifier.height(10.dp))
-                Text(if (live) "Ver ahora en:" else "Se transmite en:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
-                // canales de varias listas (Tu equipo): agrupados por lista, la que está en uso primero
-                val byList = m.channels.groupBy { it.program.playlistId }
-                byList.forEach { (pid, chans) ->
-                    if (byList.size > 1) Text(vm.playlistName(pid), color = FluxColors.Accent, fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-                    // un renglón por canal; sus versiones (4K/FHD/HD/op2) como botones, la mejor primero
-                    chans.sortedByDescending { channelScore(it) }.groupBy { Variants.base(it.sName) }.values
-                        .take(if (byList.size > 1) 10 else 20).forEach { versions ->
-                        val sorted = versions.sortedByDescending { Variants.rank(it.sName) }
-                        val base = channelName(sorted.first().sName)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(bottom = 6.dp)) {
-                            if (sorted.size == 1) TvButton(onClick = { play(sorted.first()) }) { Text("${sorted.first().sNum} · ${sorted.first().sName}", fontSize = 13.sp) }
-                            else {
-                                Text(base, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
-                                sorted.forEach { h -> TvButton(onClick = { play(h) }) { Text(versionLabel(h.sName), fontSize = 13.sp) } }
-                            }
-                            // de dónde salió el canal (página, FotMob, canal-evento, guía o canal probable)
-                            Text(sorted.map { sourceLabel(it) }.distinct().joinToString(" · "), color = FluxColors.TextDim, fontSize = 11.sp,
-                                modifier = Modifier.align(androidx.compose.ui.Alignment.CenterVertically))
-                        }
-                    }
-                }
-                // la descripción de la guía (la de la página solo repite la fuente, que ya sale en cada canal)
-                first.program.desc?.takeIf { first.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.WEB_EPG }
-                    ?.let { Spacer(Modifier.height(10.dp)); Text(it, color = FluxColors.TextDim, fontSize = 13.sp) }
-            }
-        },
-        confirmButton = {
-            Row {
-                RecordButton(first.program.playlistId, first.sStreamId, first.sName, m.title, m.start, m.stop)
-                if (!live) TvButton(onClick = {
-                    askNotif()
-                    Reminders.toggle(ctx, Reminder(first.program.playlistId, first.sStreamId, first.sCategoryId, m.start, m.title, first.sName))
-                }) { Text(if (hasRem) "Quitar aviso" else "🔔 Recordarme") }
-            }
-        },
-        dismissButton = { TvButton(onClick = onClose) { Text("Cerrar") } },
-    )
-}
-
 private val eventTimeRx = Regex("\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?\\s*[-|,·]?\\s*\\d{1,2}[:h]\\d{2}")
 
 /** Nombre del canal sin la fecha/hora de los canales-evento ni marcas de calidad, para mostrar */
-private fun channelName(name: String): String =
+internal fun channelName(name: String): String =
     Variants.base(name.replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
 
 /** Lo que distingue a una versión del canal: "D.SPORTS 1 *HD | op2" -> "HD op2" */
-private fun versionLabel(name: String): String {
+internal fun versionLabel(name: String): String {
     val base = Variants.base(name).split(' ').toSet()
     return name.uppercase().split(com.danilo.fluxiptv.data.Rx.versionSplit).filter { it.isNotEmpty() && it !in base }
         .joinToString(" ") { if (it.startsWith("OP")) it.lowercase() else it }.ifEmpty { "Ver" }
@@ -146,6 +73,20 @@ internal fun sourceLabel(h: ProgramHit): String = when (h.program.channelEpgId) 
         ?.let { if (it.startsWith("canal probable")) "canal probable (TNT da los de NBC)" else it } ?: "según la página de partidos"
     else -> "según la guía"
 }
+
+/**
+ * Los canales de la ficha del partido: por lista (la que está en uso primero, después en el orden de
+ * [listOrder]); en cada lista, un grupo por canal con sus versiones (FHD/HD/op2, la mejor primero) y los
+ * grupos de la mejor señal a la peor.
+ */
+internal fun channelRows(hits: List<ProgramHit>, activeId: Long?, listOrder: Map<Long, Int>): List<Pair<Long, List<List<ProgramHit>>>> =
+    hits.groupBy { it.program.playlistId }.toList()
+        .sortedWith(compareBy<Pair<Long, List<ProgramHit>>>({ if (it.first == activeId) 0 else 1 }, { listOrder[it.first] ?: Int.MAX_VALUE }))
+        .map { (pid, chans) ->
+            pid to chans.groupBy { Variants.base(it.sName) }.values
+                .map { v -> v.sortedByDescending { Variants.rank(it.sName) } }
+                .sortedByDescending { g -> g.maxOf { channelScore(it) } }
+        }
 
 /** La mejor señal del partido (la que abre OK) */
 internal fun bestChannel(m: AgendaItem): ProgramHit = m.channels.maxBy { channelScore(it) }

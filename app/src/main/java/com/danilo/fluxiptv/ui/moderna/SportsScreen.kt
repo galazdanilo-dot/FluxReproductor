@@ -46,7 +46,6 @@ import com.danilo.fluxiptv.data.SportsBoard
 import com.danilo.fluxiptv.player.PlayerActivity
 import com.danilo.fluxiptv.ui.FocusBox
 import com.danilo.fluxiptv.ui.MainViewModel
-import com.danilo.fluxiptv.ui.MatchDialog
 import com.danilo.fluxiptv.ui.Perf
 import com.danilo.fluxiptv.ui.bestChannel
 import com.danilo.fluxiptv.ui.dayLabel
@@ -79,7 +78,7 @@ fun SportsScreen(vm: MainViewModel) {
     LaunchedEffect(Unit) { SportsPrefs.load(ctx) }
     var day by remember { mutableStateOf(SportsDay.TODAY) }
     var rows by remember { mutableStateOf<List<SportsBoard.Row>?>(null) }
-    var detail by remember { mutableStateOf<AgendaItem?>(null) }
+    var detail by remember { mutableStateOf<SportsBoard.Card?>(null) }
     val active by vm.active.collectAsState()
     val sync by vm.sync.collectAsState()
     val webVer by vm.webAgendaVersion.collectAsState()
@@ -159,24 +158,11 @@ fun SportsScreen(vm: MainViewModel) {
     fun open(c: SportsBoard.Card) {
         val m = c.item
         val now = System.currentTimeMillis()
-        if (m == null) {
-            val g = c.game
-            if (day == SportsDay.YESTERDAY || g == null || g.done || mosaic) {
-                Toast.makeText(ctx, if (day == SportsDay.YESTERDAY) g?.detail?.ifBlank { null } ?: "Partido terminado"
-                    else if (g?.done == true) "Partido terminado" else "No encontré este partido en tus listas", Toast.LENGTH_SHORT).show()
-                return
-            }
-            // sin canal: a Buscar con el equipo ya escrito (canales, canales-evento y la guía), para elegirlo a mano
-            val term = SportsBoard.searchTerm(g)
-            Toast.makeText(ctx, "No le encontré canal: busca «$term» en tus listas", Toast.LENGTH_SHORT).show()
-            vm.query.value = term
-            vm.section.value = com.danilo.fluxiptv.ui.Section.SEARCH
-            return
-        }
-        val best = bestChannel(m)
-        val live = (c.game?.live == true) || (m.start <= now && m.stop > now)
         if (mosaic) {
+            val live = (c.game?.live == true) || (m != null && m.start <= now && m.stop > now)
+            val best = m?.let { bestChannel(it) }
             when {
+                best == null -> Toast.makeText(ctx, "No encontré este partido en tus listas", Toast.LENGTH_SHORT).show()
                 !live -> Toast.makeText(ctx, "Ese partido todavía no empieza", Toast.LENGTH_SHORT).show()
                 best.sStreamId in picked -> picked.remove(best.sStreamId)
                 picked.size < 4 -> picked.add(best.sStreamId)
@@ -184,19 +170,10 @@ fun SportsScreen(vm: MainViewModel) {
             }
             return
         }
-        // OK: la ventana del partido con sus canales de todas las listas (la lista en uso primero);
-        // desde ahí se elige cuál ver o se activa «Recordarme»
-        detail = m
-        val g = c.game ?: return
-        scope.launch {
-            val d = ((g.start - dayStart(0)) / 86_400_000L).toInt().coerceAtLeast(0)
-            val more = runCatching { vm.gamesChannels(listOf(g), d, guide = true)[g.id] }.getOrNull().orEmpty()
-            val act = active?.id
-            val all = (m.channels + more).distinctBy { it.program.playlistId to it.sStreamId }
-                .sortedByDescending { it.program.playlistId == act }
-            if (all.size > m.channels.size && detail === m) detail = m.copy(channels = all)
-        }
+        // OK: la ficha del partido (también Ayer, terminados y sin canal); la ficha busca más canales en la guía
+        detail = c
     }
+
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +242,7 @@ fun SportsScreen(vm: MainViewModel) {
                                     },
                                     dim = m == null && day != SportsDay.YESTERDAY, mark = mark,
                                     onClick = { open(c) },
-                                    onLongClick = m?.let { { detail = it } },
+                                    onLongClick = { open(c) },
                                 )
                             }
                         }
@@ -274,7 +251,7 @@ fun SportsScreen(vm: MainViewModel) {
             }
         }
     }
-    detail?.let { m -> MatchDialog(vm, m) { detail = null } }
+    detail?.let { c -> MatchScreen(vm, c.item, c.game) { detail = null } }
 }
 
 /** Botón píldora de la barra de Deportes (blanco si está elegido) */

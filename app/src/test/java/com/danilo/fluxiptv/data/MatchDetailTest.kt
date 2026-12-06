@@ -63,6 +63,12 @@ class MatchDetailTest {
         assertTrue(pos.homeShare in 0.42f..0.44f)
     }
 
+    /** En vivo la ficha refresca el marcador con estos datos */
+    @Test fun scoresAndClock() {
+        assertEquals("3", espn.scoreHome); assertEquals("0", espn.scoreAway); assertEquals("F", espn.clock)
+        assertEquals("1", s365.scoreHome); assertEquals("5", s365.scoreAway); assertEquals("Final", s365.clock)
+    }
+
     @Test fun emptyJsonGivesNoTabs() {
         for (d in listOf(MatchDetail.parseEspn("{}", null, null), MatchDetail.parse365("{}", null, null))) {
             assertTrue(d.stats.isEmpty())

@@ -164,16 +164,9 @@ fun HomeScreen(vm: MainViewModel) {
         val all = (m.channels + more).distinctBy { it.program.playlistId to it.sStreamId }
         return if (all.size == m.channels.size) m else m.copy(channels = all)
     }
-    var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.danilo.fluxiptv.data.AgendaItem?>(null) }
-    teamDetail?.let { m -> MatchDialog(vm, m) { teamDetail = null } }
-    // partido: abre el mejor canal (Chile, FHD…), como en la Agenda; si no se encuentra, el detalle
-    val playMatch: (com.danilo.fluxiptv.data.AgendaItem) -> Unit = { m ->
-        val best = teamChannel(m, active?.id)   // de tu lista en uso si lo tiene; si no, de otra
-        scope.launch {
-            val st = vm.repo.library.listByIds(best.program.playlistId, com.danilo.fluxiptv.data.Kind.LIVE, listOf(best.sStreamId)).firstOrNull()
-            if (st != null) PlayerActivity.startStream(ctx, st, st.categoryId) else teamDetail = m
-        }
-    }
+    // OK en una tarjeta de partido: la ficha (escudos, todos los canales, estadísticas, tabla), también en vivo
+    var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<com.danilo.fluxiptv.data.AgendaItem, com.danilo.fluxiptv.data.Leagues.Game?>?>(null) }
+    teamDetail?.let { (m, g) -> com.danilo.fluxiptv.ui.moderna.MatchScreen(vm, m, g) { teamDetail = null } }
     val storeTick by vm.store.changes.collectAsState()
     val nextEp = androidx.compose.runtime.remember(storeTick, active?.id) { active?.id?.let { vm.store.nextEp(it) } }
 
@@ -256,10 +249,7 @@ fun HomeScreen(vm: MainViewModel) {
                             },
                             // en vivo y en una sola lista: directo al mejor canal; si no, el detalle
                             // (los canales de cada lista, aviso, grabar)
-                            onClick = {
-                                val oneList = m.channels.map { it.program.playlistId }.distinct().size == 1
-                                if (oneList && m.start <= t && m.stop > t) playMatch(m) else teamDetail = m
-                            },
+                            onClick = { teamDetail = m to game },
                             dateLabel = if (day == "Hoy") null else day,
                         )
                     }
@@ -323,7 +313,7 @@ fun HomeScreen(vm: MainViewModel) {
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
                             title = m.title, start = m.start, live = live, game = game,
                             channel = bestChannel(m).sName,
-                            onClick = { if (m.start <= t && m.stop > t) playMatch(m) else teamDetail = m },
+                            onClick = { teamDetail = m to game },
                         )
                     }
                     item(key = "pm_all") {

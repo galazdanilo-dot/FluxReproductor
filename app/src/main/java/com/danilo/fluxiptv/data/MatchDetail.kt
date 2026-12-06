@@ -22,7 +22,11 @@ object MatchDetail {
         val pos: Int, val team: String, val logo: String?, val pj: Int, val g: Int, val e: Int, val p: Int,
         val dg: Int, val pts: Int, val zone: Int?, val highlight: Boolean,
     )
-    data class Detail(val home: Side, val away: Side, val stats: List<Stat>, val table: List<Row>, val tableName: String?)
+    /** [scoreHome]/[scoreAway]/[clock]: el marcador al momento de la consulta (la ficha lo refresca en vivo) */
+    data class Detail(
+        val home: Side, val away: Side, val stats: List<Stat>, val table: List<Row>, val tableName: String?,
+        val scoreHome: String? = null, val scoreAway: String? = null, val clock: String? = null,
+    )
 
     private val noSide = Side(null, emptyList(), null, emptyList())
 
@@ -69,7 +73,10 @@ object MatchDetail {
                 s["ties"] ?: 0, s["losses"] ?: 0, s["pointDifferential"] ?: 0, s["points"] ?: 0, null,
                 e.optString("id").let { it.isNotEmpty() && (it == homeId || it == awayId) })
         }
-        return Detail(side(homeId), side(awayId), stats, table, group?.optString("header")?.ifBlank { null })
+        fun score(id: String?) = objs(comps).firstOrNull { it.optJSONObject("team")?.optString("id") == id }?.optString("score")?.ifBlank { null }
+        val status = d.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)?.optJSONObject("status")?.optJSONObject("type")
+        return Detail(side(homeId), side(awayId), stats, table, group?.optString("header")?.ifBlank { null },
+            score(homeId), score(awayId), status?.optString("shortDetail")?.ifBlank { null })
     }
 
     /** ESPN usa «A» para el arquero y para el delantero: el primero de los titulares es el arquero */
@@ -127,7 +134,10 @@ object MatchDetail {
                 r.optInt("gamesWon"), r.optInt("gamesEven"), r.optInt("gamesLost"), dg, r.optDouble("points", 0.0).toInt(),
                 r.optInt("destinationNum", 0).takeIf { it > 0 }, c?.optInt("id").let { it != null && (it == homeId || it == awayId) })
         }
-        return Detail(side(homeC), side(awayC), statList, tableRows, st?.optString("displayName")?.ifBlank { null })
+        fun score(c: JSONObject?) = c?.optDouble("score", -1.0)?.takeIf { it >= 0 && (g?.optInt("statusGroup") ?: 0) >= 3 }?.toInt()?.toString()
+        val clock = g?.optString("gameTimeDisplay")?.ifBlank { null } ?: g?.optString("shortStatusText")?.ifBlank { null }
+        return Detail(side(homeC), side(awayC), statList, tableRows, st?.optString("displayName")?.ifBlank { null },
+            score(homeC), score(awayC), clock)
     }
 
     // ---------------------------------------------------------------- comunes
