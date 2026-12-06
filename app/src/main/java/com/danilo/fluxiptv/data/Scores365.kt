@@ -42,7 +42,7 @@ object Scores365 {
             if (state == "post" && (short.startsWith("Aplaz", true) || short.startsWith("Susp", true) || short.startsWith("Cancel", true))) continue
             val scored = state != "pre" && h.has("score") && a.has("score") && h.optDouble("score") >= 0
             fun names(c: JSONObject) = listOf(c.optString("name"), c.optString("longName"), c.optString("shortName")).filter { it.isNotBlank() }.distinct()
-            fun logo(c: JSONObject) = "https://imagecache.365scores.com/image/upload/f_png,w_96,h_96,c_limit,q_auto:eco,d_Competitors:default1.png/v${c.optInt("imageVersion", 1)}/Competitors/${c.optInt("id")}"
+            fun logo(c: JSONObject) = logoOf(c)
             fun color(c: JSONObject) = c.optString("color").removePrefix("#").takeIf { it.length == 6 }
             out += Leagues.Game(
                 id = "365:${g.optLong("id")}", home = names(h), away = names(a), start = start, state = state,
@@ -55,6 +55,9 @@ object Scores365 {
         }
         return out
     }
+
+    /** Escudo de un equipo de 365Scores (también los de la tabla de la ficha) */
+    fun logoOf(c: JSONObject) = "https://imagecache.365scores.com/image/upload/f_png,w_96,h_96,c_limit,q_auto:eco,d_Competitors:default1.png/v${c.optInt("imageVersion", 1)}/Competitors/${c.optInt("id")}"
 
     /** Lo que va bajo el marcador: fútbol «67'» o «HT»; básquetbol «04:21 - 4°» (como la NBA de ESPN) */
     internal fun detail(sport: Int, state: String, short: String, clock: String, minute: Double): String = when {

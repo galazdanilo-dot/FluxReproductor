@@ -1,0 +1,73 @@
+package com.danilo.fluxiptv.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Respuestas reales recortadas: ESPN Chelsea–Liverpool (eng.1, 401879213) y 365Scores Concepción–U. de Chile (4650500) */
+class MatchDetailTest {
+    private fun res(name: String) = javaClass.classLoader!!.getResource(name)!!.readText()
+    private val espn by lazy { MatchDetail.parseEspn(res("espn_summary_eng1.json"), "363", "364") }
+    private val s365 by lazy { MatchDetail.parse365(res("s365_game.json"), res("s365_stats.json"), res("s365_table.json")) }
+
+    @Test fun espnRecordsAndForm() {
+        assertEquals("7-1-6", espn.home.record)
+        assertEquals(listOf('G', 'P', 'P', 'P', 'G'), espn.home.form)
+        assertEquals("7-4-3", espn.away.record)
+        assertEquals(listOf('G', 'G', 'G', 'E', 'G'), espn.away.form)
+    }
+
+    @Test fun espnLineups() {
+        assertEquals("4-2-3-1", espn.home.formation)
+        assertEquals("4-2-3-1", espn.away.formation)
+        assertEquals(11, espn.home.lineup.size)
+        assertEquals(11, espn.away.lineup.size)
+        assertEquals(MatchDetail.Player("1", "Emiliano Martínez", 'G'), espn.home.lineup.first())
+    }
+
+    @Test fun espnStats() {
+        val pos = espn.stats.first { it.label == "Posesión" }
+        assertEquals("53.9%", pos.home)
+        assertTrue(pos.homeShare in 0.53f..0.55f)
+        val shots = espn.stats.first { it.label == "Remates" }
+        assertEquals("23", shots.home)
+        assertEquals("9", shots.away)
+    }
+
+    @Test fun espnTable() {
+        assertEquals("Arsenal", espn.table.first().team)
+        assertEquals(30, espn.table.first().pts)
+        assertTrue(espn.table.first { it.team == "Chelsea" }.highlight)
+        assertTrue(espn.table.first { it.team == "Liverpool" }.highlight)
+        assertEquals(20, espn.table.size)
+    }
+
+    @Test fun s365LineupsAndTable() {
+        assertEquals("4-2-3-1", s365.home.formation)
+        assertEquals("3-5-2", s365.away.formation)
+        assertEquals(11, s365.home.lineup.size)
+        assertEquals(MatchDetail.Player("25", "Nicolás Araya", 'G'), s365.home.lineup.first())
+        val top = s365.table.first()
+        assertEquals("Colo Colo", top.team)
+        assertEquals(29, top.pj)
+        assertEquals(65, top.pts)
+        assertEquals(1, top.zone)
+        assertTrue(s365.table.first { it.team == "Universidad de Chile" }.highlight)
+        // la racha sale de la tabla (1 = ganó, 0 = empató, 2 = perdió)
+        assertEquals(listOf('G', 'G', 'G', 'E', 'G'), s365.away.form)
+    }
+
+    @Test fun s365Stats() {
+        val pos = s365.stats.first { it.label == "Posesión" }
+        assertEquals("43%", pos.home)
+        assertTrue(pos.homeShare in 0.42f..0.44f)
+    }
+
+    @Test fun emptyJsonGivesNoTabs() {
+        for (d in listOf(MatchDetail.parseEspn("{}", null, null), MatchDetail.parse365("{}", null, null))) {
+            assertTrue(d.stats.isEmpty())
+            assertTrue(d.table.isEmpty())
+            assertTrue(d.home.lineup.isEmpty() && d.away.lineup.isEmpty())
+        }
+    }
+}
