@@ -27,4 +27,16 @@ class MatchRowsTest {
         val rows = channelRows(listOf(hit(10, "ESPN 2 CO *HD"), hit(10, "ESPN SUR *FHD")), activeId = 10, listOrder = emptyMap())
         assertEquals("ESPN SUR *FHD", rows.single().second.first().first().sName)
     }
+
+    /** Canal-evento «06/12 18:00 TNT SPORTS PREMIUM»: el botón decía «06 12» */
+    @Test fun versionLabelIgnoresDates() {
+        assertEquals("Ver", versionLabel("06/12 18:00 TNT SPORTS PREMIUM"))
+        assertEquals("HD op2", versionLabel("D.SPORTS 1 *HD | op2"))
+    }
+
+    /** FHD antes que 4K (pesa menos y se corta menos), como channelScore */
+    @Test fun fhdBefore4k() {
+        val rows = channelRows(listOf(hit(10, "TNT SPORTS *4K"), hit(10, "TNT SPORTS *FHD"), hit(10, "TNT SPORTS *HD | op2")), activeId = 10, listOrder = emptyMap())
+        assertEquals("TNT SPORTS *FHD", rows.single().second.single().first().sName)
+    }
 }

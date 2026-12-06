@@ -308,8 +308,17 @@ object Agenda {
      * Basta un equipo igual y el otro igual o abreviado ("Ath. Bilbao" / "Athletic Club").
      */
     fun teamsOrder(x: String, y: String): Int {
-        val (a1, a2) = teamsCached(x) ?: return 0
-        val (b1, b2) = teamsCached(y) ?: return 0
+        val a = teamsCached(x) ?: return 0
+        val b = teamsCached(y) ?: return 0
+        return order(a, b)
+    }
+
+    /** [sameTeams] con los equipos ya separados ([teamsOf]): para comparar un título contra muchos sin volver a buscarlo */
+    fun sameTeams(a: Pair<Set<String>, Set<String>>, b: Pair<Set<String>, Set<String>>): Boolean = order(a, b) != 0
+
+    private fun order(a: Pair<Set<String>, Set<String>>, b: Pair<Set<String>, Set<String>>): Int {
+        val (a1, a2) = a
+        val (b1, b2) = b
         return when {
             (hit(a1, b1) && near(a2, b2)) || (near(a1, b1) && hit(a2, b2)) -> 1
             (hit(a1, b2) && near(a2, b1)) || (near(a1, b2) && hit(a2, b1)) -> -1

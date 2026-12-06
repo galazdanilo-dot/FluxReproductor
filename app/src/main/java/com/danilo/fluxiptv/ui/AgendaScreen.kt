@@ -40,7 +40,9 @@ internal fun channelName(name: String): String =
     Variants.base(name.replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
 
 /** Lo que distingue a una versión del canal: "D.SPORTS 1 *HD | op2" -> "HD op2" */
-internal fun versionLabel(name: String): String {
+internal fun versionLabel(name0: String): String {
+    // la fecha y hora de los canales-evento no es una versión («06/12 18:00 TNT…» decía «06 12»)
+    val name = name0.replace(eventTimeRx, " ")
     val base = Variants.base(name).split(' ').toSet()
     return name.uppercase().split(com.danilo.fluxiptv.data.Rx.versionSplit).filter { it.isNotEmpty() && it !in base }
         .joinToString(" ") { if (it.startsWith("OP")) it.lowercase() else it }.ifEmpty { "Ver" }
@@ -84,7 +86,7 @@ internal fun channelRows(hits: List<ProgramHit>, activeId: Long?, listOrder: Map
         .sortedWith(compareBy<Pair<Long, List<ProgramHit>>>({ if (it.first == activeId) 0 else 1 }, { listOrder[it.first] ?: Int.MAX_VALUE }))
         .map { (pid, chans) ->
             pid to chans.groupBy { Variants.base(it.sName) }.values
-                .map { v -> v.sortedByDescending { Variants.rank(it.sName) } }
+                .map { v -> v.sortedWith(compareByDescending<ProgramHit> { channelScore(it) }.thenByDescending { Variants.rank(it.sName) }) }
                 .sortedByDescending { g -> g.maxOf { channelScore(it) } }
         }
 

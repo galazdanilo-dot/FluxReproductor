@@ -5,6 +5,7 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -265,6 +266,10 @@ interface EpgDao {
            GROUP BY p.id ORDER BY p.start LIMIT 500"""
     )
     suspend fun titleLike(p: Long, from: Long, to: Long, pattern: String): List<ProgramHit>
+
+    /** Guía de muchos equipos a la vez (ver MatchChannels.guideQuery) */
+    @RawQuery
+    suspend fun hitsRaw(q: androidx.sqlite.db.SupportSQLiteQuery): List<ProgramHit>
 
     @Insert
     suspend fun insertPrograms(list: List<Program>)

@@ -148,6 +148,8 @@ fun HomeScreen(vm: MainViewModel) {
             todayMatches.mapNotNull { com.danilo.fluxiptv.data.MatchArt.find(espnToday, it.title, it.start) })
             .filter { !it.done }.distinctBy { it.id }
         if (games.isEmpty()) return@produceState
+        // al abrir llegan juntos los partidos, ESPN y tu equipo: se espera a que se calmen (se buscaba 3 veces en 3 s)
+        kotlinx.coroutines.delay(2_000)
         val today0 = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)

@@ -72,4 +72,79 @@ class MatchChannelsTest {
         val got = MatchChannels.pick(spurs, listOf(hit("13:40", "ESPN 4", "Tottenham vs. Arsenal (R)")), emptyList())
         assertFalse(got.any { it.sName == "ESPN 4" })
     }
+
+    /** LIKE de SQLite para probar sin base de datos: % = lo que sea, _ = un carácter, sin mayúsculas */
+    private fun like(title: String, pat: String) =
+        Regex(pat.split('%').joinToString(".*") { part -> part.split('_').joinToString(".") { Regex.escape(it) } }, RegexOption.IGNORE_CASE)
+            .matches(title)
+    private fun clauseMatches(title: String, g: Leagues.Game): Boolean {
+        val (home, away) = MatchChannels.teamPatterns(g)
+        return home.any { like(title, it) } && away.any { like(title, it) }
+    }
+
+    private val roma = Leagues.Game(id = "r", home = listOf("Roma"), away = listOf("Lazio"), start = t("13:30"),
+        state = "pre", detail = "", scoreHome = null, scoreAway = null)
+
+    /** Xdplayer: «Roma» con vocales comodín (%r_m_%) traía «Programa pagado» y llenaba las 5000 filas */
+    @Test fun guideClauseNeedsBothTeams() {
+        assertFalse(clauseMatches("Programa pagado", roma))
+        assertFalse(clauseMatches("Roma vs Milan", roma))
+        assertTrue(clauseMatches("Serie A: Roma - Lazio", roma))
+    }
+
+    /** Cada forma del nombre: «Tottenham» sin «Hotspur», «U. Católica» abreviado */
+    @Test fun guideClauseTriesEveryName() {
+        assertTrue(clauseMatches("Tottenham vs. Arsenal", spurs))
+        assertTrue(clauseMatches("Fudbal - Engleska liga: Tottenham - Arsenal", spurs))
+        val uc = Leagues.Game(id = "y", home = listOf("Universidad Católica", "U. Católica"), away = listOf("Universidad de Concepción", "U. de Concepción"),
+            start = t("12:00"), state = "pre", detail = "", scoreHome = null, scoreAway = null)
+        assertTrue(clauseMatches("U. Católica vs U. de Concepción", uc))
+    }
+
+    @Test fun guideQueryHasOneClausePerGame() {
+        val (sql, args) = MatchChannels.guideQuery(10, 1_000L, 2_000L, listOf(spurs, roma))
+        val n = MatchChannels.teamPatterns(spurs).let { it.first.size + it.second.size } + 2
+        assertEquals(n, Regex("p\\.title LIKE \\?").findAll(sql).count())
+        assertEquals(listOf<Any>(10L, 1_000L, 2_000L, 1_000L), args.take(4))
+        assertEquals(4 + n + 2 * 2, args.size)
+        assertTrue(sql.contains(") AND ("))
+    }
+
+    /** Cada partido con su ventana: los LIKE solo corren cerca de su hora (Xdplayer: 89 partidos, 9 s) */
+    @Test fun guideQueryWindowPerGame() {
+        val (sql, args) = MatchChannels.guideQuery(10, 1_000L, 2_000L, listOf(spurs, roma))
+        assertEquals(2, Regex("p\\.start BETWEEN \\? AND \\?").findAll(sql).count())
+        val a = args.toList()
+        val i = a.indexOf(spurs.start - MatchChannels.BEFORE_MS)
+        assertTrue(i >= 4)
+        assertEquals(spurs.start + MatchChannels.AFTER_MS, a[i + 1])
+    }
+
+    /** [from] ya trae las 3 h antes del pitazo: sin las 6 h extra de titleLike */
+    @Test fun guideQueryStartsAtFrom() {
+        val (sql, _) = MatchChannels.guideQuery(10, 1_000L, 2_000L, listOf(roma))
+        assertFalse(sql.contains("21600000"))
+        assertTrue(sql.contains("p.start >= ? AND"))
+    }
+
+    @Test fun guideQueryWithoutGamesIsNull() {
+        assertEquals(null, MatchChannels.guideQueryOrNull(10, 1_000L, 2_000L, emptyList()))
+    }
+
+    /** Canales-evento sin hora: el índice por palabra da lo mismo que comparar cada canal con cada partido */
+    @Test fun bareMatchesSameAsBruteForce() {
+        val uc = Leagues.Game(id = "y", home = listOf("Universidad Católica", "U. Católica"), away = listOf("Universidad de Concepción"),
+            start = t("12:00"), state = "pre", detail = "", scoreHome = null, scoreAway = null)
+        val games = listOf(spurs, roma, uc)
+        val names = listOf("⭐️ TOTTENHAM VS ARSENAL ⭐️", "Roma vs Lazio", "Roma vs Milan", "U. Católica vs U. de Concepción",
+            "Colo Colo vs U. de Chile", "EVENTO 3: Arsenal - Tottenham")
+        val teams = games.associateWith { MatchChannels.gameTeams(it) }
+        val bare = names.mapNotNull { n -> Agenda.teamsOf(n)?.let { n to it } }
+        val got = MatchChannels.bareMatches(teams, bare)
+        for (g in games) {
+            val brute = bare.filter { (_, st) -> teams.getValue(g).any { Agenda.sameTeams(it, st) } }.map { it.first }
+            assertEquals(g.id, brute.toSet(), got[g].orEmpty().toSet())
+        }
+        assertEquals(setOf("⭐️ TOTTENHAM VS ARSENAL ⭐️", "EVENTO 3: Arsenal - Tottenham"), got[spurs].orEmpty().toSet())
+    }
 }
