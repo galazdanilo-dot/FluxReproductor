@@ -67,6 +67,7 @@ import com.danilo.fluxiptv.ui.rememberNotificationPermission
 import com.danilo.fluxiptv.ui.sourceLabel
 import com.danilo.fluxiptv.ui.versionLabel
 import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 
 /**
  * Ficha del partido de pantalla completa (como la de Lume): cabecera con escudos, récord y racha;
@@ -101,12 +102,20 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     LaunchedEffect(game?.id) {
         val g = game ?: return@LaunchedEffect
         if (g.done) return@LaunchedEffect
+        // Inicio o Deportes lo buscaron hace poco: se usa eso (en la onn cada búsqueda son segundos)
+        val memo = vm.sportsChannels
+        if (memo.searchedWithin(g.id, 90_000L)) {
+            val all = (channels + memo.get()[g.id].orEmpty()).distinctBy { it.program.playlistId to it.sStreamId }
+            if (all.size > channels.size) channels = all
+            return@LaunchedEffect
+        }
         val today0 = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
         val d = ((g.start - today0) / 86_400_000L).toInt().coerceAtLeast(0)
         val more = runCatching { vm.gamesChannels(listOf(g), d, guide = true)[g.id] }.getOrNull().orEmpty()
+        memo.put(mapOf(g.id to more), mapOf(g.id to g.start))
         val all = (channels + more).distinctBy { it.program.playlistId to it.sStreamId }
         if (all.size > channels.size) channels = all
     }
@@ -123,7 +132,8 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                 // la pestaña que se ve queda elegida: si después llegan estadísticas, no salta a ellas
                 if (tab.isEmpty()) tab = MatchDetail.tabsOf(d).firstOrNull().orEmpty()
             }
-            if (!g.live) break
+            // desde poco antes del pitazo hasta el final (antes: solo si se abría en vivo)
+            if (!MatchDetail.keepRefreshing(liveGame ?: g)) break
             kotlinx.coroutines.delay(60_000)
             if (!g.id.startsWith("365:")) runCatching {
                 Leagues.allGames(g.start - 3 * 3_600_000L, g.start + 3 * 3_600_000L).firstOrNull { it.id == g.id }
@@ -139,7 +149,8 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     }
 
     fun play(h: ProgramHit) {
-        scope.launch {
+        // en el alcance del ViewModel: al cerrar la ficha se cancelaba antes de abrir el canal en cajas lentas
+        vm.viewModelScope.launch {
             val s = vm.repo.library.listByIds(h.program.playlistId, Kind.LIVE, listOf(h.sStreamId)).firstOrNull()
             if (s != null) PlayerActivity.startStream(ctx, s, s.categoryId)
         }
@@ -261,6 +272,9 @@ private fun Header(vm: MainViewModel, title: String, start: Long, game: Leagues.
         TeamSide(vm, game.home.first(), game.homeLogo, d?.home, Modifier.weight(1f))
         Column(Modifier.width(260.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Leagues.leagueLogo(game.league)?.let { AsyncImage(model = it, contentDescription = null, modifier = Modifier.size(40.dp)) }
+            com.danilo.fluxiptv.data.SportsBoard.leagueName(game.league, game.leagueSlug).takeIf { it.isNotBlank() }?.let {
+                Text(it, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             // ESPN: el marcador del scoreboard (al día); 365: el de la ficha
             val own = game.id.startsWith("365:")
             val sh = (if (own) d?.scoreHome else null) ?: game.scoreHome

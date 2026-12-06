@@ -148,6 +148,7 @@ fun HomeScreen(vm: MainViewModel) {
             todayMatches.mapNotNull { com.danilo.fluxiptv.data.MatchArt.find(espnToday, it.title, it.start) })
             .filter { !it.done }.distinctBy { it.id }
         if (games.isEmpty()) return@produceState
+        val memo = vm.sportsChannels
         // al abrir llegan juntos los partidos, ESPN y tu equipo: se espera a que se calmen (se buscaba 3 veces en 3 s)
         kotlinx.coroutines.delay(2_000)
         val today0 = java.util.Calendar.getInstance().apply {
@@ -155,10 +156,15 @@ fun HomeScreen(vm: MainViewModel) {
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
         val t0 = android.os.SystemClock.elapsedRealtime()
-        value = games.groupBy { ((it.start - today0) / 86_400_000L).toInt().coerceAtLeast(0) }
+        // los que Deportes o la ficha buscaron hace poco no se buscan de nuevo
+        val todo = games.filter { !memo.searchedWithin(it.id, 90_000L) }
+        val found = todo.groupBy { ((it.start - today0) / 86_400_000L).toInt().coerceAtLeast(0) }
             .flatMap { (d, gs) -> runCatching { vm.gamesChannels(gs, d, guide = true) }.getOrDefault(emptyMap()).entries }
             .associate { it.key to it.value }
-        android.util.Log.i("FluxBuf", "canales de la guía (Inicio): ${games.size} partidos en ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+        memo.put(found, todo.associate { it.id to it.start })
+        val known = memo.get()
+        value = games.associate { it.id to known[it.id].orEmpty() }
+        android.util.Log.i("FluxBuf", "canales de la guía (Inicio): ${todo.size} de ${games.size} partidos en ${android.os.SystemClock.elapsedRealtime() - t0} ms")
     }
     fun withGuide(m: com.danilo.fluxiptv.data.AgendaItem, game: com.danilo.fluxiptv.data.Leagues.Game?): com.danilo.fluxiptv.data.AgendaItem {
         val more = game?.let { homeFound[it.id] }.orEmpty()
@@ -249,8 +255,7 @@ fun HomeScreen(vm: MainViewModel) {
                                     else h.sName + (playlistsAll.orEmpty().firstOrNull { it.id == h.program.playlistId }?.name?.let { " · $it" } ?: "")
                                 if (others > 0) "$name · +$others ${if (others == 1) "lista" else "listas"}" else name
                             },
-                            // en vivo y en una sola lista: directo al mejor canal; si no, el detalle
-                            // (los canales de cada lista, aviso, grabar)
+                            // la ficha: todos los canales de cada lista, estadísticas, tabla, aviso y grabar
                             onClick = { teamDetail = m to game },
                             dateLabel = if (day == "Hoy") null else day,
                         )
@@ -306,7 +311,7 @@ fun HomeScreen(vm: MainViewModel) {
         val todayLeft = todayMatches.filter { it.stop > minute }
         blocks["matches"] = {
             if (todayLeft.isNotEmpty()) item(key = "matches") {
-                HomeRow("Partidos de hoy", "OK: ver en vivo · los que vienen: canales y aviso") {
+                HomeRow("Partidos de hoy", "OK: la ficha con todos los canales, estadísticas y tabla") {
                     items(todayLeft.size, key = { "pm_$it" }) { i -> val m0 = todayLeft[i]
                         val t = System.currentTimeMillis()
                         val game = androidx.compose.runtime.remember(m0, espnToday) { com.danilo.fluxiptv.data.MatchArt.find(espnToday, m0.title, m0.start) }

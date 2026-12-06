@@ -88,13 +88,16 @@ object MatchChannels {
     /**
      * La consulta de la guía de una lista para muchos partidos, en un solo recorrido: por partido
      * (algún nombre del local) Y (algún nombre de la visita). Con un equipo solo, «Roma» (%r_m_%) traía
-     * «Programa pagado» y Xdplayer llenaba las 5000 filas en 10 s. Mismas columnas que `EpgDao.titleLike`;
+     * «Programa pagado» y Xdplayer llenaba las 5000 filas en 10 s. Mismas columnas que `EpgDao.titleLike`, pero un renglón por canal (FHD, HD y SAT
+     * comparten guía: con GROUP BY p.id salía un solo botón);
      * la ventana empieza justo en [from] (el que llama ya resta las 3 h antes del pitazo). Cada partido
      * lleva además su propia ventana (la de [pick]) antes de los LIKE: así solo corren los de los partidos
      * cercanos a la hora del programa (Xdplayer: 89 partidos sobre toda la guía del día = 9 s).
      */
     fun guideQuery(pid: Long, from: Long, to: Long, games: List<Leagues.Game>): Pair<String, Array<Any>> {
-        val args = ArrayList<Any>(listOf(pid, from, to, from))
+        // el tope: la medianoche o el último partido + 90 min (uno a las 23:30 tiene guía a las 00:10)
+        val top = maxOf(to, (games.maxOfOrNull { it.start } ?: to) + AFTER_MS)
+        val args = ArrayList<Any>(listOf(pid, from, top, from))
         val clauses = games.mapNotNull { g ->
             val (h, a, solo) = teamPatterns(g)
             if (h.isEmpty() || a.isEmpty()) return@mapNotNull null
@@ -108,9 +111,12 @@ object MatchChannels {
            FROM programs p INNER JOIN streams s
              ON s.playlistId = p.playlistId AND s.kind = 'live' AND s.epgId = p.channelEpgId
            WHERE p.playlistId = ? AND p.start >= ? AND p.start < ? AND p.stop > ? AND (${clauses.joinToString(" OR ").ifEmpty { "0" }})
-           GROUP BY p.id ORDER BY p.start LIMIT 5000"""
+           GROUP BY p.id, s.streamId ORDER BY p.start LIMIT $LIMIT"""
         return sql to args.toTypedArray()
     }
+
+    /** Tope de filas; si se llena, el que llama lo anota (los partidos más tarde de la tanda quedarían fuera) */
+    const val LIMIT = 5000
 
     fun guideQueryOrNull(pid: Long, from: Long, to: Long, games: List<Leagues.Game>): Pair<String, Array<Any>>? =
         if (games.none { g -> teamPatterns(g).let { it.home.isNotEmpty() && it.away.isNotEmpty() } }) null else guideQuery(pid, from, to, games)

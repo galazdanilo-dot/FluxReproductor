@@ -132,7 +132,9 @@ fun SportsScreen(vm: MainViewModel) {
             // y en la página (la tarjeta muestra los mismos que la ficha); la pantalla ya se ve mientras tanto
             if (day != SportsDay.YESTERDAY) {
                 val t0 = android.os.SystemClock.elapsedRealtime()
+                // los que el Inicio o la ficha buscaron hace poco no se repiten
                 val open = built.flatMap { it.cards }.mapNotNull { c -> c.game?.takeIf { !it.done } }.distinctBy { it.id }
+                    .filter { !vm.sportsChannels.searchedWithin(it.id, 90_000L) }
                 val byDay = open.groupBy { g -> ((g.start - dayStart(0)) / 86_400_000L).toInt().coerceAtLeast(0) }
                 val found = byDay.flatMap { (d, gs) -> runCatching { vm.gamesChannels(gs, d, guide = true) }.getOrDefault(emptyMap()).entries }
                     .associate { it.key to it.value }
@@ -242,7 +244,8 @@ fun SportsScreen(vm: MainViewModel) {
                                     },
                                     dim = m == null && day != SportsDay.YESTERDAY, mark = mark,
                                     onClick = { open(c) },
-                                    onLongClick = { open(c) },
+                                    // mantener OK: la ficha, también en Mosaico (ahí OK elige)
+                                    onLongClick = { detail = c },
                                 )
                             }
                         }

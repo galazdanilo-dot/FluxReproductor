@@ -71,4 +71,13 @@ class SportsFillTest {
         val solo = SportsBoard.Card(null, AgendaItem("Kings vs Spurs", 100 * h, 102 * h, listOf(hit(1, "x")), isMatch = true))
         assertSame(solo, SportsBoard.merge(listOf(solo), mapOf("1" to listOf(hit(2, "a")))).single())
     }
+
+    /** Inicio, Deportes y la ficha no repiten la búsqueda de un partido buscado hace poco (aunque no tuviera canal) */
+    @Test fun memoRemembersWhenSearched() {
+        val m = SportsBoard.ChannelMemo()
+        m.put(emptyMap(), mapOf("a" to 0L, "b" to 0L), now = 1_000L)
+        org.junit.Assert.assertTrue(m.searchedWithin("a", 90_000L, now = 50_000L))
+        org.junit.Assert.assertFalse(m.searchedWithin("a", 90_000L, now = 200_000L))
+        org.junit.Assert.assertFalse(m.searchedWithin("c", 90_000L, now = 50_000L))
+    }
 }

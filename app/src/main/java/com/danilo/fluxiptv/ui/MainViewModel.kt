@@ -947,9 +947,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // todos los partidos en una consulta por lista (en tandas: SQLite acepta ~999 parámetros, hasta 14 por partido)
                 val epg = if (!guide) emptyList() else games.chunked(60).flatMap { gs ->
                     val (sql, args) = com.danilo.fluxiptv.data.MatchChannels.guideQueryOrNull(p.id, guideFrom, dayEnd, gs) ?: return@flatMap emptyList()
-                    try { repo.epg.hitsRaw(androidx.sqlite.db.SimpleSQLiteQuery(sql, args)) } catch (_: Exception) { emptyList() }
+                    try {
+                        repo.epg.hitsRaw(androidx.sqlite.db.SimpleSQLiteQuery(sql, args)).also {
+                            if (it.size >= com.danilo.fluxiptv.data.MatchChannels.LIMIT)
+                                android.util.Log.w("FluxBuf", "guía de partidos: ${p.name.trim()} llenó las ${it.size} filas (faltan partidos tarde)")
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                        android.util.Log.w("FluxBuf", "guía de partidos: falló en ${p.name.trim()}: ${e.javaClass.simpleName}")
+                        emptyList()
+                    }
                 }
-                    .distinctBy { it.program.id }.filter { it.sCategoryId !in blocked }
+                    .distinctBy { it.program.id to it.sStreamId }.filter { it.sCategoryId !in blocked }
                 val web = webHits(p, ok, names, from, dayEnd) + webHits(p, ok, names, from, dayEnd, probable)
                 val bareOf = com.danilo.fluxiptv.data.MatchChannels.bareMatches(teams, bare)
                 for (g in games) {

@@ -161,7 +161,13 @@ object MatchDetail {
     private const val UA = "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
     private const val S365 = "appTypeId=5&langId=29&timezoneName=America/Santiago&userCountryId=28"
 
-    /** Los datos del partido, o null si no hay fuente o no respondió (caché: 60 s en vivo, 10 min si no) */
+    /** Los partidos de la página (web:…) no están en ESPN ni en 365: se pedía su summary en cada apertura */
+    fun hasSource(g: Leagues.Game): Boolean = !g.id.startsWith("web:")
+
+    /** La ficha abierta se refresca desde 15 min antes del pitazo hasta que termina */
+    fun keepRefreshing(g: Leagues.Game, now: Long = System.currentTimeMillis()): Boolean =
+        !g.done && (g.live || g.start - now <= 15 * 60_000L)
+
     /** Las pestañas que tienen datos, en orden */
     fun tabsOf(d: Detail): List<String> = buildList {
         if (d.stats.isNotEmpty()) add("Estadísticas")
@@ -183,7 +189,9 @@ object MatchDetail {
             tableName = if (new.table.isEmpty()) old.tableName else new.tableName)
     }
 
+    /** Los datos del partido, o null si no hay fuente o no respondió (caché: 60 s en vivo, 10 min si no) */
     suspend fun load(g: Leagues.Game, homeId: String? = null, awayId: String? = null): Detail? {
+        if (!hasSource(g)) return null
         val maxAge = if (g.live) 60_000L else 10 * 60_000L
         synchronized(cache) { cache[g.id]?.takeIf { System.currentTimeMillis() - it.first < maxAge }?.let { return it.second } }
         val got = withContext(Dispatchers.IO) {
@@ -199,7 +207,9 @@ object MatchDetail {
     }
 
     private fun fetch(url: String): String? =
-        Net.api.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+        // tope de 10 s por pedido: withTimeoutOrNull no corta un execute() bloqueado (y Net.api espera 180 s)
+        Net.api.newCall(Request.Builder().url(url).header("User-Agent", UA).build())
+            .apply { timeout().timeout(10, java.util.concurrent.TimeUnit.SECONDS) }.execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
 
     private fun loadEspn(g: Leagues.Game, homeId: String?, awayId: String?): Detail? {
         val id = Leagues.uidToId[g.league]?.split(',')?.first() ?: return null

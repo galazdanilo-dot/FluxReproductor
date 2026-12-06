@@ -94,4 +94,23 @@ class MatchDetailTest {
         assertEquals(listOf("Tabla"), MatchDetail.tabsOf(s365.copy(stats = emptyList(),
             home = s365.home.copy(lineup = emptyList()), away = s365.away.copy(lineup = emptyList()))))
     }
+
+    private fun g(id: String, state: String, start: Long) = Leagues.Game(id = id, home = listOf("A"), away = listOf("B"), start = start,
+        state = state, detail = "", scoreHome = null, scoreAway = null)
+
+    /** Los partidos de la página (web:…) no tienen ficha en ESPN ni en 365 */
+    @Test fun webGamesHaveNoSource() {
+        assertEquals(false, MatchDetail.hasSource(g("web:Colo Colo|U. de Chile", "pre", 0)))
+        assertEquals(true, MatchDetail.hasSource(g("401879213", "pre", 0)))
+        assertEquals(true, MatchDetail.hasSource(g("365:4650500", "pre", 0)))
+    }
+
+    /** La ficha abierta se refresca desde poco antes del pitazo hasta el final (antes: solo si abría en vivo) */
+    @Test fun refreshWindow() {
+        val now = 1_000_000_000L
+        assertEquals(true, MatchDetail.keepRefreshing(g("1", "in", now - 3_600_000L), now))
+        assertEquals(true, MatchDetail.keepRefreshing(g("1", "pre", now + 5 * 60_000L), now))
+        assertEquals(false, MatchDetail.keepRefreshing(g("1", "pre", now + 3 * 3_600_000L), now))
+        assertEquals(false, MatchDetail.keepRefreshing(g("1", "post", now - 3_600_000L), now))
+    }
 }

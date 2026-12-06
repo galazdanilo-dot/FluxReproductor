@@ -100,7 +100,12 @@ object SportsBoard {
     class ChannelMemo {
         private val map = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<ProgramHit>>>()
         /** [found]: lo que trajo una búsqueda; [starts]: la hora de cada partido. Lo vacío no reemplaza nada. */
-        fun put(found: Map<String, List<ProgramHit>>, starts: Map<String, Long>) {
+        private val searched = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        /** Si alguien (Inicio, Deportes, la ficha) buscó este partido hace menos de [ms], tenga o no canal */
+        fun searchedWithin(id: String, ms: Long, now: Long = System.currentTimeMillis()): Boolean =
+            searched[id]?.let { now - it < ms } == true
+        fun put(found: Map<String, List<ProgramHit>>, starts: Map<String, Long>, now: Long = System.currentTimeMillis()) {
+            for (id in starts.keys) searched[id] = now
             for ((id, hits) in found) if (hits.isNotEmpty()) map[id] = (starts[id] ?: System.currentTimeMillis()) to hits
         }
         /** Lo recordado, sin los partidos que empezaron hace más de un día */

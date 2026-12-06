@@ -129,7 +129,7 @@ class MatchChannelsTest {
         val (sql, args) = MatchChannels.guideQuery(10, 1_000L, 2_000L, listOf(spurs, roma))
         val n = MatchChannels.teamPatterns(spurs).let { it.home.size + it.away.size + it.solo.size } + 2
         assertEquals(n, Regex("p\\.title LIKE \\?").findAll(sql).count())
-        assertEquals(listOf<Any>(10L, 1_000L, 2_000L, 1_000L), args.take(4))
+        assertEquals(listOf<Any>(10L, 1_000L, maxOf(spurs.start, roma.start) + MatchChannels.AFTER_MS, 1_000L), args.take(4))
         assertEquals(4 + n + 2 * 2, args.size)
         assertTrue(sql.contains(") AND ("))
     }
@@ -170,5 +170,19 @@ class MatchChannelsTest {
             assertEquals(g.id, brute.toSet(), got[g].orEmpty().toSet())
         }
         assertEquals(setOf("⭐️ TOTTENHAM VS ARSENAL ⭐️", "EVENTO 3: Arsenal - Tottenham"), got[spurs].orEmpty().toSet())
+    }
+
+    /** FHD, HD y SAT con la misma guía: un renglón por canal, no uno por programa */
+    @Test fun guideQueryKeepsEveryStream() {
+        val (sql, _) = MatchChannels.guideQuery(10, 1_000L, 2_000L, listOf(spurs))
+        assertTrue(sql.contains("GROUP BY p.id, s.streamId"))
+    }
+
+    /** Partido a las 23:30: la guía de las 00:10 también cuenta (antes el tope era la medianoche) */
+    @Test fun guideQueryReachesPastMidnight() {
+        val late = spurs.copy(start = t("23:30"))
+        val midnight = t("23:59") + 60_000L
+        val (_, args) = MatchChannels.guideQuery(10, t("20:00"), midnight, listOf(late))
+        assertEquals(late.start + MatchChannels.AFTER_MS, args[2])
     }
 }
