@@ -128,17 +128,19 @@ fun SportsScreen(vm: MainViewModel) {
             }
             // lo que ya se había encontrado en las otras listas sale al tiro (antes: «sin canal» al volver)
             val memo = vm.sportsChannels.get()
-            rows = if (memo.isEmpty()) built else built.map { r -> r.copy(cards = SportsBoard.fill(r.cards, memo)) }
-            // partidos sin canal en la lista en uso: buscarlos en las otras listas y en canales-evento sin hora
-            // ("NBA 03: Kings vs Spurs"); la pantalla ya se ve mientras tanto
+            rows = if (memo.isEmpty()) built else built.map { r -> r.copy(cards = SportsBoard.merge(r.cards, memo)) }
+            // todos los partidos que no terminaron: sus canales en la guía de todas las listas, en canales-evento
+            // y en la página (la tarjeta muestra los mismos que la ficha); la pantalla ya se ve mientras tanto
             if (day != SportsDay.YESTERDAY) {
-                val missing = built.flatMap { it.cards }.mapNotNull { c -> c.game?.takeIf { c.item == null && !it.done } }.distinctBy { it.id }
-                val byDay = missing.groupBy { g -> ((g.start - dayStart(0)) / 86_400_000L).toInt().coerceAtLeast(0) }
-                val found = byDay.flatMap { (d, gs) -> runCatching { vm.gamesChannels(gs, d, guide = false) }.getOrDefault(emptyMap()).entries }
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                val open = built.flatMap { it.cards }.mapNotNull { c -> c.game?.takeIf { !it.done } }.distinctBy { it.id }
+                val byDay = open.groupBy { g -> ((g.start - dayStart(0)) / 86_400_000L).toInt().coerceAtLeast(0) }
+                val found = byDay.flatMap { (d, gs) -> runCatching { vm.gamesChannels(gs, d, guide = true) }.getOrDefault(emptyMap()).entries }
                     .associate { it.key to it.value }
-                vm.sportsChannels.put(found, missing.associate { it.id to it.start })
+                android.util.Log.i("FluxBuf", "canales de la guía: ${open.size} partidos en ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+                vm.sportsChannels.put(found, open.associate { it.id to it.start })
                 val known = vm.sportsChannels.get()
-                if (known.isNotEmpty()) rows = built.map { r -> r.copy(cards = SportsBoard.fill(r.cards, known)) }
+                if (known.isNotEmpty()) rows = built.map { r -> r.copy(cards = SportsBoard.merge(r.cards, known)) }
             }
             if (day != SportsDay.TODAY) break
             val anyLive = built.any { r -> r.cards.any { it.game?.live == true } }

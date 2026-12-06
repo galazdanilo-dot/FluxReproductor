@@ -53,4 +53,22 @@ class SportsFillTest {
         // un día después del partido se olvida
         assertNull(memo.get(now = 125 * h)["1"])
     }
+
+    @Test fun mergeAddsChannelsToCardWithItem() {
+        val had = SportsBoard.Card(game("1"), AgendaItem("Kings vs Spurs", 100 * h, 102 * h,
+            listOf(hit(1, "a"), hit(1, "b"), hit(1, "c"), hit(1, "d")), isMatch = true))
+        val found = listOf("a", "b", "c", "d", "e", "f", "g", "h").map { hit(1, it) }
+        val out = SportsBoard.merge(listOf(had), mapOf("1" to found))
+        assertEquals(listOf("a", "b", "c", "d", "e", "f", "g", "h"), out.single().item!!.channels.map { it.sStreamId })
+    }
+
+    @Test fun mergeCreatesItemWhenMissing() {
+        val out = SportsBoard.merge(listOf(SportsBoard.Card(game("1"), null)), mapOf("1" to listOf(hit(2, "a"), hit(3, "b"))))
+        assertEquals(listOf("a", "b"), out.single().item!!.channels.map { it.sStreamId })
+    }
+
+    @Test fun mergeLeavesCardsWithoutGame() {
+        val solo = SportsBoard.Card(null, AgendaItem("Kings vs Spurs", 100 * h, 102 * h, listOf(hit(1, "x")), isMatch = true))
+        assertSame(solo, SportsBoard.merge(listOf(solo), mapOf("1" to listOf(hit(2, "a")))).single())
+    }
 }

@@ -142,6 +142,28 @@ fun HomeScreen(vm: MainViewModel) {
             kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 15 * 60_000L)
         }
     }
+    // canales de la guía de todas las listas para los partidos de las tarjetas (los mismos que muestra la ficha)
+    val homeFound by produceState<Map<String, List<com.danilo.fluxiptv.data.ProgramHit>>>(emptyMap(), team, todayMatches, espnToday, espnTeam) {
+        val games = (team.mapNotNull { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, it.title, it.start) } +
+            todayMatches.mapNotNull { com.danilo.fluxiptv.data.MatchArt.find(espnToday, it.title, it.start) })
+            .filter { !it.done }.distinctBy { it.id }
+        if (games.isEmpty()) return@produceState
+        val today0 = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        value = games.groupBy { ((it.start - today0) / 86_400_000L).toInt().coerceAtLeast(0) }
+            .flatMap { (d, gs) -> runCatching { vm.gamesChannels(gs, d, guide = true) }.getOrDefault(emptyMap()).entries }
+            .associate { it.key to it.value }
+        android.util.Log.i("FluxBuf", "canales de la guía (Inicio): ${games.size} partidos en ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+    }
+    fun withGuide(m: com.danilo.fluxiptv.data.AgendaItem, game: com.danilo.fluxiptv.data.Leagues.Game?): com.danilo.fluxiptv.data.AgendaItem {
+        val more = game?.let { homeFound[it.id] }.orEmpty()
+        if (more.isEmpty()) return m
+        val all = (m.channels + more).distinctBy { it.program.playlistId to it.sStreamId }
+        return if (all.size == m.channels.size) m else m.copy(channels = all)
+    }
     var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.danilo.fluxiptv.data.AgendaItem?>(null) }
     teamDetail?.let { m -> MatchDialog(vm, m) { teamDetail = null } }
     // partido: abre el mejor canal (Chile, FHD…), como en la Agenda; si no se encuentra, el detalle
@@ -217,9 +239,10 @@ fun HomeScreen(vm: MainViewModel) {
             if (team.isNotEmpty()) item(key = "team", contentType = "row") {
                 HomeRow("Tu equipo", "próximos 7 días · te avisamos 10 min antes y al empezar") {
                     items(team.size, key = { "tm_$it" }) { i ->
-                        val m = team[i]
+                        val m0 = team[i]
                         val t = System.currentTimeMillis()
-                        val game = androidx.compose.runtime.remember(m, espnTeam) { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, m.title, m.start) }
+                        val game = androidx.compose.runtime.remember(m0, espnTeam) { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, m0.title, m0.start) }
+                        val m = withGuide(m0, game)
                         val live = game?.live ?: (m.start <= t && m.stop > t)
                         val day = dayLabel(m.start)
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
@@ -292,9 +315,10 @@ fun HomeScreen(vm: MainViewModel) {
         blocks["matches"] = {
             if (todayLeft.isNotEmpty()) item(key = "matches") {
                 HomeRow("Partidos de hoy", "OK: ver en vivo · los que vienen: canales y aviso") {
-                    items(todayLeft.size, key = { "pm_$it" }) { i -> val m = todayLeft[i]
+                    items(todayLeft.size, key = { "pm_$it" }) { i -> val m0 = todayLeft[i]
                         val t = System.currentTimeMillis()
-                        val game = androidx.compose.runtime.remember(m, espnToday) { com.danilo.fluxiptv.data.MatchArt.find(espnToday, m.title, m.start) }
+                        val game = androidx.compose.runtime.remember(m0, espnToday) { com.danilo.fluxiptv.data.MatchArt.find(espnToday, m0.title, m0.start) }
+                        val m = withGuide(m0, game)
                         val live = game?.live ?: (m.start <= t && m.stop > t)
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
                             title = m.title, start = m.start, live = live, game = game,

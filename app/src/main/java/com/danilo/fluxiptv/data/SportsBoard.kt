@@ -81,6 +81,18 @@ object SportsBoard {
     }
 
     /**
+     * Como [fill], pero también suma lo encontrado a las tarjetas que ya tenían canal (la guía de todas
+     * las listas): la tarjeta y la ficha muestran los mismos canales. Sin repetir lista + canal.
+     */
+    fun merge(cards: List<Card>, found: Map<String, List<ProgramHit>>): List<Card> = fill(cards, found).map { c ->
+        val g = c.game ?: return@map c
+        val item = c.item ?: return@map c
+        val more = found[g.id].orEmpty()
+        val all = (item.channels + more).distinctBy { it.program.playlistId to it.sStreamId }
+        if (all.size == item.channels.size) c else c.copy(item = item.copy(channels = all))
+    }
+
+    /**
      * Canales encontrados en las otras listas para los partidos sin canal (id del partido -> canales).
      * Se recuerdan mientras la app está abierta: al volver a Deportes salen al tiro, en vez de «sin canal»
      * hasta que la búsqueda termina otra vez; y una búsqueda que falla no borra lo que ya se sabía.
