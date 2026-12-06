@@ -944,8 +944,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // canales-evento sin hora ("⭐️ SANTA CRUZ VS RANGERS ⭐️"): solo para hoy, se suponen en vivo
                 val bare = if (dayOffset != 0) emptyList() else ok.filter { vsNameRx.containsMatchIn(it.name) && A.matchSides(it.name) != null }
                     .mapNotNull { s -> A.teamsOf(s.name)?.let { s to it } }
-                // todos los partidos en una consulta por lista (en tandas: SQLite acepta ~999 parámetros, hasta 8 por partido)
-                val epg = if (!guide) emptyList() else games.chunked(100).flatMap { gs ->
+                // todos los partidos en una consulta por lista (en tandas: SQLite acepta ~999 parámetros, hasta 14 por partido)
+                val epg = if (!guide) emptyList() else games.chunked(60).flatMap { gs ->
                     val (sql, args) = com.danilo.fluxiptv.data.MatchChannels.guideQueryOrNull(p.id, guideFrom, dayEnd, gs) ?: return@flatMap emptyList()
                     try { repo.epg.hitsRaw(androidx.sqlite.db.SimpleSQLiteQuery(sql, args)) } catch (_: Exception) { emptyList() }
                 }

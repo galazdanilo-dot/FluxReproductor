@@ -76,4 +76,22 @@ class MatchDetailTest {
             assertTrue(d.home.lineup.isEmpty() && d.away.lineup.isEmpty())
         }
     }
+
+    /** 365 en vivo: si un refresco no trae estadísticas o tabla, se queda lo de antes (la pestaña no desaparece) */
+    @Test fun refreshKeepsWhatCameBefore() {
+        val partial = s365.copy(stats = emptyList(), table = emptyList(),
+            home = s365.home.copy(lineup = emptyList()), away = s365.away.copy(lineup = emptyList()), scoreHome = "2")
+        val kept = MatchDetail.keep(s365, partial)
+        assertEquals(s365.stats, kept.stats)
+        assertEquals(s365.table, kept.table)
+        assertEquals(s365.home.lineup, kept.home.lineup)
+        assertEquals("2", kept.scoreHome)
+        assertEquals(partial, MatchDetail.keep(null, partial))
+    }
+
+    @Test fun tabsInOrder() {
+        assertEquals(listOf("Estadísticas", "Alineación", "Tabla"), MatchDetail.tabsOf(s365))
+        assertEquals(listOf("Tabla"), MatchDetail.tabsOf(s365.copy(stats = emptyList(),
+            home = s365.home.copy(lineup = emptyList()), away = s365.away.copy(lineup = emptyList()))))
+    }
 }

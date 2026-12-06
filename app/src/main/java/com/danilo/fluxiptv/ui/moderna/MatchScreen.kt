@@ -89,6 +89,11 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     // la pestaña elegida sobrevive a los refrescos en vivo
     var tab by remember { mutableStateOf("") }
     val firstFocus = remember { FocusRequester() }
+    // «Buscar» con el foco y llegan canales: el botón desaparece, el foco pasa al mejor canal
+    var searchFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(channels.isEmpty()) {
+        if (channels.isNotEmpty() && searchFocused) { kotlinx.coroutines.delay(100); runCatching { firstFocus.requestFocus() } }
+    }
     val active by vm.active.collectAsState()
     val lists by vm.playlists.collectAsState()
 
@@ -112,7 +117,12 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     LaunchedEffect(game?.id) {
         val g = game ?: return@LaunchedEffect
         while (true) {
-            MatchDetail.load(g)?.let { detail = it }
+            MatchDetail.load(g)?.let { new ->
+                val d = MatchDetail.keep(detail, new)
+                detail = d
+                // la pestaña que se ve queda elegida: si después llegan estadísticas, no salta a ellas
+                if (tab.isEmpty()) tab = MatchDetail.tabsOf(d).firstOrNull().orEmpty()
+            }
             if (!g.live) break
             kotlinx.coroutines.delay(60_000)
             if (!g.id.startsWith("365:")) runCatching {
@@ -155,14 +165,17 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                                 vm.query.value = com.danilo.fluxiptv.data.SportsBoard.searchTerm(game)
                                 vm.section.value = Section.SEARCH
                                 onClose()
-                            }, modifier = Modifier.focusRequester(firstFocus)) { Text("Buscar") }
+                            }, modifier = Modifier.focusRequester(firstFocus).onFocusChanged { searchFocused = it.isFocused }) { Text("Buscar") }
                         }
                         var firstSet = false
                         rows.forEach { (pid, groups) ->
                             if (rows.size > 1) Text(vm.playlistName(pid), color = FluxColors.Accent, fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+                            // con clave: si llegan canales de la guía arriba, el foco se queda en el canal elegido
+                            // (sin clave Compose reusa por posición y OK daba otro canal)
                             groups.take(if (rows.size > 1) 12 else 24).forEach { versions ->
                                 val head = versions.first()
+                                androidx.compose.runtime.key(pid, head.sStreamId) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(FluxColors.GlassHi), contentAlignment = Alignment.Center) {
@@ -185,9 +198,12 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                                             val mod = if (!firstSet) { firstSet = true; Modifier.focusRequester(firstFocus) } else Modifier
                                             // canal-evento: el nombre trae fecha y partido, no versiones («12 06», «F TBOL»)
                                             val label = if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.EVENT_EPG) "Ver" else versionLabel(h.sName)
-                                            TvButton(onClick = { play(h) }, modifier = mod) { Text(label, fontSize = 13.sp) }
+                                            androidx.compose.runtime.key(h.program.playlistId, h.sStreamId) {
+                                                TvButton(onClick = { play(h) }, modifier = mod) { Text(label, fontSize = 13.sp) }
+                                            }
                                         }
                                     }
+                                }
                                 }
                             }
                         }
@@ -209,11 +225,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                 }
                 val d = detail
                 if (d != null) {
-                    val tabs = buildList {
-                        if (d.stats.isNotEmpty()) add("Estadísticas")
-                        if (d.home.lineup.isNotEmpty() || d.away.lineup.isNotEmpty()) add("Alineación")
-                        if (d.table.isNotEmpty()) add("Tabla")
-                    }
+                    val tabs = MatchDetail.tabsOf(d)
                     if (tabs.isNotEmpty()) {
                         val cur = if (tab in tabs) tab else tabs.first()
                         item(key = "tabs") {

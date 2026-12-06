@@ -50,13 +50,39 @@ object MatchChannels {
     }
 
     /**
-     * Los LIKE de cada equipo, uno por forma del nombre ("Tottenham Hotspur", "Tottenham"), vocales como
-     * comodín (tildes y "ü"). Un nombre de menos de 3 letras no sirve (traería cualquier cosa).
+     * Los LIKE de un partido, uno por forma del nombre ("Tottenham Hotspur", "Tottenham"). Se arman del
+     * nombre tal cual en minúsculas: consonantes y números quedan, las vocales y toda letra no ASCII son
+     * comodín de un carácter (la guía guarda «Peñarol», «Fenerbahçe», «Beşiktaş» con sus letras, y el LIKE
+     * de SQLite no iguala ñ con n), lo demás separa palabras. Un nombre de menos de 3 letras no sirve.
+     * [Patterns.solo]: los nombres largos (7+ letras) también entran solos, porque [pick] acepta un equipo
+     * exacto y el otro abreviado («Man Utd vs Chelsea»); «Roma» (corto) no, que traía «Programa pagado».
      */
-    fun teamPatterns(g: Leagues.Game): Pair<List<String>, List<String>> {
-        fun pats(names: List<String>) = names.take(3).map { MyTeam.norm(it) }.filter { it.replace(" ", "").length >= 3 }.distinct()
-            .map { "%" + it.replace(Rx.vowels, "_").replace(Regex(" +"), "%") + "%" }
-        return pats(g.home) to pats(g.away)
+    data class Patterns(val home: List<String>, val away: List<String>, val solo: List<String>)
+
+    private fun likeOf(name: String): String? {
+        val b = StringBuilder("%")
+        var letters = 0
+        for (c in name.lowercase()) {
+            when {
+                c in "aeiou" -> { b.append('_'); letters++ }
+                c in 'a'..'z' || c in '0'..'9' -> { b.append(c); letters++ }
+                c.isLetter() -> { b.append('_'); letters++ }
+                b.last() != '%' -> b.append('%')
+            }
+        }
+        if (b.last() != '%') b.append('%')
+        return if (letters >= 3) b.toString() else null
+    }
+
+    private const val SOLO_LETTERS = 7
+
+    fun teamPatterns(g: Leagues.Game): Patterns {
+        fun pats(names: List<String>) = names.take(3).mapNotNull { likeOf(it) }.distinct()
+        // solo uno por equipo: el más corto de 7+ letras («Tottenham» también calza «Tottenham Hotspur»,
+        // «U. Católica» es como lo escribe la guía); cada LIKE de más corre sobre toda la guía cercana
+        fun long(names: List<String>) = names.take(3).filter { n -> n.count { it.isLetter() } >= SOLO_LETTERS }
+            .minByOrNull { n -> n.count { it.isLetter() } }?.let { likeOf(it) }.let { listOfNotNull(it) }
+        return Patterns(pats(g.home), pats(g.away), (long(g.home) + long(g.away)).distinct())
     }
 
     /**
@@ -70,10 +96,12 @@ object MatchChannels {
     fun guideQuery(pid: Long, from: Long, to: Long, games: List<Leagues.Game>): Pair<String, Array<Any>> {
         val args = ArrayList<Any>(listOf(pid, from, to, from))
         val clauses = games.mapNotNull { g ->
-            val (h, a) = teamPatterns(g)
+            val (h, a, solo) = teamPatterns(g)
             if (h.isEmpty() || a.isEmpty()) return@mapNotNull null
-            args.add(g.start - BEFORE_MS); args.add(g.start + AFTER_MS); args.addAll(h); args.addAll(a)
-            "(p.start BETWEEN ? AND ? AND (" + h.joinToString(" OR ") { "p.title LIKE ?" } + ") AND (" + a.joinToString(" OR ") { "p.title LIKE ?" } + "))"
+            args.add(g.start - BEFORE_MS); args.add(g.start + AFTER_MS); args.addAll(h); args.addAll(a); args.addAll(solo)
+            fun any(n: Int) = List(n) { "p.title LIKE ?" }.joinToString(" OR ")
+            "(p.start BETWEEN ? AND ? AND ((" + any(h.size) + ") AND (" + any(a.size) + ")" +
+                (if (solo.isEmpty()) "" else " OR " + any(solo.size)) + "))"
         }
         val sql = """SELECT p.*, s.streamId AS sStreamId, s.name AS sName, s.logo AS sLogo, s.num AS sNum,
                   s.categoryId AS sCategoryId, s.archiveDays AS sArchiveDays
@@ -85,5 +113,5 @@ object MatchChannels {
     }
 
     fun guideQueryOrNull(pid: Long, from: Long, to: Long, games: List<Leagues.Game>): Pair<String, Array<Any>>? =
-        if (games.none { g -> teamPatterns(g).let { it.first.isNotEmpty() && it.second.isNotEmpty() } }) null else guideQuery(pid, from, to, games)
+        if (games.none { g -> teamPatterns(g).let { it.home.isNotEmpty() && it.away.isNotEmpty() } }) null else guideQuery(pid, from, to, games)
 }

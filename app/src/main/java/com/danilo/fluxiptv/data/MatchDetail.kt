@@ -162,6 +162,27 @@ object MatchDetail {
     private const val S365 = "appTypeId=5&langId=29&timezoneName=America/Santiago&userCountryId=28"
 
     /** Los datos del partido, o null si no hay fuente o no respondió (caché: 60 s en vivo, 10 min si no) */
+    /** Las pestañas que tienen datos, en orden */
+    fun tabsOf(d: Detail): List<String> = buildList {
+        if (d.stats.isNotEmpty()) add("Estadísticas")
+        if (d.home.lineup.isNotEmpty() || d.away.lineup.isNotEmpty()) add("Alineación")
+        if (d.table.isNotEmpty()) add("Tabla")
+    }
+
+    /**
+     * Un refresco en vivo sobre lo que ya había: en 365 las estadísticas y la tabla son pedidos aparte y
+     * si uno falla vendría vacío; se queda lo anterior para que la pestaña no desaparezca ni salte el foco.
+     */
+    fun keep(old: Detail?, new: Detail): Detail {
+        if (old == null) return new
+        fun side(o: Side, n: Side) = n.copy(
+            record = n.record ?: o.record, form = n.form.ifEmpty { o.form }, formation = n.formation ?: o.formation,
+            lineup = n.lineup.ifEmpty { o.lineup })
+        return new.copy(home = side(old.home, new.home), away = side(old.away, new.away),
+            stats = new.stats.ifEmpty { old.stats }, table = new.table.ifEmpty { old.table },
+            tableName = if (new.table.isEmpty()) old.tableName else new.tableName)
+    }
+
     suspend fun load(g: Leagues.Game, homeId: String? = null, awayId: String? = null): Detail? {
         val maxAge = if (g.live) 60_000L else 10 * 60_000L
         synchronized(cache) { cache[g.id]?.takeIf { System.currentTimeMillis() - it.first < maxAge }?.let { return it.second } }

@@ -78,8 +78,32 @@ class MatchChannelsTest {
         Regex(pat.split('%').joinToString(".*") { part -> part.split('_').joinToString(".") { Regex.escape(it) } }, RegexOption.IGNORE_CASE)
             .matches(title)
     private fun clauseMatches(title: String, g: Leagues.Game): Boolean {
-        val (home, away) = MatchChannels.teamPatterns(g)
-        return home.any { like(title, it) } && away.any { like(title, it) }
+        val p = MatchChannels.teamPatterns(g)
+        return p.home.any { like(title, it) } && p.away.any { like(title, it) } || p.solo.any { like(title, it) }
+    }
+    private fun game(home: List<String>, away: List<String>) =
+        Leagues.Game(id = "z", home = home, away = away, start = t("13:30"), state = "pre", detail = "", scoreHome = null, scoreAway = null)
+
+    /** «Peñarol» quedaba %p_n_r_l% y la ñ de la guía no calza con n: el partido se perdía entero */
+    @Test fun guideClauseAccentedConsonants() {
+        assertTrue(clauseMatches("Peñarol vs Nacional", game(listOf("Peñarol"), listOf("Nacional"))))
+        assertTrue(clauseMatches("ÑUBLENSE - COLO COLO", game(listOf("Ñublense"), listOf("Colo-Colo"))))
+        assertTrue(clauseMatches("Fenerbahçe - Beşiktaş", game(listOf("Fenerbahçe"), listOf("Beşiktaş"))))
+        // y al revés: la fuente con ñ, la guía sin ella
+        assertTrue(clauseMatches("Penarol vs Nacional", game(listOf("Peñarol"), listOf("Nacional"))))
+    }
+
+    /** «Man Utd vs Chelsea»: pick lo acepta (Chelsea exacto y «man» parecido); la consulta no debe botarlo antes */
+    @Test fun guideClauseKeepsAbbreviatedTitles() {
+        assertTrue(clauseMatches("Man Utd vs Chelsea", game(listOf("Manchester United", "Man United"), listOf("Chelsea"))))
+    }
+
+    /** Todo lo que pick acepta en estos tests también pasa la consulta (la consulta corre primero) */
+    @Test fun guideClauseAgreesWithPick() {
+        val uc = game(listOf("Universidad Católica", "U. Católica"), listOf("Universidad de Concepción"))
+        assertTrue(clauseMatches("U. Católica vs U. de Concepción", uc))
+        for (title in listOf(tnt, "DIRECTO Jornada 14: Tottenham - Arsenal T26/27 · Premier League", "Fudbal - Engleska liga: Tottenham - Arsenal",
+                "Tottenham vs. Arsenal", "Premier League: Tottenham - Arsenal")) assertTrue(title, clauseMatches(title, spurs))
     }
 
     private val roma = Leagues.Game(id = "r", home = listOf("Roma"), away = listOf("Lazio"), start = t("13:30"),
@@ -103,7 +127,7 @@ class MatchChannelsTest {
 
     @Test fun guideQueryHasOneClausePerGame() {
         val (sql, args) = MatchChannels.guideQuery(10, 1_000L, 2_000L, listOf(spurs, roma))
-        val n = MatchChannels.teamPatterns(spurs).let { it.first.size + it.second.size } + 2
+        val n = MatchChannels.teamPatterns(spurs).let { it.home.size + it.away.size + it.solo.size } + 2
         assertEquals(n, Regex("p\\.title LIKE \\?").findAll(sql).count())
         assertEquals(listOf<Any>(10L, 1_000L, 2_000L, 1_000L), args.take(4))
         assertEquals(4 + n + 2 * 2, args.size)
