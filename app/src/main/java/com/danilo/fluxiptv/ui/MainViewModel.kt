@@ -925,6 +925,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val now = System.currentTimeMillis()
             // hoy: también lo que ya está en juego
             val from = if (dayOffset == 0) minOf(now, games.minOf { it.start }) else dayStart
+            // la guía desde 3 h antes del pitazo: hay canales que ponen la previa como inicio del partido
+            val guideFrom = minOf(from, games.minOf { it.start }) - com.danilo.fluxiptv.data.MatchChannels.BEFORE_MS
             // títulos del partido con cada forma de escribir los equipos ("U. Católica" / "Universidad Católica")
             val titles = games.associateWith { g -> g.home.take(3).flatMap { h -> g.away.take(3).map { a -> "$h vs $a" } } }
             fun belongs(g: com.danilo.fluxiptv.data.Leagues.Game, title: String) = titles.getValue(g).any { A.sameTeams(it, title) }
@@ -946,15 +948,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val events = A.events(ok, from, dayStart, dayEnd)
                 // canales-evento sin hora ("⭐️ SANTA CRUZ VS RANGERS ⭐️"): solo para hoy, se suponen en vivo
                 val bare = if (dayOffset != 0) emptyList() else ok.filter { vsNameRx.containsMatchIn(it.name) && A.matchSides(it.name) != null }
-                val epg = if (!guide) emptyList() else patterns.flatMap { pat -> try { repo.epg.titleLike(p.id, from, dayEnd, pat) } catch (_: Exception) { emptyList() } }
+                val epg = if (!guide) emptyList() else patterns.flatMap { pat -> try { repo.epg.titleLike(p.id, guideFrom, dayEnd, pat) } catch (_: Exception) { emptyList() } }
                     .distinctBy { it.program.id }.filter { it.sCategoryId !in blocked }
                 val web = webHits(p, ok, names, from, dayEnd) + webHits(p, ok, names, from, dayEnd, probable)
                 for (g in games) {
                     val list = out.getValue(g)
-                    // la guía y la página: a la hora del partido (otra hora = repetición o previa)
-                    for (h in epg + web) if (kotlin.math.abs(h.program.start - g.start) <= 45 * 60_000L && belongs(g, h.program.title)) list += h
-                    // los canales-evento traen una hora aproximada (a veces la de apertura de la transmisión)
-                    for (h in events) if (kotlin.math.abs(h.program.start - g.start) <= 3 * 3_600_000L && belongs(g, h.program.title)) list += h
+                    // la guía y la página (3 h antes a 90 min después) y los canales-evento (±3 h), un renglón por canal
+                    list += com.danilo.fluxiptv.data.MatchChannels.pick(g, epg + web, events)
                     for (s in bare) if (belongs(g, s.name)) list += com.danilo.fluxiptv.data.ProgramHit(
                         Program(playlistId = p.id, channelEpgId = A.EVENT_EPG, start = g.start, stop = g.start + 2 * 3_600_000L,
                             title = g.title, desc = null, gen = 0),

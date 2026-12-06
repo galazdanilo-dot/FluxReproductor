@@ -43,6 +43,8 @@ object Agenda {
     private val sportCueRx = Regex("(?i)\\b(partidos?|f[uú]tbol|soccer|football|liga|league|copa|cup|champions|nba|nfl|mlb|nhl|ncaa|" +
         "tenis|tennis|boxeo|boxing|ufc|mma|rugby|b[eé]isbol|baseball|basketball|b[aá]squetbol|hockey|deportes?|deportivo|sports?|torneo|tournament|jornada|matchday)\\b")
     private val replayRx = Regex("(?i)(\\(r\\)|repetici[oó]n|resumen|lo mejor de|highlights|magazine|previa)")
+    /** Repetición, resumen o previa (no es el partido en vivo) */
+    fun isReplay(title: String): Boolean = replayRx.containsMatchIn(title)
     // "A - B" solo es partido si ningún lado es un nombre de programa/torneo
     private val notTeamRx = Regex("(?i)(liga|copa|torneo|f[uú]tbol|resumen|programa|en vivo|jornada|fecha|temporada|cap[ií]tulo|episodio|\\d|" +
         "\\bcountdown\\b|\\bplays\\b|\\bhighlights\\b|\\bpreview\\b|\\bshow\\b|\\bnews\\b|\\bnoticias\\b|\\bmagazine\\b|\\bespecial\\b|\\bspecial\\b|\\bof the month\\b|\\bof the week\\b)")
@@ -181,7 +183,11 @@ object Agenda {
     /** La parte del título con el partido: "Fútbol: A vs B" -> "A vs B" */
     private fun matchPart(title: String): String {
         val t = title.replace(com.danilo.fluxiptv.data.Rx.brackets2, " ")
-        val part = t.split(':', '|').map { it.trim() }.firstOrNull { vsRx.containsMatchIn(" $it ") || dashRx.containsMatchIn(it) } ?: t
+        val parts = t.split(':', '|').map { it.trim() }
+        // «Fudbal - Engleska liga: Tottenham - Arsenal»: el tramo con guion que es torneo no es el partido
+        val part = parts.firstOrNull { vsRx.containsMatchIn(" $it ") }
+            ?: parts.firstOrNull { p -> dashRx.containsMatchIn(p) && p.split(dashRx).none { notTeamRx.containsMatchIn(it) } }
+            ?: parts.firstOrNull { dashRx.containsMatchIn(it) } ?: t
         // competición en mayúsculas delante, separada con punto: «NCAA BASKETBALL. A @ B», «COPA DEL REY. A vs B»
         val rest = part.replaceFirst(compPrefixRx, "")
         return if (rest != part && vsRx.containsMatchIn(" $rest ")) rest else part
