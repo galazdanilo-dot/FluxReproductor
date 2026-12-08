@@ -142,6 +142,34 @@ fun HomeScreen(vm: MainViewModel) {
             kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 15 * 60_000L)
         }
     }
+    // hoy no juega (o la guía todavía no lo trae): el próximo partido de los calendarios, sin canal todavía
+    val myTeamsText = vm.settings.collectAsState().value.myTeams
+    val nextTeam by produceState<com.danilo.fluxiptv.data.Leagues.Game?>(null, team.isEmpty(), myTeamsText) {
+        value = null
+        if (team.isNotEmpty()) return@produceState
+        val favs = vm.myTeamList()
+        if (favs.isEmpty()) return@produceState
+        kotlinx.coroutines.delay(6_000)
+        while (true) {
+            val today0 = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            // día por día hasta 14: se para en el primero donde juega (cada día son 3 pedidos a ESPN y 2 a 365)
+            var found: com.danilo.fluxiptv.data.Leagues.Game? = null
+            for (d in 0 until 14) {
+                val from = today0 + d * 86_400_000L
+                val games = (try { com.danilo.fluxiptv.data.Leagues.allGames(from, from + 86_400_000L) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }) +
+                    chileExtra(from, from + 86_400_000L)
+                found = com.danilo.fluxiptv.data.MyTeam.nextGame(games, favs, System.currentTimeMillis())
+                if (found != null) break
+            }
+            value = found
+            android.util.Log.i("FluxBuf", "próximo partido de tu equipo: ${found?.title ?: "ninguno en 14 días"}")
+            kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
     // canales de la guía de todas las listas para los partidos de las tarjetas (los mismos que muestra la ficha)
     val homeFound by produceState<Map<String, List<com.danilo.fluxiptv.data.ProgramHit>>>(emptyMap(), team, todayMatches, espnToday, espnTeam) {
         val games = (team.mapNotNull { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, it.title, it.start) } +
@@ -237,6 +265,22 @@ fun HomeScreen(vm: MainViewModel) {
         }
         // ⚽ partidos de mi equipo (hoy y mañana)
         blocks["team"] = {
+            val next = nextTeam
+            if (team.isEmpty() && next != null) item(key = "team", contentType = "row") {
+                HomeRow("Tu equipo", "próximo partido · tus listas todavía no traen el canal") {
+                    item(key = "tm_next") {
+                        val day = dayLabel(next.start)
+                        com.danilo.fluxiptv.ui.moderna.MatchCard(
+                            title = next.title, start = next.start, live = next.live, game = next,
+                            channel = "sin canal todavía · OK para la ficha",
+                            onClick = {
+                                teamDetail = com.danilo.fluxiptv.data.AgendaItem(next.title, next.start, next.start + 2 * 3_600_000L, emptyList(), isMatch = true) to next
+                            },
+                            dateLabel = if (day == "Hoy") null else day,
+                        )
+                    }
+                }
+            }
             if (team.isNotEmpty()) item(key = "team", contentType = "row") {
                 HomeRow("Tu equipo", "próximos 7 días · te avisamos 10 min antes y al empezar") {
                     items(team.size, key = { "tm_$it" }) { i ->

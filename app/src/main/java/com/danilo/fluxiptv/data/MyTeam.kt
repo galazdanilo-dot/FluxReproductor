@@ -73,4 +73,14 @@ object MyTeam {
         // el lado nombra a OTRO club cuyo nombre contiene al favorito ("u de chile" contiene "chile")
         return clubs.none { c -> c != f.names && c.any { it.length > hit.length && it.contains(hit) && side.contains(" $it ") } }
     }
+
+    /**
+     * El próximo partido de mis equipos en los calendarios (ESPN/365), aunque las listas todavía no
+     * tengan canal: para que «Tu equipo» no quede vacía si hoy no juega (07/12/2026: Colo Colo jugaba
+     * el jueves la Copa Chile y el Inicio no mostraba nada).
+     */
+    fun nextGame(games: List<Leagues.Game>, favs: List<Fav>, now: Long): Leagues.Game? {
+        if (favs.isEmpty()) return null
+        return games.filter { !it.done && (it.live || it.start >= now) && matches(it.title, favs) }.minByOrNull { it.start }
+    }
 }
