@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -57,12 +58,16 @@ fun TopPillBar(selected: ModernTab, onSelect: (ModernTab) -> Unit, modifier: Mod
     var dwell by remember { mutableStateOf<Job?>(null) }
     // al abrir, el foco parte en la pestaña activa; si la sección cambia desde una pantalla, el foco la sigue
     LaunchedEffect(selected) { runCatching { focus.getValue(selected).requestFocus() } }
+    // Atrás desde el contenido sube a la pestaña activa (ver MainBack en AppRoot)
+    androidx.compose.runtime.SideEffect { TopBarFocus.selected = focus.getValue(selected) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { TopBarFocus.selected = null; TopBarFocus.inBar = false } }
     Row(
         modifier
             .clip(RoundedCornerShape(28.dp))
             .background(ModernColors.surface(Perf.lite, backdrop))
             // al subir desde el contenido el foco cae en la pestaña activa, no en la que quede encima
             .focusProperties { enter = { dir -> if (dir == FocusDirection.Up) focus.getValue(selected) else FocusRequester.Default } }
+            .onFocusChanged { TopBarFocus.inBar = it.hasFocus }
             .focusGroup()
             .height(56.dp)
             .padding(horizontal = 6.dp),
@@ -119,4 +124,12 @@ private fun PillTab(tab: ModernTab, active: Boolean, modifier: Modifier, onClick
 @Composable
 private fun TopPillBarPreview() {
     ModernTheme { TopPillBar(selected = ModernTab.LIVE, onSelect = {}) }
+}
+
+/** Dónde está el foco respecto de la barra de pestañas (para que Atrás suba a ella) */
+object TopBarFocus {
+    var inBar by mutableStateOf(false)
+    var selected: FocusRequester? = null
+    /** Lleva el foco a la pestaña activa; false si la barra no está */
+    fun focusSelected(): Boolean = selected?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
 }

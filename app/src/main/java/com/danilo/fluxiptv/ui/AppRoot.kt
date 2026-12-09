@@ -175,11 +175,22 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 var exitArmed by remember { mutableStateOf(false) }
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 if (exitArmed) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(2_500); exitArmed = false }
-                BackHandler(enabled = section != Section.HOME || !exitArmed) {
-                    if (section != Section.HOME) vm.section.value = Section.HOME
-                    else {
-                        exitArmed = true
-                        android.widget.Toast.makeText(ctx, "Atrás otra vez para salir", android.widget.Toast.LENGTH_SHORT).show()
+                // en la TV, Atrás desde el contenido (abajo o a mitad de una lista) sube primero a la pestaña
+                // en la que estás; recién desde la barra va a Inicio (o pide confirmar para salir)
+                val wide = isWide()
+                val inBar = com.danilo.fluxiptv.ui.moderna.TopBarFocus.inBar
+                val action = MainBack.decide(onHome = section == Section.HOME, inBar = inBar, exitArmed = exitArmed, wide = wide)
+                BackHandler(enabled = action != MainBack.Action.EXIT) {
+                    when (MainBack.decide(section == Section.HOME, com.danilo.fluxiptv.ui.moderna.TopBarFocus.inBar, exitArmed, wide)) {
+                        MainBack.Action.FOCUS_BAR -> if (!com.danilo.fluxiptv.ui.moderna.TopBarFocus.focusSelected()) {
+                            if (section != Section.HOME) vm.section.value = Section.HOME
+                        }
+                        MainBack.Action.GO_HOME -> vm.section.value = Section.HOME
+                        MainBack.Action.ARM_EXIT -> {
+                            exitArmed = true
+                            android.widget.Toast.makeText(ctx, "Atrás otra vez para salir", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        MainBack.Action.EXIT -> {}
                     }
                 }
                 mainState.SaveableStateProvider("main") { com.danilo.fluxiptv.ui.moderna.ModernScaffold(vm, section) { s ->
@@ -228,4 +239,15 @@ internal fun SyncBar(vm: MainViewModel) {
             }
         }
     } else Spacer(Modifier.height(0.dp))
+}
+
+/** Qué hace Atrás en las pantallas principales (Inicio, Películas, Series, En vivo, Deportes…) */
+internal object MainBack {
+    enum class Action { FOCUS_BAR, GO_HOME, ARM_EXIT, EXIT }
+    fun decide(onHome: Boolean, inBar: Boolean, exitArmed: Boolean, wide: Boolean): Action = when {
+        wide && !inBar -> Action.FOCUS_BAR
+        !onHome -> Action.GO_HOME
+        exitArmed -> Action.EXIT
+        else -> Action.ARM_EXIT
+    }
 }
