@@ -38,6 +38,15 @@ class PlayerSource {
     @Volatile var liveTsUrl: String? = null
         set(v) { field = v; generation++ }
 
+    /** URL de la película o el episodio que se está viendo: su conexión se renueva si queda lenta (ver [VodStream]) */
+    @Volatile var vodUrl: String? = null
+
+    /** Película que se baja ahora por [VodStream] (para avisarle el buffer) */
+    @Volatile private var vodNow: VodStream? = null
+
+    /** El reproductor avisa cada segundo el buffer: si va lento, la película cambia de conexión */
+    fun tuneVod(bufferedMs: Long, durationMs: Long) { vodNow?.tune(bufferedMs, durationMs) }
+
     /** Sube con cada carga: una fuente de una carga anterior ya no debe reconectar. */
     @Volatile private var generation = 0
 
@@ -99,8 +108,34 @@ class PlayerSource {
         src
     }
 
+    /**
+     * Pide un rango de la película por OkHttp, siempre por la dirección de la lista: el proveedor
+     * redirige cada pedido a uno de sus servidores, y una conexión nueva solo sirve si puede caer en
+     * otro (reusar la dirección final volvía siempre al mismo servidor lento).
+     */
+    private fun rangeFetch(spec: DataSpec): (Long, Long) -> VodStream.Part {
+        val url = spec.uri.toString()
+        return { from, to ->
+            val b = okhttp3.Request.Builder().url(url)
+            HEADERS.forEach { (k, v) -> b.header(k, v) }
+            spec.httpRequestHeaders.forEach { (k, v) -> b.header(k, v) }
+            userAgent?.let { b.header("User-Agent", it) }
+            b.header("Range", "bytes=$from-${if (to >= 0) to.toString() else ""}")
+            val call = Net.player.newCall(b.build())
+            val r = call.execute()
+            val total = when (r.code) {
+                206 -> r.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L
+                200 -> r.body?.contentLength()?.takeIf { it >= 0 } ?: -1L
+                else -> -1L
+            }
+            val body = r.body?.byteStream() ?: java.io.ByteArrayInputStream(ByteArray(0))
+            VodStream.Part(r.code, total, body, release = { call.cancel(); r.close() }, cancel = { call.cancel() })
+        }
+    }
+
     private inner class Source(private val vod: DataSource, private val liveDs: DataSource) : DataSource {
         @Volatile var call: Call? = null
+        private var pv: VodStream? = null
         @Volatile var kicked = false
         private var cur: DataSource = vod
         private var spec: DataSpec? = null
@@ -124,6 +159,19 @@ class PlayerSource {
             gen = generation
             cur = if (isLive) liveDs else vod
             kicked = false
+            val scheme = dataSpec.uri.scheme
+            if (!isLive && dataSpec.uri.toString() == vodUrl && (scheme == "http" || scheme == "https")) {
+                val p = VodStream(rangeFetch(dataSpec), log = { android.util.Log.i("FluxBuf", it) })
+                try {
+                    val len = p.open(dataSpec.position, dataSpec.length)
+                    pv = p; vodNow = p
+                    return if (len >= 0) len else C.LENGTH_UNSET.toLong()
+                } catch (e: IOException) {
+                    p.close()
+                    if (e is InterruptedIOException) throw e
+                    android.util.Log.i("FluxBuf", "películas: sin rangos (${e.message}), como siempre")
+                }
+            }
             val len = cur.open(dataSpec)
             if (isLive) { lastDataAt = android.os.SystemClock.elapsedRealtime(); active = this }
             // en vivo el largo no es real (algunos servidores mandan uno inventado)
@@ -131,6 +179,7 @@ class PlayerSource {
         }
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            pv?.let { val n = it.read(buffer, offset, length); return if (n < 0) C.RESULT_END_OF_INPUT else n }
             if (!isLive) return cur.read(buffer, offset, length)
             // reconexión pedida por el reproductor (el servidor manda, pero más lento que el video)
             if (kicked) reopen("pedida por el reproductor")
@@ -207,10 +256,15 @@ class PlayerSource {
             }
         }
 
-        override fun getUri(): Uri? = cur.uri
-        override fun getResponseHeaders(): Map<String, List<String>> = cur.responseHeaders
+        override fun getUri(): Uri? = if (pv != null) spec?.uri else cur.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = if (pv != null) emptyMap() else cur.responseHeaders
         override fun close() {
             if (active === this) active = null
+            pv?.let { p ->
+                p.close()
+                if (vodNow === p) vodNow = null
+            }
+            pv = null
             cur.close()
         }
     }

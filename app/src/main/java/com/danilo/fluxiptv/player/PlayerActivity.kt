@@ -906,6 +906,9 @@ class PlayerActivity : ComponentActivity() {
         val mime = mi.localConfiguration?.mimeType
         dataSource?.liveTsUrl = mi.localConfiguration?.uri?.toString()
             ?.takeIf { item.isLive && mime != androidx.media3.common.MimeTypes.APPLICATION_M3U8 && mime != androidx.media3.common.MimeTypes.APPLICATION_MPD }
+        // películas y episodios (archivo entero, no HLS/DASH): por varias conexiones a la vez
+        dataSource?.vodUrl = mi.localConfiguration?.uri?.toString()
+            ?.takeIf { !item.isLive && mime != androidx.media3.common.MimeTypes.APPLICATION_M3U8 && mime != androidx.media3.common.MimeTypes.APPLICATION_MPD }
         val sub = externalSub ?: return mi
         if (item.isLive) return mi
         // subtítulo descargado de OpenSubtitles
@@ -1860,7 +1863,10 @@ class PlayerActivity : ComponentActivity() {
                 checkDamaged(p)
                 if (current?.isLive == false && p.isPlaying && System.currentTimeMillis() / 1000 % 10 == 0L) saveProgress()
                 if (current?.isLive == true && liveRateHz > 0 && android.os.SystemClock.elapsedRealtime() - liveRateVotedAt > 5_000) voteLiveRate()
-                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); watchReserve(p); check4k(p); checkSpliceAudio(); logBuffer(p) } else updateEpisodeHelpers(p)
+                if (current?.isLive == true) { checkLiveLag(p); keepLiveCushion(p); guardLiveTs(p); watchReserve(p); check4k(p); checkSpliceAudio(); logBuffer(p) } else {
+                    updateEpisodeHelpers(p)
+                    if (p.duration > 0) dataSource?.tuneVod(p.totalBufferedDuration, p.duration)
+                }
             }
         }
     }
