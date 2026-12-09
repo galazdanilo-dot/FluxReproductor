@@ -81,6 +81,8 @@ fun TopPillBar(selected: ModernTab, onSelect: (ModernTab) -> Unit, modifier: Mod
                 modifier = Modifier.focusRequester(focus.getValue(tab)).focusProperties {
                     // en TV en directo, ↓ va directo al menú de categorías de la izquierda
                     if (selected == ModernTab.LIVE && LiveFocus.attached) down = LiveFocus.categories
+                    // en Deportes, ↓ va a la pestaña del deporte (Fútbol, NBA, F1…)
+                    if (selected == ModernTab.SPORTS && SubTabsFocus.attached) down = SubTabsFocus.selected
                 },
                 onClick = { dwell?.cancel(); onSelect(tab) },
                 onFocus = {

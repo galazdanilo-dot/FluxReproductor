@@ -50,6 +50,46 @@ object SportsBoard {
      * después por cantidad de partidos), sin las de [hidden], y "Otros partidos" al final. [onlyMine]:
      * solo la fila de tus equipos.
      */
+    /**
+     * Posición de una liga en Deportes: primero todo el fútbol chileno (Primera, Primera B, Copa Chile y las
+     * ligas chilenas de 365), después la Champions y después el resto; dentro de cada grupo, el orden guardado.
+     */
+    fun leagueRank(key: String?, order: List<String>): Int {
+        val id = Leagues.uidToId[key]
+        val group = when {
+            id?.startsWith("chi.") == true || key?.startsWith("365f:") == true -> 0
+            id == "uefa.champions" -> 1
+            else -> 2
+        }
+        val i = order.indexOf(key).let { if (it < 0) 9_999 else it }
+        return group * 10_000 + i
+    }
+
+    /** Lo que va bajo un partido terminado: en tenis, los games de cada set; en lo demás, «Finalizado» */
+    fun doneLine(g: Leagues.Game): String =
+        if (g.league?.startsWith("ten:") == true && g.detail.isNotBlank()) g.detail else "Finalizado"
+
+    /** Pestaña de Deportes de cada tarjeta (null = ninguna: la NFL) */
+    fun kindOf(c: Card): SportKind? {
+        val lg = c.game?.league
+        if (c.game != null) return when {
+            lg == "46" || lg?.startsWith("365b:") == true -> SportKind.NBA
+            lg == "2030" -> SportKind.F1
+            lg == "3321" -> SportKind.UFC
+            lg?.startsWith("ten:") == true -> SportKind.TENIS
+            lg == "28" -> null
+            else -> SportKind.FUTBOL
+        }
+        return when (c.item?.sport) {
+            Sport.BASKET -> SportKind.NBA
+            Sport.MOTOR -> SportKind.F1
+            Sport.COMBATE -> SportKind.UFC
+            Sport.TENIS -> SportKind.TENIS
+            Sport.AMERICANO -> null
+            else -> SportKind.FUTBOL
+        }
+    }
+
     fun rows(cards: List<Card>, order: List<String>, hidden: Set<String>, mine: (String) -> Boolean, onlyMine: Boolean): List<Row> {
         val sorted = cards.sortedBy { it.start }
         val out = ArrayList<Row>()
@@ -57,7 +97,7 @@ object SportsBoard {
         if (mineCards.isNotEmpty()) out += Row("mine", "Tus equipos", null, mineCards)
         if (onlyMine) return out
         val byLeague = sorted.filter { it.game != null }.groupBy { it.game!!.league ?: "?" }.filterKeys { it !in hidden }
-        val keys = byLeague.keys.sortedWith(compareBy<String>({ k -> order.indexOf(k).let { if (it < 0) Int.MAX_VALUE else it } }, { k -> -byLeague.getValue(k).size }))
+        val keys = byLeague.keys.sortedWith(compareBy<String>({ k -> leagueRank(k, order) }, { k -> -byLeague.getValue(k).size }))
         for (k in keys) {
             val list = byLeague.getValue(k)
             val g = list.first().game!!
@@ -131,3 +171,6 @@ object SportsBoard {
         return if (short != null && short.length >= 4 && short != short.uppercase()) short else g.home.first().trim()
     }
 }
+
+/** Pestañas de Deportes */
+enum class SportKind { FUTBOL, NBA, F1, UFC, TENIS }

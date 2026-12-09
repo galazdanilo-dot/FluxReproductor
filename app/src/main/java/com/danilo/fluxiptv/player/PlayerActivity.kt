@@ -1500,7 +1500,7 @@ class PlayerActivity : ComponentActivity() {
         memory.rememberBuffer(playlist.id, s.streamId, next)
         android.util.Log.i("FluxBuf", "reserva aprendida para ${s.name}: $next")
         reserveLearned = true
-        status = "Este canal va justo: la próxima vez partirá con más reserva"
+        status = "Este canal va justo: en el próximo tirón juntará más reserva"
         lifecycleScope.launch { delay(5000); if (status?.startsWith("Este canal va justo") == true) status = null }
     }
 
@@ -1591,6 +1591,7 @@ class PlayerActivity : ComponentActivity() {
         if (now - playStartedAt < STARTUP_GRACE_MS) return
         lastStallAt = now
         reserveIncident(now)
+        if (applyLearnedReserve()) { stallTimes.clear(); return }
         stallTimes.addLast(now)
         while (stallTimes.isNotEmpty() && stallTimes.first() < now - 4 * 60_000L) stallTimes.removeFirst()
         // en 4K, dos cortes bastan: lo que falta es velocidad, y más buffer no la da
@@ -1605,6 +1606,20 @@ class PlayerActivity : ComponentActivity() {
         if (stallTimes.size < 3) return
         stallTimes.clear()
         if (!escalateBuffer()) lifecycleScope.launch { switchVariant("cortes repetidos") }
+    }
+
+    /** Si ya se aprendió que este canal necesita más reserva, se usa en este corte (no la próxima vez) */
+    private fun applyLearnedReserve(): Boolean {
+        val s = current?.stream?.takeIf { current?.isLive == true } ?: return false
+        if (ts != null || castTarget != null) return false
+        val next = LearnReserve.applyNow(memory.get(playlist.id, s.streamId)?.buffer, playerProfile) ?: return false
+        android.util.Log.i("FluxBuf", "reserva aprendida aplicada en el corte: ${playerProfile} -> $next")
+        bufferOverride = next
+        recreatePlayer(app.repo.userAgentFor(playlist, s))
+        reload()
+        status = "Este canal va justo: juntando más reserva"
+        lifecycleScope.launch { delay(4000); if (status?.startsWith("Este canal va justo") == true) status = null }
+        return true
     }
 
     private fun escalateBuffer(): Boolean {

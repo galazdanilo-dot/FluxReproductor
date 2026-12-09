@@ -36,7 +36,9 @@ import kotlinx.coroutines.launch
 
 enum class Section(val label: String, val short: String) {
     HOME("Inicio", "Inicio"), LIVE("TV en vivo", "En vivo"), AGENDA("Agenda deportiva", "Agenda"), LEAGUES("Ligas", "Ligas"), GUIDE("Guía", "Guía"), MOVIES("Películas", "Cine"), SERIES("Series", "Series"),
-    FAVORITES("Favoritos", "Favs"), SEARCH("Buscar", "Buscar"), SETTINGS("Ajustes", "Ajustes")
+    FAVORITES("Favoritos", "Favs"), SEARCH("Buscar", "Buscar"), SETTINGS("Ajustes", "Ajustes"),
+    // Deportes por pestañas: AGENDA es Fútbol; estas son las otras (09/12/2026)
+    SPORT_NBA("NBA", "NBA"), SPORT_F1("Fórmula 1", "F1"), SPORT_UFC("UFC", "UFC"), SPORT_TENNIS("Tenis", "Tenis"),
 }
 
 sealed interface SeriesUi {

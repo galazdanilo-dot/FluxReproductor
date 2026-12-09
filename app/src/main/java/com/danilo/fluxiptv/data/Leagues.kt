@@ -31,7 +31,7 @@ object Leagues {
 
     val fixed = listOf(
         League("chi.1", "Chile · Primera División", web = listOf("liga de primera", "=primera división", "campeonato nacional")),
-        League("chi.2", "Chile · Primera B (Ascenso)", web = listOf("campeonato ascenso", "liguilla", "=primera b")),
+        League("chi.2", "Chile · Primera B (Ascenso)", web = listOf("campeonato ascenso", "liga de ascenso", "liguilla", "=primera b")),
         League("chi.copa_chi", "Copa Chile", web = listOf("copa chile", "supercopa")),
         League("conmebol.libertadores", "Copa Libertadores", web = listOf("libertadores")),
         League("conmebol.sudamericana", "Copa Sudamericana", web = listOf("sudamericana")),
@@ -51,6 +51,8 @@ object Leagues {
         League("usa.1", "Estados Unidos · MLS", web = listOf("=mls")),
         League("nba", "NBA", "basketball"),
         League("nfl", "NFL", "football"),
+        League("f1", "Fórmula 1", "racing"),
+        League("ufc", "UFC", "mma"),
     )
 
     /** Las ligas fijas y, al final, las otras competiciones que trae la página para estos días */
@@ -103,6 +105,19 @@ object Leagues {
      * con la liga puesta, para que Deportes les dé su propia fila. ESPN no tiene la Primera B chilena
      * («Campeonato Ascenso» en la página): solo salía en «Otros partidos», y solo si tenía canal (27/11).
      */
+    /** [extra] (p. ej. los chilenos de 365, con la Copa Chile que ESPN no trae) que no estén ya en [base] */
+    fun addMissing(base: List<Game>, extra: List<Game>): List<Game> = base + extra.filter { x ->
+        val title = "${x.home.firstOrNull().orEmpty()} vs ${x.away.firstOrNull().orEmpty()}"
+        base.none { e -> kotlin.math.abs(e.start - x.start) <= 3_600_000L &&
+            e.home.any { h -> e.away.any { a -> SportsBoard.sameMatch("$h vs $a", title) } } }
+    }.distinctBy { it.id }
+
+    /** Partidos chilenos de 365 (fútbol y básquetbol); si 365 no responde, ninguno */
+    suspend fun chileGames(from: Long, to: Long): List<Game> = try {
+        val S = Scores365
+        S.games(S.FOOTBALL, from, to, 2 * 60_000L) + S.games(S.BASKETBALL, from, to, 2 * 60_000L)
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+
     fun webGames(web: List<WebAgenda.Match>, from: Long, to: Long, espn: List<Game>): List<Game> {
         val now = System.currentTimeMillis()
         return web.filter { it.start in from until to }.mapNotNull { m ->
@@ -183,7 +198,7 @@ object Leagues {
         "5454" to "conmebol.sudamericana", "787" to "fifa.worldq.conmebol", "3922" to "fifa.friendly,club.friendly",
         "19834" to "fifa.friendly,club.friendly", "745" to "arg.1", "630" to "bra.1", "760" to "mex.1",
         "775" to "uefa.champions", "776" to "uefa.europa", "740" to "esp.1", "700" to "eng.1", "730" to "ita.1",
-        "720" to "ger.1", "710" to "fra.1", "770" to "usa.1", "46" to "nba", "28" to "nfl",
+        "720" to "ger.1", "710" to "fra.1", "770" to "usa.1", "46" to "nba", "28" to "nfl", "2030" to "f1", "3321" to "ufc",
     )
     // los que trae cada pedido por liga (pantalla Ligas): se suman a los conocidos
     private val seenLogos = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -193,7 +208,156 @@ object Leagues {
     /** Todos los partidos de fútbol, NBA y NFL entre [from] y [to] (tres pedidos por día; caché 5 min) */
     suspend fun allGames(from: Long, to: Long): List<Game> =
         listOf(League("all", "", "soccer"), League("nba", "", "basketball"), League("nfl", "", "football"))
-            .flatMap { espnGames(it, from, to) }
+            .flatMap { espnGames(it, from, to) } + rangeGames("racing", "f1", from, to) + rangeGames("mma", "ufc", from, to) +
+            rangeGames("tennis", "atp", from, to) + rangeGames("tennis", "wta", from, to)
+
+    /**
+     * Fórmula 1 y UFC: ESPN no los trae pidiendo un día (09/12/2026: vacío), sí pidiendo un rango.
+     * Un pedido por semana, cubriendo hasta 5 semanas adelante (así el Inicio y Deportes comparten caché).
+     */
+    private suspend fun rangeGames(sport: String, id: String, from: Long, to: Long): List<Game> {
+        val week = 7 * 86_400_000L
+        val bucket = (from / week) * week
+        val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val range = dayFmt.format(bucket - 86_400_000L) + "-" + dayFmt.format(bucket + 5 * week)
+        val key = "$id|$range"
+        val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < cacheAge(it.second) }?.second }
+        val list = hit ?: run {
+            val body = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(12_000) {
+                    try {
+                        val req = Request.Builder()
+                            .url("https://site.api.espn.com/apis/site/v2/sports/$sport/$id/scoreboard?dates=$range&limit=200&lang=es&region=cl")
+                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) FluxIPTV").build()
+                        Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+                    } catch (_: Exception) { null }
+                }
+            }
+            val parsed = body?.let { b -> withContext(Dispatchers.Default) { runCatching { when (sport) { "racing" -> parseRaces(b); "tennis" -> parseTennis(b); else -> parseFights(b) } }.getOrNull() } }
+            if (parsed == null) synchronized(cache) { cache[key]?.second.orEmpty() }
+            else { synchronized(cache) { cache[key] = System.currentTimeMillis() to parsed }; parsed }
+        }
+        return pick(list, from, to)
+    }
+
+    private val isoMin = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd'T'HH:mm'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") } }
+    /** «2026-12-13T02:00Z» (o con segundos) → ms */
+    private fun espnTime(s: String): Long? = runCatching { isoMin.get()!!.parse(s.replace(secondsRx, "$1Z"))?.time }.getOrNull()
+    private val secondsRx = Regex("(T\\d{2}:\\d{2}):\\d{2}Z$")
+
+    private fun plain(x: String) = java.text.Normalizer.normalize(x, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+    /** «Etihad Airways Abu Dhabi Grand Prix» → «Abu Dhabi» (sin el auspiciador: desde la ciudad o el país) */
+    internal fun gpPlace(name: String, city: String?, country: String?): String {
+        val base = name.replace(Regex("\\s+(Grand Prix|GP|Gran Premio)$", RegexOption.IGNORE_CASE), "").trim()
+        val pb = plain(base)
+        for (c in listOfNotNull(city, country).filter { it.isNotBlank() }) {
+            val i = pb.indexOf(plain(c))
+            if (i >= 0) return base.substring(i)
+        }
+        val words = base.split(' ')
+        return if (words.size >= 3) words.drop(1).joinToString(" ") else base
+    }
+
+    /** Fórmula 1: la clasificación, el sprint y la carrera de cada Gran Premio (sin las prácticas) */
+    internal fun parseRaces(body: String): List<Game> {
+        val events = JSONObject(body).optJSONArray("events") ?: return emptyList()
+        val out = ArrayList<Game>()
+        for (i in 0 until events.length()) {
+            val e = events.getJSONObject(i)
+            val addr = e.optJSONObject("circuit")?.optJSONObject("address")
+            val place = "GP " + gpPlace(e.optString("name"), addr?.optString("city"), addr?.optString("country"))
+            val comps = e.optJSONArray("competitions") ?: continue
+            for (j in 0 until comps.length()) {
+                val c = comps.getJSONObject(j)
+                val session = when (c.optJSONObject("type")?.optString("abbreviation")) {
+                    "Qual" -> "Clasificación"; "Race" -> "Carrera"; "Sprint" -> "Sprint"; "SS", "SQ" -> "Clasif. sprint"
+                    else -> null
+                } ?: continue
+                val start = espnTime(c.optString("date")) ?: continue
+                val type = c.optJSONObject("status")?.optJSONObject("type")
+                out += Game("f1:" + c.optString("id"), listOf(place), listOf(session), start, type?.optString("state").orEmpty(),
+                    type?.optString("shortDetail").orEmpty(), null, null, league = "2030",
+                    statusName = type?.optString("name").orEmpty(), at = System.currentTimeMillis())
+            }
+        }
+        return out
+    }
+
+    /** Tenis (ATP o WTA): cada partido con sus dos jugadores; la liga es el torneo («ten:» + id) */
+    internal fun parseTennis(body: String): List<Game> {
+        val events = JSONObject(body).optJSONArray("events") ?: return emptyList()
+        val out = ArrayList<Game>()
+        for (i in 0 until events.length()) {
+            val e = events.getJSONObject(i)
+            val groups = e.optJSONArray("groupings") ?: continue
+            for (j in 0 until groups.length()) {
+                val comps = groups.getJSONObject(j).optJSONArray("competitions") ?: continue
+                for (k in 0 until comps.length()) {
+                    val c = comps.getJSONObject(k)
+                    val ps = c.optJSONArray("competitors") ?: continue
+                    if (ps.length() != 2) continue
+                    fun names(p: JSONObject): List<String> {
+                        val full = p.optJSONObject("athlete")?.optString("displayName").orEmpty()
+                        if (full.isBlank() || full == "null") return emptyList()
+                        return listOf(full, full.substringAfterLast(' ')).distinct()
+                    }
+                    val p0 = ps.getJSONObject(0); val p1 = ps.getJSONObject(1)
+                    val hn = names(p0); val an = names(p1)
+                    if (hn.isEmpty() || an.isEmpty()) continue
+                    fun flag(p: JSONObject) = p.optJSONObject("athlete")?.optJSONObject("flag")?.optString("href")?.takeIf { it.startsWith("http") }
+                    val start = espnTime(c.optString("date")) ?: continue
+                    val type = c.optJSONObject("status")?.optJSONObject("type")
+                    // resultado: sets ganados (marcador grande) y los games de cada set («2-4 2-4 4-1 4-3 4-3»)
+                    val l0 = p0.optJSONArray("linescores"); val l1 = p1.optJSONArray("linescores")
+                    val n = minOf(l0?.length() ?: 0, l1?.length() ?: 0)
+                    val sets = (0 until n).map { l0!!.getJSONObject(it) to l1!!.getJSONObject(it) }
+                    val state = type?.optString("state").orEmpty()
+                    val scored = state != "pre" && sets.isNotEmpty()
+                    fun games(x: JSONObject) = x.optDouble("value", 0.0).toInt()
+                    val detail = if (scored) sets.joinToString(" ") { (a, b) -> "${games(a)}-${games(b)}" } else type?.optString("shortDetail").orEmpty()
+                    out += Game("ten:" + c.optString("id"), hn, an, start, state,
+                        detail, if (scored) sets.count { it.first.optBoolean("winner") }.toString() else null,
+                        if (scored) sets.count { it.second.optBoolean("winner") }.toString() else null,
+                        homeLogo = flag(p0), awayLogo = flag(p1),
+                        league = "ten:" + e.optString("id"), leagueSlug = e.optString("name").takeIf { it.isNotBlank() },
+                        statusName = type?.optString("name").orEmpty(), at = System.currentTimeMillis())
+                }
+            }
+        }
+        return out
+    }
+
+    /** UFC: una tarjeta por evento, con la pelea estelar (la última de la cartelera) y las banderas */
+    internal fun parseFights(body: String): List<Game> {
+        val events = JSONObject(body).optJSONArray("events") ?: return emptyList()
+        val out = ArrayList<Game>()
+        for (i in 0 until events.length()) {
+            val e = events.getJSONObject(i)
+            val comps = e.optJSONArray("competitions") ?: continue
+            val main = (comps.length() - 1 downTo 0).map { comps.getJSONObject(it) }
+                .firstOrNull { (it.optJSONArray("competitors")?.length() ?: 0) == 2 } ?: continue
+            val fs = main.getJSONArray("competitors").let { a -> (0 until 2).map { a.getJSONObject(it) }.sortedBy { it.optInt("order", 9) } }
+            fun names(f: JSONObject): List<String> {
+                val a = f.optJSONObject("athlete") ?: return emptyList()
+                val full = a.optString("displayName")
+                return listOf(full, full.substringAfterLast(' '), a.optString("shortName")).filter { it.isNotBlank() && it != "null" }.distinct()
+            }
+            val hn = names(fs[0]); val an = names(fs[1])
+            if (hn.isEmpty() || an.isEmpty()) continue
+            fun flag(f: JSONObject) = f.optJSONObject("athlete")?.optJSONObject("flag")?.optString("href")?.takeIf { it.startsWith("http") }
+            val start = espnTime(main.optString("date")) ?: continue
+            val type = main.optJSONObject("status")?.optJSONObject("type")
+            out += Game("ufc:" + e.optString("id"), hn, an, start, type?.optString("state").orEmpty(),
+                type?.optString("shortDetail").orEmpty(), null, null, homeLogo = flag(fs[0]), awayLogo = flag(fs[1]),
+                league = "3321",
+                broadcasts = main.optJSONArray("broadcasts")?.let { b ->
+                    (0 until b.length()).flatMap { j -> b.optJSONObject(j)?.optJSONArray("names")?.let { n -> (0 until n.length()).map { n.optString(it) } }.orEmpty() }
+                }.orEmpty().filter { it.isNotBlank() },
+                statusName = type?.optString("name").orEmpty(), at = System.currentTimeMillis())
+        }
+        return out
+    }
 
     internal fun parse(body: String): List<Game> {
         val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }

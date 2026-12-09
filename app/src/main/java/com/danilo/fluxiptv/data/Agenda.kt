@@ -364,12 +364,13 @@ object Agenda {
 
     // ---------------------------------------------------------------- deporte
 
+    // «fighting» suelto contaba «Notre Dame Fighting Irish» (básquetbol universitario) como pelea: solo «fighting champ…»
     private val sportRx = listOf(
         Sport.BASKET to Regex("(?i)(\\bnba\\b|wnba|basket|b[aá]squet|baloncesto|euroliga|euroleague|\\bacb\\b|ncaab|liga nacional de b)"),
         Sport.AMERICANO to Regex("(?i)(\\bnfl\\b|ncaaf|college football|cfb\\b|super ?bowl|f[uú]tbol americano|american football|redzone)"),
         Sport.TENIS to Regex("(?i)(tenis|tennis|\\batp\\b|\\bwta\\b|roland|wimbledon|us open|copa davis|davis cup|abierto de)"),
         Sport.MOTOR to Regex("(?i)(\\bf1\\b|f[oó]rmula|motogp|nascar|indycar|rally|dakar|gran premio|\\bgp\\b|superbike|turismo carretera)"),
-        Sport.COMBATE to Regex("(?i)(\\bufc\\b|boxeo|boxing|\\bwwe\\b|lucha libre|\\bmma\\b|bellator|\\bpfl\\b|velada|fighting|kickboxing|\\blfa\\b|one championship|" +
+        Sport.COMBATE to Regex("(?i)(\\bufc\\b|boxeo|boxing|\\bwwe\\b|lucha libre|\\bmma\\b|bellator|\\bpfl\\b|velada|fighting champ|kickboxing|\\blfa\\b|one championship|" +
             "oktagon|\\bbkfc\\b|bare knuckle|\\bglory\\b|petrosyan|fight night|\\bpelea|\\bk-?1\\b|\\bksw\\b|\\bcage\\b|\\bpbc\\b|matchroom|top rank|golden boy)"),
         // deportes sin chip propio: antes del fútbol, si no "PGA Tour - The Cut" contaba como partido de fútbol
         Sport.OTRO to Regex("(?i)(\\bgolf\\b|\\bpga\\b|\\blpga\\b|curling|medicine hat|grand slam of curling|\\bnhrl\\b|robot|ciclismo|cycling|tour de france|atletismo|athletics|nataci[oó]n|swimming|" +
@@ -392,7 +393,7 @@ object Agenda {
     )
 
     /** Por el título primero (es lo más fiable); si no dice, por canal, categoría y descripción */
-    private fun sportOf(title: String, context: String, event: Boolean = false): Sport {
+    internal fun sportOf(title: String, context: String, event: Boolean = false): Sport {
         sportRx.firstOrNull { it.second.containsMatchIn(title) }?.let { return it.first }
         // los dos equipos son de la NBA / NFL (los dos: un solo apodo como "Heat" o "Magic" no basta)
         teams(title)?.let { (a, b) ->

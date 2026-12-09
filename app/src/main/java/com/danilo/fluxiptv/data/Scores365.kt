@@ -23,8 +23,20 @@ object Scores365 {
     fun parse(json: String): List<Leagues.Game> {
         val root = JSONObject(json)
         val chileComps = HashSet<Int>()
+        val compName = HashMap<Int, String>()
         root.optJSONArray("competitions")?.let { cs ->
-            for (i in 0 until cs.length()) cs.getJSONObject(i).let { if (it.optInt("countryId") == CHILE) chileComps += it.optInt("id") }
+            for (i in 0 until cs.length()) cs.getJSONObject(i).let {
+                if (it.optInt("countryId") == CHILE) chileComps += it.optInt("id")
+                compName[it.optInt("id")] = it.optString("name")
+            }
+        }
+        // la liga del partido: la fija de ESPN si el nombre calza (Copa Chile, Primera B…); si no, una propia
+        // («365f:» fútbol, «365b:» básquetbol) con su nombre, para que Deportes la ponga en su fila
+        fun leagueOf(compId: Int, sportId: Int): Pair<String?, String?> {
+            val name = compName[compId].orEmpty()
+            val fixed = if (sportId == 1) Leagues.fixed.firstOrNull { it.hasComp(name) } else null
+            fixed?.let { f -> Leagues.uidToId.entries.firstOrNull { it.value == f.id }?.key?.let { return it to null } }
+            return "365${if (sportId == 1) "f" else "b"}:$compId" to (if (name.isBlank()) null else "Chile · $name")
         }
         val games = root.optJSONArray("games") ?: return emptyList()
         val out = ArrayList<Leagues.Game>()
@@ -51,7 +63,7 @@ object Scores365 {
                 scoreAway = if (scored) "${a.optDouble("score").toInt()}" else null,
                 homeLogo = logo(h), awayLogo = logo(a), homeColor = color(h), awayColor = color(a),
                 statusName = statusName(g.optInt("sportId"), state, short), at = System.currentTimeMillis(),
-            )
+            ).let { x -> val (lg, slug) = leagueOf(g.optInt("competitionId"), g.optInt("sportId")); x.copy(league = lg, leagueSlug = slug) }
         }
         return out
     }

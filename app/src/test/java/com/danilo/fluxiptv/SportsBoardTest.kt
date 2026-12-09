@@ -46,11 +46,12 @@ class SportsBoardTest {
     @Test fun rowsMineFirstThenLeaguesInOrderThenOthers() {
         val cards = SportsBoard.pair(listOf(item("Wanderers vs Cobreloa", t0)), listOf(cc, hua, rm, nba))
         val rows = SportsBoard.rows(cards, order = listOf("740", "640"), hidden = emptySet(), mine = { it.contains("Colo Colo") }, onlyMine = false)
-        assertEquals(listOf("mine", "740", "640", "46", "otros"), rows.map { it.key })
+        // el fútbol chileno va primero aunque el orden guardado ponga LaLiga antes (pedido del 09/12/2026)
+        assertEquals(listOf("mine", "640", "740", "46", "otros"), rows.map { it.key })
         assertEquals("Tus equipos", rows[0].title)
         // en su liga también aparece
         assertEquals(listOf("2", "1"), rows.first { it.key == "640" }.cards.map { it.game?.id })
-        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500/15.png", rows[1].logo)
+        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500/15.png", rows.first { it.key == "740" }.logo)
     }
 
     @Test fun hiddenLeagueGoneButMineStays() {

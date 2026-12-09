@@ -13,8 +13,8 @@ android {
         applicationId = "com.danilo.fluxiptv2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.14"
+        versionCode = 15
+        versionName = "0.15"
     }
 
     buildTypes {

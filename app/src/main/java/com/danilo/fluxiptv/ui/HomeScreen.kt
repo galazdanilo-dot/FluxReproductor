@@ -232,7 +232,9 @@ fun HomeScreen(vm: MainViewModel) {
     val hasHero = recents.isNotEmpty() || team.any { it.start - minute < 3 * 3_600_000L } || cont.isNotEmpty()
     // las filas que llegan después (Para ti, tendencias) se agregan arriba de lo que se ve: si estabas al
     // principio, la lista vuelve arriba para mostrarlas (si no, quedaban fuera de la vista)
-    androidx.compose.runtime.LaunchedEffect(forYou.isNotEmpty(), trendMovies.isNotEmpty(), recents.isNotEmpty()) {
+    // «Tu equipo» (el próximo partido llega ~10 s después: 6 s de espera + calendarios) también va arriba:
+    // sin esto quedaba sobre «Visto recientemente», fuera de la vista (09/12/2026, Colo Colo–O'Higgins)
+    androidx.compose.runtime.LaunchedEffect(forYou.isNotEmpty(), trendMovies.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
         if (listState.firstVisibleItemIndex <= 2 && !listState.isScrollInProgress) listState.scrollToItem(0)
     }
     androidx.compose.runtime.LaunchedEffect(hasHero) {
@@ -612,7 +614,4 @@ private fun PosterMini(vm: MainViewModel, s: Stream, series: Boolean, modifier: 
  * Lo chileno que ESPN no trae, de 365Scores: la Primera B y el básquetbol (Liga Nacional). Va después
  * de ESPN, así que un partido que está en los dos usa el de ESPN.
  */
-private suspend fun chileExtra(from: Long, to: Long): List<com.danilo.fluxiptv.data.Leagues.Game> = try {
-    val S = com.danilo.fluxiptv.data.Scores365
-    S.games(S.FOOTBALL, from, to, 2 * 60_000L) + S.games(S.BASKETBALL, from, to, 2 * 60_000L)
-} catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+private suspend fun chileExtra(from: Long, to: Long) = com.danilo.fluxiptv.data.Leagues.chileGames(from, to)

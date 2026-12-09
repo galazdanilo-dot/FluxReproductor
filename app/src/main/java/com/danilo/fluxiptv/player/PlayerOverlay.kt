@@ -812,6 +812,33 @@ private fun fieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults
 /** Menú rápido con OK: todas las opciones a la vista; se recorren con ← → y se eligen con OK */
 private class QuickAction(val icon: String, val label: String, val run: () -> Unit)
 
+/** Avance de la película o el episodio: lo visto (azul), lo ya cargado (gris claro) y los tiempos */
+@Composable
+private fun VodProgress(a: PlayerActivity) {
+    data class Pos(val pos: Long, val buf: Long, val dur: Long)
+    fun read() = a.player?.let { Pos(it.currentPosition, it.bufferedPosition, a.vodDuration) } ?: Pos(0, 0, 0)
+    val p by androidx.compose.runtime.produceState(read()) { while (true) { value = read(); delay(500) } }
+    val (seen, loaded) = PlayerLook.vodBar(p.pos, p.buf, p.dur)
+    Column(Modifier.widthIn(max = 720.dp)) {
+        if (p.dur > 0) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp)) {
+            val w = maxWidth
+            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(5.dp).background(Color(0x33FFFFFF), RoundedCornerShape(3.dp)))
+            Box(Modifier.align(Alignment.CenterStart).width(w * loaded).height(5.dp).background(Color(0x80FFFFFF), RoundedCornerShape(3.dp)))
+            Box(Modifier.align(Alignment.CenterStart).width(w * seen).height(5.dp).background(ModernColors.Accent, RoundedCornerShape(3.dp)))
+            Box(Modifier.align(Alignment.CenterStart).padding(start = (w * seen - 6.dp).coerceAtLeast(0.dp)).size(12.dp)
+                .background(Color.White, androidx.compose.foundation.shape.CircleShape))
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(PlayerActivity.fmt(p.pos), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(12.dp))
+            Text(PlayerLook.bufferLabel(p.buf - p.pos), color = ModernColors.TextDim, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
+            if (p.dur > 0) Text(PlayerActivity.fmt(p.dur), color = ModernColors.TextDim, fontSize = 13.sp)
+        }
+    }
+}
+
 /** Barra para ir a cualquier punto: la posición actual, adónde se va a saltar y cuánto */
 @Composable
 private fun VodSeekBar(a: PlayerActivity, modifier: Modifier) {
@@ -904,9 +931,12 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
         add(QuickAction("⚙", "Ajustes") { a.quick { a.openAppSettings() } })
         add(QuickAction("⋯", "Más") { a.quick { a.openOptions() } })
     }
+    // en películas y series el fondo es más transparente: que se siga viendo la imagen
+    val shade = if (live) listOf(Color.Transparent, Color(0xB3000000), Color(0xE6000000))
+        else listOf(Color.Transparent, Color(0x40000000), Color(0x80000000))
     Column(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Color(0xE6000000))))
+            .background(Brush.verticalGradient(shade))
             .padding(top = 48.dp, bottom = if (wide) 24.dp else 14.dp),
     ) {
         if (item != null) {
@@ -940,7 +970,8 @@ private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
                             Text(PlayerLook.left(now.stop, t), color = ModernColors.TextDim, fontSize = 12.sp, maxLines = 1)
                         }
                     } else if (!live) {
-                        Text(a.vodProgress, color = ModernColors.TextDim, fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        VodProgress(a)
                     }
                     // la calidad real del video que se está viendo (resolución, fps, códec, audio)
                     if (!live && (a.qualityTags.isNotEmpty() || a.videoRes.isNotEmpty())) {

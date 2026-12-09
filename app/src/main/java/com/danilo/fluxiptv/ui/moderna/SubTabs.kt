@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,13 +26,15 @@ import com.danilo.fluxiptv.ui.Section
 /** Selector segmentado (estilo "Ayer · Hoy · Próximamente") para las secciones dentro de una pestaña. */
 @Composable
 fun SubTabs(options: List<Section>, selected: Section, onSelect: (Section) -> Unit, modifier: Modifier = Modifier, backdrop: Backdrop = Backdrop.BLUE) {
+    androidx.compose.runtime.DisposableEffect(Unit) { SubTabsFocus.attached = true; onDispose { SubTabsFocus.attached = false } }
     Row(modifier.clip(RoundedCornerShape(12.dp)).background(ModernColors.surface(Perf.lite, backdrop)).padding(3.dp)) {
         options.forEach { s ->
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
             val active = s == selected
             Box(
-                Modifier.clip(RoundedCornerShape(10.dp))
+                Modifier.then(if (active) Modifier.focusRequester(SubTabsFocus.selected) else Modifier)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
                         when {
                             focused -> ModernColors.SurfaceFocused
@@ -49,4 +53,10 @@ fun SubTabs(options: List<Section>, selected: Section, onSelect: (Section) -> Un
             }
         }
     }
+}
+
+/** La sub-pestaña elegida: en Deportes, ↓ desde la barra de arriba cae aquí (si no, saltaba a «Mosaico») */
+object SubTabsFocus {
+    val selected = FocusRequester()
+    @Volatile var attached = false
 }

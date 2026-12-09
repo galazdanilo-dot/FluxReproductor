@@ -57,6 +57,23 @@ object PlayerLook {
         return if (m >= 60) "Quedan ${m / 60} h ${m % 60} min" else "Quedan $m min"
     }
 
+    /** Barra de películas y series: (fracción vista, fracción ya cargada). Sin duración, nada. */
+    fun vodBar(pos: Long, buffered: Long, dur: Long): Pair<Float, Float> {
+        if (dur <= 0) return 0f to 0f
+        val seen = (pos.toFloat() / dur).coerceIn(0f, 1f)
+        return seen to (buffered.toFloat() / dur).coerceIn(seen, 1f)
+    }
+
+    /** «Cargado: 45 s más» / «Cargado: 2 min 05 s más»: lo que ya está bajado por delante */
+    fun bufferLabel(aheadMs: Long): String {
+        val s = aheadMs / 1000
+        return when {
+            s < 1 -> "Cargando…"
+            s >= 60 -> "Cargado: %d min %02d s más".format(s / 60, s % 60)
+            else -> "Cargado: $s s más"
+        }
+    }
+
     /** Cuánto se va a saltar: «+45 s», «−2 min 05 s», «+1 h 02 min» */
     fun jump(diffMs: Long): String {
         val sign = if (diffMs >= 0) "+" else "−"

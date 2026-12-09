@@ -62,4 +62,15 @@ class Scores365Test {
         val pre = football.replace("\"statusGroup\":4,\"statusText\":\"Finalizado\"", "\"statusGroup\":2,\"statusText\":\"Prog.\"")
         assertNull(Scores365.parse(pre)[0].scoreHome)
     }
+
+    @Test fun chileanCompetitionsGetTheirLeague() {
+        val l = Scores365.parse(football)
+        // «Liga de Ascenso» es la Primera B
+        assertEquals("3909", l[0].league)
+        assertEquals("365b:6816", Scores365.parse(basket).single().league)
+        val other = football.replace("Liga de Ascenso", "Segunda División Profesional")
+        assertEquals("365f:622", Scores365.parse(other)[0].league)
+        assertEquals("Chile · Segunda División Profesional", SportsBoard.leagueName(Scores365.parse(other)[0].league, Scores365.parse(other)[0].leagueSlug))
+    }
 }
+

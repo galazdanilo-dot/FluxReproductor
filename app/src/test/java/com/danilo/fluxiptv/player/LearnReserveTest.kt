@@ -45,4 +45,16 @@ class LearnReserveTest {
         assertTrue(LearnReserve.isLow(2_999))
         assertFalse(LearnReserve.isLow(3_000))
     }
+
+    @Test fun learnedMoreReserveIsUsedAtTheNextCut() {
+        assertEquals(BufferProfile.HIGH, LearnReserve.applyNow(learned = BufferProfile.HIGH, inUse = BufferProfile.NORMAL))
+        assertEquals(BufferProfile.MAX, LearnReserve.applyNow(learned = BufferProfile.MAX, inUse = BufferProfile.HIGH))
+    }
+
+    @Test fun nothingToApplyWhenAlreadyUsingIt() {
+        assertNull(LearnReserve.applyNow(learned = BufferProfile.HIGH, inUse = BufferProfile.HIGH))
+        assertNull(LearnReserve.applyNow(learned = null, inUse = BufferProfile.NORMAL))
+        // si Ajustes ya pide más que lo aprendido, no se baja
+        assertNull(LearnReserve.applyNow(learned = BufferProfile.HIGH, inUse = BufferProfile.MAX))
+    }
 }

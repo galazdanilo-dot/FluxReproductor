@@ -200,11 +200,16 @@ private fun ProfilesSection(vm: MainViewModel) {
     val adultOn = remember(tick) { vm.store.adultFilter() }
     SGroup(
         "Control parental",
-        note = if (!hasPin) "Crea un PIN y luego bloquea categorías en Listas → Organizar categorías (🔒)."
+        note = if (!hasPin && adultOn) "El contenido de adultos está oculto. Para verlo, crea una clave con «Mostrar lo bloqueado»."
+        else if (!hasPin) "Crea un PIN y luego bloquea categorías en Listas → Organizar categorías (🔒)."
         else if (vm.store.unlocked) "Desbloqueado en esta sesión: lo bloqueado se ve con 🔓 hasta que cierres la app o toques «Bloquear ahora»."
         else "Las categorías bloqueadas y sus canales están ocultos en toda la app.",
     ) {
-        if (!hasPin) SRow("Crear PIN", chevron = true) { vm.pinPrompt.value = PinPrompt(PinMode.CREATE) {} }
+        if (!hasPin) {
+            // crear la clave desbloquea lo oculto en esta sesión
+            if (adultOn) SRow("Mostrar lo bloqueado", chevron = true) { vm.requirePin {} }
+            SRow("Crear PIN", chevron = true) { vm.pinPrompt.value = PinPrompt(PinMode.CREATE) {} }
+        }
         else {
             SRow("Cambiar PIN", chevron = true) { vm.requirePin { vm.pinPrompt.value = PinPrompt(PinMode.CREATE) {} } }
             if (vm.store.unlocked) SRow("Bloquear ahora") { vm.lockNow() } else SRow("Mostrar lo bloqueado") { vm.requirePin {} }

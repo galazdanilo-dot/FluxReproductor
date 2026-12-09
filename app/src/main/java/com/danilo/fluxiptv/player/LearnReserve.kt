@@ -35,4 +35,21 @@ object LearnReserve {
         BufferProfile.MAX -> null
         else -> BufferProfile.HIGH
     }
+
+    private fun rank(profile: String?) = when (profile) {
+        BufferProfile.LOW -> 0
+        BufferProfile.HIGH -> 2
+        BufferProfile.MAX -> 3
+        null -> -1
+        else -> 1
+    }
+
+    /**
+     * Reserva aprendida que hay que usar ya, en el corte que está ocurriendo (null = nada que cambiar).
+     * Antes se usaba recién al volver a abrir el canal: ESPN PREMIUM CL (09/12/2026) llevaba 7 avisos en
+     * 10 min y seguía con 3-7 s de reserva y cortes. En el corte la imagen ya está detenida: rearmar el
+     * reproductor con más reserva cuesta unos segundos más esa vez y deja ~12 s de margen.
+     */
+    fun applyNow(learned: String?, inUse: String?): String? = learned?.takeIf { rank(it) > rank(inUse) }
 }
+

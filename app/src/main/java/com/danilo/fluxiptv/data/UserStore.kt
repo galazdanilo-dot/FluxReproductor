@@ -16,6 +16,15 @@ class UserStore(ctx: Context) {
     val changes: StateFlow<Long> = _changes.asStateFlow()
     private fun bump() { _changes.value = _changes.value + 1 }
 
+    init {
+        // recién instalada: lo de adultos parte bloqueado (al crear la clave se puede desbloquear)
+        val fresh = runCatching {
+            val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            pi.firstInstallTime == pi.lastUpdateTime
+        }.getOrDefault(false)
+        Parental.initialAdultFilter(fresh, sp.contains("adultAuto"))?.let { sp.edit().putBoolean("adultAuto", it).apply() }
+    }
+
     // ---------------- perfiles
     data class Profile(val id: Long, val name: String, val kids: Boolean, val color: Int)
 
@@ -148,13 +157,12 @@ class UserStore(ctx: Context) {
      * En un perfil infantil las bloqueadas NUNCA se muestran, aunque se haya puesto el PIN.
      */
     fun blocked(pid: Long, kind: String): Set<String> =
-        if (isKids()) locked(pid, kind)
-        else if (unlocked || !hasPin()) emptySet() else locked(pid, kind)
+        if (parentalOn()) locked(pid, kind) else emptySet()
 
     /** Control parental en efecto ahora: perfil infantil, o PIN puesto y sin desbloquear en esta sesión */
     fun isAdultName(name: String): Boolean = adultRx.containsMatchIn(name)
 
-    fun parentalOn(): Boolean = isKids() || (hasPin() && !unlocked)
+    fun parentalOn(): Boolean = Parental.on(isKids(), hasPin(), unlocked, adultFilter())
 
     /** "Ocultar contenido de adultos": bloquea solo las categorías nuevas de adultos y esconde canales con nombre de adultos */
     fun adultFilter(): Boolean = sp.getBoolean("adultAuto", false)
@@ -382,3 +390,15 @@ class UserStore(ctx: Context) {
         private val PROFILE_KEY = Regex("^p(\\d+)\\|")
     }
 }
+
+/** Reglas del control parental (sin Android, para probarlas) */
+internal object Parental {
+    /** Valor inicial de «Ocultar contenido de adultos»: activado al instalar; null = no tocar */
+    fun initialAdultFilter(freshInstall: Boolean, alreadySet: Boolean): Boolean? =
+        if (freshInstall && !alreadySet) true else null
+
+    /** Hay que ocultar lo bloqueado: perfil infantil, PIN sin desbloquear, o sin PIN con lo de adultos oculto */
+    fun on(kids: Boolean, hasPin: Boolean, unlocked: Boolean, adultFilter: Boolean): Boolean =
+        kids || (if (hasPin) !unlocked else adultFilter)
+}
+

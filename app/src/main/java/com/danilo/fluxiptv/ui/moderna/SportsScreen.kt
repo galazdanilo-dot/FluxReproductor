@@ -61,10 +61,10 @@ private fun dayStart(offset: Int): Long = java.util.Calendar.getInstance().apply
     add(java.util.Calendar.DAY_OF_YEAR, offset)
 }.timeInMillis
 
-/** Próximamente: primero tus ligas en tu orden, después lo que tiene canal en tus listas, al final el resto */
+/** Próximamente: fútbol chileno, Champions y tus ligas en tu orden; después lo que tiene canal en tus listas; al final el resto */
 private fun upcomingRank(c: SportsBoard.Card, order: List<String>): Int {
-    val i = c.game?.league?.let { order.indexOf(it) } ?: -1
-    return when { i >= 0 -> i; c.item != null -> 1_000; else -> 2_000 }
+    val lg = c.game?.league
+    return when { lg != null -> SportsBoard.leagueRank(lg, order); c.item != null -> 30_000; else -> 40_000 }
 }
 
 /**
@@ -73,7 +73,10 @@ private fun upcomingRank(c: SportsBoard.Card, order: List<String>): Int {
  * mantener OK = todos los canales. Próximamente: una fila por día.
  */
 @Composable
-fun SportsScreen(vm: MainViewModel) {
+fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = com.danilo.fluxiptv.data.SportKind.FUTBOL) {
+    val futbol = kind == com.danilo.fluxiptv.data.SportKind.FUTBOL
+    // solo las tarjetas de esta pestaña (Fútbol, NBA, F1, UFC o Tenis)
+    fun mineKind(cards: List<SportsBoard.Card>) = cards.filter { SportsBoard.kindOf(it) == kind }
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { SportsPrefs.load(ctx) }
     var day by remember { mutableStateOf(SportsDay.TODAY) }
@@ -86,11 +89,12 @@ fun SportsScreen(vm: MainViewModel) {
     val teams = remember(settings.myTeams) { vm.myTeamList() }
     val order = SportsPrefs.order
     val hidden = SportsPrefs.hidden
-    val onlyMine = SportsPrefs.onlyMine
+    // «Mis equipos» es del fútbol: en las otras pestañas se ve todo
+    val onlyMine = SportsPrefs.onlyMine && futbol
     val mine: (String) -> Boolean = { vm.isMyTeam(it, teams) }
 
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    LaunchedEffect(day, active?.id, sync.epgRunning, webVer, order, hidden, onlyMine, teams) {
+    LaunchedEffect(day, active?.id, sync.epgRunning, webVer, order, hidden, onlyMine, teams, kind) {
         rows = null
         while (true) {
             // partidos de la página de ligas que ESPN no trae (Primera B): con su propia fila
@@ -98,12 +102,15 @@ fun SportsScreen(vm: MainViewModel) {
                 runCatching { com.danilo.fluxiptv.data.WebAgenda.all(appCtx) }.getOrDefault(emptyList())
             }
             // los de la página no traen marcador: se lo pone FotMob si ya empezaron
-            suspend fun withWeb(g: List<Leagues.Game>, from: Long, to: Long) =
-                g + com.danilo.fluxiptv.data.FotMobScores.enrich(Leagues.webGames(web, from, to, g))
+            // y los chilenos de 365 que ESPN no trae (Copa Chile: Colo Colo–O'Higgins el 10/12/2026 no salía)
+            suspend fun withWeb(g0: List<Leagues.Game>, from: Long, to: Long): List<Leagues.Game> {
+                val g = Leagues.addMissing(g0, Leagues.chileGames(from, to).filter { it.start in from until to })
+                return g + com.danilo.fluxiptv.data.FotMobScores.enrich(Leagues.webGames(web, from, to, g))
+            }
             val built: List<SportsBoard.Row> = when (day) {
                 SportsDay.YESTERDAY -> {
                     val games = withWeb(Leagues.allGames(dayStart(-1), dayStart(0)), dayStart(-1), dayStart(0))
-                    SportsBoard.rows(SportsBoard.pair(emptyList(), games), order, hidden, mine, onlyMine)
+                    SportsBoard.rows(mineKind(SportsBoard.pair(emptyList(), games)), order, hidden, mine, onlyMine)
                 }
                 SportsDay.TODAY -> {
                     val now = System.currentTimeMillis()
@@ -112,12 +119,12 @@ fun SportsScreen(vm: MainViewModel) {
                         Leagues.allGames(dayStart(-1), dayStart(0)).filter { it.live }
                     val games = withWeb(espnToday, dayStart(0), dayStart(1))
                     val items = vm.agendaShared(0, 2 * 60_000L).filter { it.stop > now }
-                    SportsBoard.rows(SportsBoard.pair(items, games.distinctBy { it.id }), order, hidden, mine, onlyMine)
+                    SportsBoard.rows(mineKind(SportsBoard.pair(items, games.distinctBy { it.id })), order, hidden, mine, onlyMine)
                 }
                 SportsDay.UPCOMING -> (1..6).mapNotNull { d ->
                     val games = withWeb(Leagues.allGames(dayStart(d), dayStart(d + 1)), dayStart(d), dayStart(d + 1))
                     val items = vm.agendaShared(d, 10 * 60_000L)
-                    val cards = SportsBoard.pair(items, games).filter { c ->
+                    val cards = mineKind(SportsBoard.pair(items, games)).filter { c ->
                         val g = c.game
                         mine(c.title) || (!onlyMine && (g == null || (g.league ?: "?") !in hidden))
                     }.sortedWith(compareBy({ c -> upcomingRank(c, order) }, { it.start }))
@@ -184,7 +191,7 @@ fun SportsScreen(vm: MainViewModel) {
                 Spacer(Modifier.width(8.dp))
             }
             Spacer(Modifier.weight(1f))
-            Pill(if (onlyMine) "Mis equipos ⌄" else "Todos los partidos ⌄", onlyMine) { SportsPrefs.setOnlyMine(ctx, !onlyMine) }
+            if (futbol) Pill(if (onlyMine) "Mis equipos ⌄" else "Todos los partidos ⌄", onlyMine) { SportsPrefs.setOnlyMine(ctx, !onlyMine) }
             if (day == SportsDay.TODAY) {
                 Spacer(Modifier.width(8.dp))
                 Pill(if (mosaic) "✕ Cancelar mosaico" else "🔲 Mosaico", mosaic) { mosaic = !mosaic; picked.clear() }
@@ -210,7 +217,12 @@ fun SportsScreen(vm: MainViewModel) {
             }
             list.isEmpty() -> Text(
                 if (onlyMine) "Tus equipos no juegan estos días. Agrégalos o cámbialos en Gestionar."
-                else "No hay partidos (o no hay internet para consultar el calendario).",
+                else when (kind) {
+                    com.danilo.fluxiptv.data.SportKind.F1 -> "No hay carreras estos días (la temporada de F1 terminó el 6 de diciembre)."
+                    com.danilo.fluxiptv.data.SportKind.UFC -> "No hay eventos de UFC estos días."
+                    com.danilo.fluxiptv.data.SportKind.TENIS -> "No hay partidos de tenis estos días."
+                    else -> "No hay partidos (o no hay internet para consultar el calendario)."
+                },
                 color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, modifier = Modifier.padding(24.dp),
             )
             else -> LazyColumn(contentPadding = PaddingValues(bottom = navInset() + 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -237,7 +249,7 @@ fun SportsScreen(vm: MainViewModel) {
                                     title = c.title, start = c.start, live = live, game = c.game,
                                     // terminado: se dice, aunque tenga canal (ya no hay nada que ver en vivo)
                                     channel = when {
-                                        c.game?.done == true -> "Finalizado"
+                                        c.game?.done == true -> SportsBoard.doneLine(c.game)
                                         best != null -> best.sName
                                         day == SportsDay.YESTERDAY -> c.game?.detail
                                         else -> "sin canal · OK para buscar"
