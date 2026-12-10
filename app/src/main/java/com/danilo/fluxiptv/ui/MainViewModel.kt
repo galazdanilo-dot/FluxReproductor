@@ -38,7 +38,7 @@ enum class Section(val label: String, val short: String) {
     HOME("Inicio", "Inicio"), LIVE("TV en vivo", "En vivo"), AGENDA("Agenda deportiva", "Agenda"), LEAGUES("Ligas", "Ligas"), GUIDE("Guía", "Guía"), MOVIES("Películas", "Cine"), SERIES("Series", "Series"),
     FAVORITES("Favoritos", "Favs"), SEARCH("Buscar", "Buscar"), SETTINGS("Ajustes", "Ajustes"),
     // Deportes por pestañas: AGENDA es Fútbol; estas son las otras (09/12/2026)
-    SPORT_NBA("NBA", "NBA"), SPORT_F1("Fórmula 1", "F1"), SPORT_UFC("UFC", "UFC"), SPORT_TENNIS("Tenis", "Tenis"),
+    SPORT_NBA("NBA", "NBA"), SPORT_F1("Fórmula 1", "F1"), SPORT_UFC("UFC", "UFC"), SPORT_TENNIS("Tenis", "Tenis"), SPORT_NFL("NFL", "NFL"),
 }
 
 sealed interface SeriesUi {
@@ -200,16 +200,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // la agenda se arma una vez y la comparten Inicio ("Partidos de hoy") y la Agenda: armarla son ~3 s de
     // trabajo y en teles de 2 GB competía con el dibujo de Inicio al abrir la app
     private val agendaLock = kotlinx.coroutines.sync.Mutex()
-    private var agendaMemo: Triple<String, Long, List<com.danilo.fluxiptv.data.AgendaItem>>? = null
+    // un día por casilla: Próximamente pide 6 y con una sola se rehacían todos al cambiar de pestaña
+    private val agendaMemo = com.danilo.fluxiptv.data.DayMemo<List<com.danilo.fluxiptv.data.AgendaItem>>(12)
 
     /** La agenda del día, reusando la última si tiene menos de [maxAgeMs] y es de la misma lista y guía */
     suspend fun agendaShared(dayOffset: Int, maxAgeMs: Long): List<com.danilo.fluxiptv.data.AgendaItem> {
         val key = "${active.value?.id}|$dayOffset|${webAgendaVersion.value}"
-        agendaMemo?.let { (k, at, list) -> if (k == key && System.currentTimeMillis() - at < maxAgeMs) return list }
+        agendaMemo.get(key, maxAgeMs)?.let { return it }
         return agendaLock.withLock {
             // si otra pantalla la estaba armando, se usa esa
-            agendaMemo?.let { (k, at, list) -> if (k == key && System.currentTimeMillis() - at < maxAgeMs) return@withLock list }
-            agendaBuild(dayOffset).also { agendaMemo = Triple(key, System.currentTimeMillis(), it) }
+            agendaMemo.get(key, maxAgeMs)?.let { return@withLock it }
+            agendaBuild(dayOffset).also { agendaMemo.put(key, it) }
         }
     }
 
@@ -436,8 +437,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 webIndex[p.id] = streams.size to m
             }
         val found = HashMap<String, List<Stream>>()
+        val choices = com.danilo.fluxiptv.data.ChannelChoices.get(getApplication())
         fun streamsFor(ch: String) = found.getOrPut(ch) {
-            val all = com.danilo.fluxiptv.data.WebChannel.key(ch)?.let { byKey[it] }.orEmpty()
+            // el nombre de la página y, si elegiste otro canal para ese nombre, también ese
+            val all = choices.keysFor(ch).flatMap { byKey[it].orEmpty() }.distinct()
             val chile = all.filter { s -> chileRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) || chileRx.containsMatchIn(names[s.categoryId].orEmpty()) }
             val plain = all.filter { s -> !com.danilo.fluxiptv.data.WebChannel.countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) }
             // de Chile y los que no dicen país; si no hay, cualquiera. Mejor calidad primero, todas las versiones
@@ -973,6 +976,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            // el canal que elegiste para ese partido, primero
+            val picks = com.danilo.fluxiptv.data.ChannelChoices.get(getApplication()).picks
+            for (g in games) {
+                val pk = picks[g.id] ?: continue
+                if (pls.none { it.id == pk.playlistId }) continue
+                val s = runCatching { repo.library.listByIds(pk.playlistId, Kind.LIVE, listOf(pk.streamId)).firstOrNull() }.getOrNull() ?: continue
+                out.getValue(g).add(0, pickHit(pk.playlistId, s, g))
+            }
             val act = active.value?.id
             games.associate { g ->
                 g.id to out.getValue(g).distinctBy { it.program.playlistId to it.sStreamId }
@@ -980,6 +991,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .sortedWith(compareByDescending<com.danilo.fluxiptv.data.ProgramHit> { it.program.playlistId == act }.thenByDescending { channelScore(it) })
             }
         }
+
+    private fun pickHit(pid: Long, s: Stream, g: com.danilo.fluxiptv.data.Leagues.Game) = com.danilo.fluxiptv.data.ProgramHit(
+        Program(playlistId = pid, channelEpgId = com.danilo.fluxiptv.data.Agenda.PICK_EPG, start = g.start, stop = g.start + 2 * 3_600_000L,
+            title = g.title, desc = null, gen = 0),
+        sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+    )
+
+    /**
+     * Elegiste [s] como canal del partido [g]: queda para ese partido y, si la página nombra un canal para él
+     * («HBO MAX»), ese nombre pasa a buscar también tu canal en los partidos siguientes. Devuelve el renglón nuevo.
+     */
+    fun chooseChannel(g: com.danilo.fluxiptv.data.Leagues.Game, pid: Long, s: Stream): com.danilo.fluxiptv.data.ProgramHit {
+        val ctx = getApplication<android.app.Application>()
+        val page = com.danilo.fluxiptv.data.WebAgenda.forChannels(ctx)
+            .filter { kotlin.math.abs(it.start - g.start) < 2 * 3_600_000L && com.danilo.fluxiptv.data.SportsBoard.sameMatch("${it.home} vs ${it.away}", g.title) }
+            .flatMap { it.channels }
+        com.danilo.fluxiptv.data.ChannelChoices.update(ctx) { it.learn(page, s.name).pick(g.id, com.danilo.fluxiptv.data.ChannelChoices.Pick(pid, s.streamId, g.start)) }
+        val hit = pickHit(pid, s, g)
+        val old = sportsChannels.get()[g.id].orEmpty().filter { it.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG }
+        sportsChannels.put(mapOf(g.id to listOf(hit) + old), mapOf(g.id to g.start))
+        android.util.Log.i("FluxBuf", "canal elegido para ${g.title}: ${s.name} (página: ${page.joinToString()})")
+        return hit
+    }
 
     private var teamJob: Job? = null
 

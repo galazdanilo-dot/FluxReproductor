@@ -52,6 +52,7 @@ import com.danilo.fluxiptv.ui.dayLabel
 import com.danilo.fluxiptv.ui.navInset
 import com.danilo.fluxiptv.ui.rememberNotificationPermission
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 private enum class SportsDay(val label: String) { YESTERDAY("Ayer"), TODAY("Hoy"), UPCOMING("Próximamente") }
 
@@ -76,7 +77,11 @@ private fun upcomingRank(c: SportsBoard.Card, order: List<String>): Int {
 fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = com.danilo.fluxiptv.data.SportKind.FUTBOL) {
     val futbol = kind == com.danilo.fluxiptv.data.SportKind.FUTBOL
     // solo las tarjetas de esta pestaña (Fútbol, NBA, F1, UFC o Tenis)
-    fun mineKind(cards: List<SportsBoard.Card>) = cards.filter { SportsBoard.kindOf(it) == kind }
+    fun mineKind(cards: List<SportsBoard.Card>) = cards.filter { SportsBoard.fitsTab(it, kind) }
+    // F1 fuera de temporada: cuándo es la próxima carrera
+    val nextRace by androidx.compose.runtime.produceState<String?>(null, kind) {
+        if (kind == com.danilo.fluxiptv.data.SportKind.F1) value = com.danilo.fluxiptv.data.Leagues.nextRaceText()
+    }
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { SportsPrefs.load(ctx) }
     var day by remember { mutableStateOf(SportsDay.TODAY) }
@@ -121,15 +126,29 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                     val items = vm.agendaShared(0, 2 * 60_000L).filter { it.stop > now }
                     SportsBoard.rows(mineKind(SportsBoard.pair(items, games.distinctBy { it.id })), order, hidden, mine, onlyMine)
                 }
-                SportsDay.UPCOMING -> (1..6).mapNotNull { d ->
-                    val games = withWeb(Leagues.allGames(dayStart(d), dayStart(d + 1)), dayStart(d), dayStart(d + 1))
-                    val items = vm.agendaShared(d, 10 * 60_000L)
-                    val cards = mineKind(SportsBoard.pair(items, games)).filter { c ->
-                        val g = c.game
-                        mine(c.title) || (!onlyMine && (g == null || (g.league ?: "?") !in hidden))
-                    }.sortedWith(compareBy({ c -> upcomingRank(c, order) }, { it.start }))
-                    if (cards.isEmpty()) null
-                    else SportsBoard.Row("d$d", dayLabel(dayStart(d) + 12 * 3_600_000L), null, cards.take(60))
+                // los 6 días a la vez, y cada día se muestra apenas está (antes uno tras otro: ~50 s)
+                SportsDay.UPCOMING -> kotlinx.coroutines.coroutineScope {
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    val jobs = (1..6).map { d ->
+                        async {
+                            val games = withWeb(Leagues.allGames(dayStart(d), dayStart(d + 1)), dayStart(d), dayStart(d + 1))
+                            val items = vm.agendaShared(d, 10 * 60_000L)
+                            val cards = mineKind(SportsBoard.pair(items, games)).filter { c ->
+                                val g = c.game
+                                mine(c.title) || (!onlyMine && (g == null || (g.league ?: "?") !in hidden))
+                            }.sortedWith(compareBy({ c -> upcomingRank(c, order) }, { it.start }))
+                            if (cards.isEmpty()) null
+                            else SportsBoard.Row("d$d", dayLabel(dayStart(d) + 12 * 3_600_000L), null, cards.take(60))
+                        }
+                    }
+                    val done = ArrayList<SportsBoard.Row>()
+                    val memo0 = vm.sportsChannels.get()
+                    for (j in jobs) {
+                        j.await()?.let { done += it }
+                        if (done.isNotEmpty()) rows = done.map { r -> if (memo0.isEmpty()) r else r.copy(cards = SportsBoard.merge(r.cards, memo0)) }
+                    }
+                    android.util.Log.i("FluxBuf", "próximamente ($kind): ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+                    done
                 }
             }
             // lo que ya se había encontrado en las otras listas sale al tiro (antes: «sin canal» al volver)
@@ -218,7 +237,8 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
             list.isEmpty() -> Text(
                 if (onlyMine) "Tus equipos no juegan estos días. Agrégalos o cámbialos en Gestionar."
                 else when (kind) {
-                    com.danilo.fluxiptv.data.SportKind.F1 -> "No hay carreras estos días (la temporada de F1 terminó el 6 de diciembre)."
+                    com.danilo.fluxiptv.data.SportKind.F1 -> "No hay carreras estos días." + (nextRace?.let { " $it" } ?: "")
+                    com.danilo.fluxiptv.data.SportKind.NFL -> "No hay partidos de la NFL estos días."
                     com.danilo.fluxiptv.data.SportKind.UFC -> "No hay eventos de UFC estos días."
                     com.danilo.fluxiptv.data.SportKind.TENIS -> "No hay partidos de tenis estos días."
                     else -> "No hay partidos (o no hay internet para consultar el calendario)."

@@ -10,7 +10,13 @@ object WebChannel {
     // «DSPORTS+ Plus» de la página: el «+» pasa a PLUS y quedaba «PLUS PLUS», que no calzaba con ningún canal
     private val repeatedRx = Regex("\\b(\\w+)( \\1\\b)+")
     // etiqueta de la lista delante del nombre: «CL• CANAL 13», «FCL• TNT SPORTS PREMIUM»
-    private val tagRx = Regex("^\\s*[A-Za-z]{1,5}\\s*•\\s*")
+    // también con «|»: «DEP| TNT SPORTS EN MAX (Eventos)»
+    private val tagRx = Regex("^\\s*[A-Za-z]{1,5}\\s*[•|]\\s*")
+    // «(Eventos)», «(SOLO EVENTOS)», «2MB» al final: es el mismo canal
+    private val eventsRx = Regex("(\\s+(SOLO\\s+)?EVENTOS)?(\\s+\\d+\\s*MB)?$")
+    // la página dice «HBO MAX»; en las listas es «TNT SPORTS EN MAX» (Copa Chile, 10/12/2026). No «MAX» a secas:
+    // «CA | MAX» de otra lista salía primero y no se sabe si es ese
+    private val maxRx = Regex("^HBO MAX$")
     // número de opción al final: «»1«», «»3«»
     private val optionMarkRx = Regex("»\\s*\\d+\\s*«")
 
@@ -50,6 +56,8 @@ object WebChannel {
         var b = Variants.base(clean.replace("+", " PLUS ")).replace("/", " ")
         repeat(2) { b = b.replace(countryAnyRx, "").trim() }
         // DSports se escribe de mil formas: "DSPORT", "D SPORTS", "DIRECTV SPORTS"
+        b = b.replace(eventsRx, "").trim()
+        b = b.replace(maxRx, "TNT SPORTS EN MAX")
         b = b.replace(dsportsRx, "DSPORT")
         // "DSports (610)" de la página es el 1: en las listas sale "D.SPORTS 1"
         if (b == "DSPORT") b = "DSPORT 1"

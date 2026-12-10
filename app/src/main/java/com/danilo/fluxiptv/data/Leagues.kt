@@ -1,6 +1,7 @@
 package com.danilo.fluxiptv.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
@@ -206,10 +207,14 @@ object Leagues {
     fun leagueLogo(id: String?): String? = id?.let { logos[it] ?: seenLogos[it] }
 
     /** Todos los partidos de fútbol, NBA y NFL entre [from] y [to] (tres pedidos por día; caché 5 min) */
-    suspend fun allGames(from: Long, to: Long): List<Game> =
-        listOf(League("all", "", "soccer"), League("nba", "", "basketball"), League("nfl", "", "football"))
-            .flatMap { espnGames(it, from, to) } + rangeGames("racing", "f1", from, to) + rangeGames("mma", "ufc", from, to) +
-            rangeGames("tennis", "atp", from, to) + rangeGames("tennis", "wta", from, to)
+    // los 7 pedidos a la vez (antes uno tras otro: Próximamente esperaba 7 × 6 días)
+    suspend fun allGames(from: Long, to: Long): List<Game> = kotlinx.coroutines.coroutineScope {
+        val day = listOf(League("all", "", "soccer"), League("nba", "", "basketball"), League("nfl", "", "football"))
+            .map { l -> async { espnGames(l, from, to) } }
+        val range = listOf("racing" to "f1", "mma" to "ufc", "tennis" to "atp", "tennis" to "wta")
+            .map { (s, id) -> async { rangeGames(s, id, from, to) } }
+        (day + range).flatMap { it.await() }
+    }
 
     /**
      * Fórmula 1 y UFC: ESPN no los trae pidiendo un día (09/12/2026: vacío), sí pidiendo un rango.
@@ -240,6 +245,35 @@ object Leagues {
         return pick(list, from, to)
     }
 
+    /** «La próxima carrera es el GP Bahréin, el domingo 14/03 a las 12:00.» (null si no hay carrera después de [now]) */
+    internal fun nextRaceLine(games: List<Game>, now: Long, tz: TimeZone = TimeZone.getDefault()): String? {
+        val r = games.filter { it.league == "2030" && it.away.firstOrNull() == "Carrera" && it.start > now }.minByOrNull { it.start } ?: return null
+        val day = SimpleDateFormat("EEEE dd/MM", Locale.forLanguageTag("es-CL")).apply { timeZone = tz }.format(r.start)
+        val hour = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(r.start)
+        return "La próxima carrera es el ${r.home.first()}, el $day a las $hour."
+    }
+
+    /** La próxima carrera de F1 aunque falten meses (fuera de temporada); caché de 6 h */
+    @Volatile private var nextRaceCache: Pair<Long, String?>? = null
+    suspend fun nextRaceText(): String? {
+        val now = System.currentTimeMillis()
+        nextRaceCache?.takeIf { now - it.first < 6 * 3_600_000L && it.second != null }?.let { return it.second }
+        val f = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val body = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(12_000) {
+                try {
+                    val req = Request.Builder()
+                        .url("https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard?dates=${f.format(now)}-${f.format(now + 200 * 86_400_000L)}&limit=200&lang=es&region=cl")
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) FluxIPTV").build()
+                    Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+                } catch (_: Exception) { null }
+            }
+        } ?: return null
+        val line = runCatching { nextRaceLine(parseRaces(body), now) }.getOrNull()
+        nextRaceCache = now to line
+        return line
+    }
+
     private val isoMin = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd'T'HH:mm'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") } }
     /** «2026-12-13T02:00Z» (o con segundos) → ms */
     private fun espnTime(s: String): Long? = runCatching { isoMin.get()!!.parse(s.replace(secondsRx, "$1Z"))?.time }.getOrNull()
@@ -255,6 +289,9 @@ object Leagues {
             val i = pb.indexOf(plain(c))
             if (i >= 0) return base.substring(i)
         }
+        // el país viene en castellano («Bahréin») y el nombre en inglés («Gulf Air Bahrain»): mejor el país
+        // (solo si se parece a una palabra del nombre: «USA» no reemplaza a «Las Vegas»)
+        country?.takeIf { c -> c.length >= 4 && pb.split(' ').any { w -> w.length >= 4 && w.take(4) == plain(c).take(4) } }?.let { return it }
         val words = base.split(' ')
         return if (words.size >= 3) words.drop(1).joinToString(" ") else base
     }

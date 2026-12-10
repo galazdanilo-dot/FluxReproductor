@@ -97,6 +97,9 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     }
     val active by vm.active.collectAsState()
     val lists by vm.playlists.collectAsState()
+    // elegir el canal a mano (Flux lo recuerda)
+    var picking by remember { mutableStateOf(false) }
+    val canPick = game != null && !game.done
 
     // más canales: la guía de todas las listas (la misma búsqueda de las tarjetas)
     LaunchedEffect(game?.id) {
@@ -157,6 +160,11 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
         onClose()
     }
 
+    if (picking && game != null) ChannelPicker(vm, title, onPick = { pid, s ->
+        val hit = vm.chooseChannel(game, pid, s)
+        channels = listOf(hit) + channels.filter { it.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG }
+    }, onClose = { picking = false })
+
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(FluxColors.Bg)) {
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 56.dp, vertical = 28.dp),
@@ -177,6 +185,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                                 vm.section.value = Section.SEARCH
                                 onClose()
                             }, modifier = Modifier.focusRequester(firstFocus).onFocusChanged { searchFocused = it.isFocused }) { Text("Buscar") }
+                            if (canPick) TvButton(onClick = { picking = true }) { Text("📺 Elegir canal") }
                         }
                         var firstSet = false
                         rows.forEach { (pid, groups) ->
@@ -197,7 +206,8 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                                             Text(channelName(head.sName), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             val guide = head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.WEB_EPG &&
-                                                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG
+                                                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG &&
+                                                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG
                                             Text(if (guide) "${hhmm(head.program.start)} · ${head.program.title}" else sourceLabel(head),
                                                 color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
@@ -226,6 +236,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 RecordButton(best.program.playlistId, best.sStreamId, best.sName, title, start, stop)
+                                if (canPick) TvButton(onClick = { picking = true }) { Text("📺 Elegir canal") }
                                 if (!live && game?.done != true) TvButton(onClick = {
                                     askNotif()
                                     Reminders.toggle(ctx, Reminder(best.program.playlistId, best.sStreamId, best.sCategoryId, start, title, best.sName))

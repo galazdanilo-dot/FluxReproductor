@@ -40,7 +40,7 @@ fun tabFor(section: Section, phone: Boolean): ModernTab {
         Section.SERIES -> ModernTab.SERIES
         Section.SEARCH -> ModernTab.SEARCH
         Section.LIVE, Section.GUIDE -> ModernTab.LIVE
-        Section.AGENDA, Section.LEAGUES, Section.SPORT_NBA, Section.SPORT_F1, Section.SPORT_UFC, Section.SPORT_TENNIS -> ModernTab.SPORTS
+        Section.AGENDA, Section.LEAGUES, Section.SPORT_NBA, Section.SPORT_F1, Section.SPORT_UFC, Section.SPORT_TENNIS, Section.SPORT_NFL -> ModernTab.SPORTS
         Section.SETTINGS -> ModernTab.SETTINGS
     }
     return if (phone && tab in moreItems()) ModernTab.MORE else tab
@@ -52,7 +52,7 @@ fun tabFor(section: Section, phone: Boolean): ModernTab {
  */
 fun subSections(tab: ModernTab): List<Section> = when (tab) {
     ModernTab.LIVE -> listOf(Section.LIVE, Section.GUIDE)
-    ModernTab.SPORTS -> listOf(Section.AGENDA, Section.SPORT_NBA, Section.SPORT_F1, Section.SPORT_UFC, Section.SPORT_TENNIS, Section.LEAGUES)
+    ModernTab.SPORTS -> listOf(Section.AGENDA, Section.SPORT_NBA, Section.SPORT_F1, Section.SPORT_UFC, Section.SPORT_TENNIS, Section.SPORT_NFL, Section.LEAGUES)
     ModernTab.HOME -> listOf(Section.HOME, Section.FAVORITES)
     else -> listOfNotNull(tab.section)
 }
@@ -65,6 +65,7 @@ fun subLabel(section: Section): String = when (section) {
     Section.SPORT_F1 -> "F1"
     Section.SPORT_UFC -> "UFC"
     Section.SPORT_TENNIS -> "Tenis"
+    Section.SPORT_NFL -> "NFL"
     Section.LEAGUES -> "Gestionar"
     Section.HOME -> "Inicio"
     Section.FAVORITES -> "Favoritos"

@@ -30,6 +30,8 @@ object Agenda {
     const val EVENT_EPG = "__evento__"
     /** marca de los partidos que vienen de la página de partidos */
     const val WEB_EPG = "__web__"
+    /** canal que eligió el usuario en la ficha del partido */
+    const val PICK_EPG = "__elegido__"
     /** duración supuesta de un canal-evento (el nombre solo trae la hora de inicio) */
     private const val EVENT_LEN = 3 * 3_600_000L
 
@@ -171,6 +173,9 @@ object Agenda {
     }
 
     // ---------------------------------------------------------------- partidos y equipos
+
+    /** «A vs B», «A @ B» (no «A - B», que también usan los programas) */
+    fun isVsTitle(title: String): Boolean = vsRx.containsMatchIn(title)
 
     private fun isMatch(title: String, sportsChannel: Boolean): Boolean {
         if (vsRx.containsMatchIn(title)) return true

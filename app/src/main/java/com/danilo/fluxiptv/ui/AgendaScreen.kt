@@ -63,6 +63,8 @@ internal fun channelScore(h: ProgramHit): Int {
     var sc = 0
     if (chileRx.containsMatchIn(b)) sc += 100 else if (!otherCountryRx.containsMatchIn(b)) sc += 50
     if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.WEB_EPG) sc += 20
+    // lo elegiste tú: primero siempre
+    if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.PICK_EPG) sc += 1000
     sc += when (Variants.rank(h.sName)) { 3 -> 8; 4 -> 6; 2 -> 4; else -> 0 }
     if (opRx.containsMatchIn(h.sName)) sc -= 3
     return sc
@@ -71,6 +73,7 @@ internal fun channelScore(h: ProgramHit): Int {
 /** De dónde sacó la app que el partido va por este canal */
 internal fun sourceLabel(h: ProgramHit): String = when (h.program.channelEpgId) {
     com.danilo.fluxiptv.data.Agenda.EVENT_EPG -> "canal del evento"
+    com.danilo.fluxiptv.data.Agenda.PICK_EPG -> "elegido por ti"
     com.danilo.fluxiptv.data.Agenda.WEB_EPG -> h.program.desc?.split(" · ")?.lastOrNull { it.startsWith("según") || it.startsWith("canal probable") }
         ?.let { if (it.startsWith("canal probable")) "canal probable (TNT da los de NBC)" else it } ?: "según la página de partidos"
     else -> "según la guía"

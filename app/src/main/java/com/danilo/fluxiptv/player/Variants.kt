@@ -13,7 +13,8 @@ object Variants {
     private val spacesRx = Regex("\\s+")
     private val rx4k = Regex("\\b(4K|UHD)\\b")
     private val rxFhd = Regex("\\b(FHD|1080P?)\\b")
-    private val rxSd = Regex("\\b(SD|LQ|LITE)\\b")
+    // «2MB»: versión liviana (2 megas) — 10/12/2026
+    private val rxSd = Regex("\\b(SD|LQ|LITE|\\d+ ?MB)\\b")
 
     /** Nombre sin marcas de calidad ni de opción, para comparar */
     fun base(name: String): String = baseMemo(name)!!

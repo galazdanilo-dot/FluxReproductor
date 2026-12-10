@@ -19,8 +19,8 @@ class SportTabsTest {
         assertEquals(SportKind.TENIS, SportsBoard.kindOf(game("ten:865-2026")))
     }
 
-    @Test fun nflHasNoTab() {
-        assertEquals(null, SportsBoard.kindOf(game("28")))
+    @Test fun nflHasItsOwnTab() {
+        assertEquals(SportKind.NFL, SportsBoard.kindOf(game("28")))
     }
 
     @Test fun guideOnlyMatchesBySport() {

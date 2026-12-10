@@ -46,7 +46,7 @@ private fun Section.icon(): ImageVector = when (this) {
     Section.HOME -> Icons.Default.Home
     Section.AGENDA -> Icons.Default.SportsSoccer
     Section.LEAGUES -> Icons.Default.EmojiEvents
-    Section.SPORT_NBA, Section.SPORT_F1, Section.SPORT_UFC, Section.SPORT_TENNIS -> Icons.Default.EmojiEvents
+    Section.SPORT_NBA, Section.SPORT_F1, Section.SPORT_UFC, Section.SPORT_TENNIS, Section.SPORT_NFL -> Icons.Default.EmojiEvents
     Section.LIVE -> Icons.Default.LiveTv
     Section.GUIDE -> Icons.Default.DateRange
     Section.MOVIES -> Icons.Default.Movie
@@ -202,6 +202,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                         Section.SPORT_F1 -> com.danilo.fluxiptv.ui.moderna.SportsScreen(vm, com.danilo.fluxiptv.data.SportKind.F1)
                         Section.SPORT_UFC -> com.danilo.fluxiptv.ui.moderna.SportsScreen(vm, com.danilo.fluxiptv.data.SportKind.UFC)
                         Section.SPORT_TENNIS -> com.danilo.fluxiptv.ui.moderna.SportsScreen(vm, com.danilo.fluxiptv.data.SportKind.TENIS)
+                        Section.SPORT_NFL -> com.danilo.fluxiptv.ui.moderna.SportsScreen(vm, com.danilo.fluxiptv.data.SportKind.NFL)
                         Section.LEAGUES -> com.danilo.fluxiptv.ui.moderna.ManageSportsScreen(vm)
                         Section.LIVE -> com.danilo.fluxiptv.ui.moderna.LiveTvScreen(vm, guide = false)
                         Section.GUIDE -> com.danilo.fluxiptv.ui.moderna.LiveTvScreen(vm, guide = true)

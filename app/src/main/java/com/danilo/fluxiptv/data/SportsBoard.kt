@@ -69,7 +69,25 @@ object SportsBoard {
     fun doneLine(g: Leagues.Game): String =
         if (g.league?.startsWith("ten:") == true && g.detail.isNotBlank()) g.detail else "Finalizado"
 
-    /** Pestaña de Deportes de cada tarjeta (null = ninguna: la NFL) */
+    /**
+     * ¿Va la tarjeta en esta pestaña? En UFC, F1 y Tenis lo que viene solo de la guía tiene que ser «A vs B»:
+     * «UFC - The Walk» es un programa, no una pelea.
+     */
+    private val sidesRx = Regex("(?i)\\s(?:vs\\.?|v|x|@|-|–)\\s")
+    fun fitsTab(c: Card, kind: SportKind): Boolean {
+        if (kindOf(c) != kind) return false
+        val it = c.item
+        if (c.game != null || it == null) return true
+        // «Luke vs Luke»: un programa, no un partido
+        val sides = it.title.split(sidesRx).map { s -> s.trim().lowercase() }
+        if (sides.size == 2 && sides[0] == sides[1]) return false
+        // F1: las carreras no son «A vs B»; lo de la guía son programas (MotoGP, Sky F1)
+        if (kind == SportKind.F1) return false
+        if (kind == SportKind.FUTBOL || kind == SportKind.NBA || kind == SportKind.NFL) return true
+        return Agenda.isVsTitle(it.title)
+    }
+
+    /** Pestaña de Deportes de cada tarjeta */
     fun kindOf(c: Card): SportKind? {
         val lg = c.game?.league
         if (c.game != null) return when {
@@ -77,7 +95,7 @@ object SportsBoard {
             lg == "2030" -> SportKind.F1
             lg == "3321" -> SportKind.UFC
             lg?.startsWith("ten:") == true -> SportKind.TENIS
-            lg == "28" -> null
+            lg == "28" -> SportKind.NFL
             else -> SportKind.FUTBOL
         }
         return when (c.item?.sport) {
@@ -85,7 +103,7 @@ object SportsBoard {
             Sport.MOTOR -> SportKind.F1
             Sport.COMBATE -> SportKind.UFC
             Sport.TENIS -> SportKind.TENIS
-            Sport.AMERICANO -> null
+            Sport.AMERICANO -> SportKind.NFL
             else -> SportKind.FUTBOL
         }
     }
@@ -173,4 +191,4 @@ object SportsBoard {
 }
 
 /** Pestañas de Deportes */
-enum class SportKind { FUTBOL, NBA, F1, UFC, TENIS }
+enum class SportKind { FUTBOL, NBA, F1, UFC, TENIS, NFL }
