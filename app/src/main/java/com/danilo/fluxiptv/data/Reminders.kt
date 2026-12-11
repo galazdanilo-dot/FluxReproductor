@@ -77,6 +77,21 @@ object Reminders {
         return raw(ctx).mapNotNull { Reminder.decode(it) }.filter { it.start > limit }.distinctBy { it.streamId + "|" + it.start }
     }
 
+    /**
+     * Avisos del partido [title] (a ±2 h de [start]) que apuntan a otro canal, con su reemplazo en el canal
+     * elegido. Elegir canal no movía los avisos: en la onn quedaron dos de Colo Colo en «CA | MAX» (10/12).
+     */
+    fun repoint(list: List<Reminder>, title: String, start: Long, pid: Long, streamId: String, categoryId: String, channel: String): List<Pair<Reminder, Reminder>> =
+        list.filter { r -> kotlin.math.abs(r.start - start) < 2 * 3_600_000L && SportsBoard.sameMatch(r.title, title) && (r.pid != pid || r.streamId != streamId) }
+            .map { r -> r to r.copy(pid = pid, streamId = streamId, categoryId = categoryId, channel = channel) }
+
+    /** Mueve al canal elegido los avisos de ese partido (ver [repoint]) */
+    fun moveTo(ctx: Context, title: String, start: Long, pid: Long, streamId: String, categoryId: String, channel: String): Int {
+        val moved = repoint(all(ctx), title, start, pid, streamId, categoryId, channel)
+        moved.forEach { (from, to) -> remove(ctx, from); add(ctx, to) }
+        return moved.size
+    }
+
     /** ¿Hay un aviso normal (el del botón "Recordarme") para ese programa? */
     fun has(ctx: Context, pid: Long, streamId: String, start: Long): Boolean =
         all(ctx).any { it.pid == pid && it.streamId == streamId && it.start == start && it.lead == LEAD_MIN }

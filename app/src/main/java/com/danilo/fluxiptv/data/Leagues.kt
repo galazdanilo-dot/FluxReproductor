@@ -431,7 +431,10 @@ object Leagues {
                 team(home, "logo"), team(away, "logo"), team(home, "color"), team(away, "color"),
                 team(home, "alternateColor"), team(away, "alternateColor"),
                 e.optString("uid").substringAfter("~l:", "").substringBefore('~').ifEmpty { null },
-                e.optJSONObject("season")?.optString("slug")?.takeIf { it.isNotBlank() && it != "null" },
+                // el nombre de la competición en español («Primera División, Semifinals - Ida» → «Primera División»);
+                // la temporada («apertura-playoffs---semifinals») era la fase y no decía qué liga era
+                comp.optString("altGameNote").substringBefore(',').trim().takeIf { it.isNotBlank() && it != "null" }
+                    ?: e.optJSONObject("season")?.optString("slug")?.takeIf { it.isNotBlank() && it != "null" },
                 comp.optJSONArray("broadcasts")?.let { b ->
                     (0 until b.length()).flatMap { j -> b.optJSONObject(j)?.optJSONArray("names")?.let { n -> (0 until n.length()).map { n.optString(it) } }.orEmpty() }
                 }.orEmpty().filter { it.isNotBlank() },

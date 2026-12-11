@@ -61,6 +61,27 @@ object Net {
             .build()
     }
 
+    // a qué servidores redirige cada servidor de lista (10 min) y el último que rechazó la conexión (403):
+    // dos listas del mismo proveedor pueden terminar en el mismo servidor, y saltar entre ellas no sirve
+    private val redirects = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Long>>()
+    @Volatile private var refused: Pair<String, Long>? = null
+
+    private fun noteServer(host: String, code: Int, location: String?) {
+        val now = System.currentTimeMillis()
+        if (code in 300..399 && location != null && !location.equals(host, true))
+            redirects.getOrPut(host.lowercase()) { java.util.concurrent.ConcurrentHashMap() }[location.lowercase()] = now
+        if (code == 403) refused = host.lowercase() to now
+    }
+
+    /** Servidor que rechazó la conexión hace menos de [withinMs] (null si ninguno) */
+    fun refusedHost(withinMs: Long = 120_000L): String? = refused?.takeIf { System.currentTimeMillis() - it.second < withinMs }?.first
+
+    /** Servidor de lista → servidores a los que redirigió en los últimos 10 min */
+    fun recentRedirects(): Map<String, Set<String>> {
+        val limit = System.currentTimeMillis() - 10 * 60_000L
+        return redirects.mapValues { (_, m) -> m.filterValues { it > limit }.keys }.filterValues { it.isNotEmpty() }
+    }
+
     /**
      * Registro de diagnóstico (FluxNet) de cada pedido de video: servidor, respuesta y redirección,
      * sin la ruta (lleva usuario y contraseña). Sirve para ver por qué una película no carga.
@@ -74,6 +95,7 @@ object Net {
         try {
             val r = chain.proceed(req)
             val loc = r.header("Location")?.let { runCatching { it.toHttpUrl().let { l -> "${l.host}:${l.port}" } }.getOrDefault("?") } ?: "-"
+            noteServer(u.host, r.code, r.header("Location")?.let { runCatching { it.toHttpUrl().host }.getOrNull() })
             android.util.Log.i("FluxNet", "$what -> ${r.code} ${r.header("Content-Type") ?: "-"} len=${r.header("Content-Length") ?: "-"} " +
                 "loc=$loc ${System.currentTimeMillis() - t0} ms")
             r

@@ -21,9 +21,10 @@ class SportsBoardTest {
     private val nba = g("4", "Lakers", "Celtics", t0, "46")
     private val odd = g("5", "Alpha FC", "Beta FC", t0, "99999", "2025-26-liga-de-prueba")
 
-    @Test fun parseReadsSeasonSlug() {
+    @Test fun parseReadsCompetitionName() {
+        // el nombre de la competición de ESPN (altGameNote) va antes que la temporada
         val games = Leagues.parse(javaClass.getResource("/espn_chi1.json")!!.readText())
-        assertEquals("2026-primera-division-de-chile", games.first().leagueSlug)
+        assertEquals("Primera", games.first().leagueSlug)
     }
 
     @Test fun leagueNames() {

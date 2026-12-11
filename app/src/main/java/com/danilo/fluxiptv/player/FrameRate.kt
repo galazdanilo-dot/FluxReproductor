@@ -23,6 +23,8 @@ class FrameRateMatcher(
     private val isLive: () -> Boolean = { false },
     /** frecuencia elegida (Hz), para que el reproductor también la pida sobre la superficie del video */
     private val onRate: (Float) -> Unit = {},
+    /** la TV va a cambiar de frecuencia (Hz): la pantalla puede quedar en negro unos segundos */
+    private val onSwitch: (Int) -> Unit = {},
     private val onChange: (String) -> Unit,
 ) : VideoFrameMetadataListener {
     private val main = Handler(Looper.getMainLooper())
@@ -84,7 +86,10 @@ class FrameRateMatcher(
             fps in 55.0f..61.0f -> listOf(fps, 60f)
             else -> emptyList()
         }
-        val target = wanted.firstNotNullOfOrNull { w -> sameRes.minByOrNull { abs(it.refreshRate - w) }?.takeIf { abs(it.refreshRate - w) < 0.6f } }
+        val best = wanted.firstNotNullOfOrNull { w -> sameRes.minByOrNull { abs(it.refreshRate - w) }?.takeIf { abs(it.refreshRate - w) < 0.6f } }
+        // 59,94 y 60 (o 23,976 y 24) en la práctica son lo mismo: cambiar renegocia el HDMI y la pantalla
+        // queda negra unos segundos (Mi Box, 10/12: se apretaba Atrás y se cerraba el partido)
+        val target = if (best != null && Recovery.sameRate(best.refreshRate, cur.refreshRate)) cur else best
         android.util.Log.i("FluxAfr", "%.2f fps → %s".format(fps, target?.refreshRate?.let { "${it.roundToInt()} Hz" } ?: "modo normal"))
         if (target == null) {
             // sin una frecuencia segura: la TV vuelve a su modo normal (si no, quedaba en la del canal anterior)
@@ -96,6 +101,7 @@ class FrameRateMatcher(
         onRate(target.refreshRate)
         val label = "AFR: ${fps.let { (it * 100).roundToInt() / 100f }} fps → ${target.refreshRate.roundToInt()} Hz"
         if (target.modeId == cur.modeId) { onChange(label); return }
+        onSwitch(target.refreshRate.roundToInt())
         val lp = activity.window.attributes
         lp.preferredDisplayModeId = target.modeId
         activity.window.attributes = lp

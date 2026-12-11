@@ -1011,7 +1011,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hit = pickHit(pid, s, g)
         val old = sportsChannels.get()[g.id].orEmpty().filter { it.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG }
         sportsChannels.put(mapOf(g.id to listOf(hit) + old), mapOf(g.id to g.start))
-        android.util.Log.i("FluxBuf", "canal elegido para ${g.title}: ${s.name} (página: ${page.joinToString()})")
+        // los avisos de este partido pasan al canal elegido (si no, sonaban con el canal de antes)
+        val moved = com.danilo.fluxiptv.data.Reminders.moveTo(ctx, g.title, g.start, pid, s.streamId, s.categoryId, s.name)
+        android.util.Log.i("FluxBuf", "canal elegido para ${g.title}: ${s.name} (página: ${page.joinToString()}; avisos movidos: $moved)")
         return hit
     }
 

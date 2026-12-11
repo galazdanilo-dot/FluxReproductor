@@ -15,12 +15,18 @@ object SportsBoard {
     data class Row(val key: String, val title: String, val logo: String?, val cards: List<Card>)
 
     private val yearRx = Regex("^\\d{4}(-\\d{2,4})?-")
+    private val spacesRx = Regex("\\s+")
+    private fun plain(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
 
     /** Nombre de la liga: el de las ligas fijas o, si no, el de la temporada de ESPN */
     fun leagueName(uid: String?, slug: String?): String {
         Leagues.uidToId[uid]?.let { id -> Leagues.fixed.firstOrNull { it.id == id }?.let { return it.name } }
-        val s = slug?.replace(yearRx, "")?.replace('-', ' ')?.trim().orEmpty()
-        return if (s.isEmpty()) "Otra liga" else s.replaceFirstChar { it.uppercase() }
+        val s = slug?.replace(yearRx, "")?.replace('-', ' ')?.replace(spacesRx, " ")?.trim().orEmpty()
+        if (s.isEmpty()) return "Otra liga"
+        val name = s.replaceFirstChar { it.uppercase() }
+        // el país delante («Honduras · Primera División»), salvo que el nombre ya lo diga («Liga Guatemala»)
+        val country = LeagueCountry.of(uid)?.takeIf { c -> !plain(name).contains(plain(c)) }
+        return if (country != null) "$country · $name" else name
     }
 
     /** Cada partido de ESPN con su programa de la guía (si hay); los de la guía sin ESPN quedan solos */

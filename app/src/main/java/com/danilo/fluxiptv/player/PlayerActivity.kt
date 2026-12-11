@@ -508,6 +508,14 @@ class PlayerActivity : ComponentActivity() {
     private var movedChecked = false
     /** 404/410 seguidos del canal en vivo actual (ver LiveGone) */
     private var liveGone = 0
+    /** 403 seguidos en este canal: el servidor rechaza la conexión */
+    private var refused403 = 0
+    /** abierto como respaldo de un canal de otra lista que se cayó: (lista, canal) de antes, y para qué canal vale */
+    private data class BackupOf(val playlistId: Long, val streamId: String, val forStream: String)
+    private var backupOf: BackupOf? = null
+    private var probeAt = 0L
+    private var probing = false
+    private var maxConnCache: Int? = null
 
     /** Busca en la lista actual la película con el mismo nombre y número nuevo; si no está, lo dice */
     private fun openMoved(item: PlayItem, old: Stream) {
@@ -652,6 +660,9 @@ class PlayerActivity : ComponentActivity() {
             playingCat = cat
             list = streamsFor(pid, kind, cat).map { toItem(it) }
             start = list.indexOfFirst { it.stream?.streamId == sid }.coerceAtLeast(0)
+            val bpl = intent.getLongExtra(EXTRA_BACKUP_PLAYLIST, -1L)
+            val bsid = intent.getStringExtra(EXTRA_BACKUP_STREAM)
+            backupOf = if (bpl > 0 && bsid != null && sid != null) BackupOf(bpl, bsid, sid) else null
             if (kind == Kind.LIVE) loadListCategories(pid, kind)
         }
         if (list.isEmpty()) { finish(); return }
@@ -773,7 +784,11 @@ class PlayerActivity : ComponentActivity() {
         })
         // cada cuadro que se dibuja: detector de imagen congelada + ajuste automático de cuadros (50/60 Hz)
         if (app.prefs.current.afr && afr == null) afr = FrameRateMatcher(this, isLive = { current?.isLive == true },
-            onRate = { hz -> if (current?.isLive == true) { liveRateHz = hz; voteLiveRate() } }) { label -> afrLabel = label }
+            onRate = { hz -> if (current?.isLive == true) { liveRateHz = hz; voteLiveRate() } },
+            onSwitch = { hz ->
+                status = "Ajustando la TV a $hz Hz: la pantalla puede quedar en negro unos segundos"
+                lifecycleScope.launch { delay(7000); if (status?.startsWith("Ajustando la TV") == true) status = null }
+            }) { label -> afrLabel = label }
         p.setVideoFrameMetadataListener { pts, rel, fmt, mf ->
             lastFrameAt = android.os.SystemClock.elapsedRealtime()
             framesDrawn.incrementAndGet()
@@ -809,6 +824,12 @@ class PlayerActivity : ComponentActivity() {
         damagedFixAt = 0L
         notVideoChecked = false
         liveGone = 0
+        refused403 = 0
+        probeAt = 0L
+        // películas y series usan solo el menú de Flux (OK, ↑, ↓): los controles del reproductor salían
+        // con ↑ y quedaban dos menús distintos (Mi Box, 11/12). En vivo siguen (barra superior)
+        playerView.useController = item.isLive && !isInPictureInPictureMode
+        if (!item.isLive) playerView.hideController()
         current?.let { old ->
             val os = old.stream
             if (!variantSwitch && old.isLive && os != null && os.streamId != item.stream?.streamId) { prevStream = os; prevPid = playlist.id }
@@ -1367,6 +1388,17 @@ class PlayerActivity : ComponentActivity() {
                     status = "Tu cuenta permite una conexión a la vez: seguí en $back"
                     lifecycleScope.launch { delay(5000); if (status?.startsWith("Tu cuenta permite") == true) status = null }
                 }
+                // en vivo: el servidor rechaza la conexión (403). Antes se esperaba al 3er intento (~25 s en
+                // negro) para cambiar; ahora se cambia al tiro a otra versión (suele ir por otro servidor)
+                item.isLive && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && httpCode(error) == 403 -> {
+                    refused403++
+                    android.util.Log.i("FluxBuf", "el servidor rechaza la conexión (403, ${com.danilo.fluxiptv.data.Net.refusedHost()}), vez $refused403")
+                    lifecycleScope.launch {
+                        val why = "el servidor rechaza la conexión"
+                        if ((refused403 == 1 || refused403 % 5 == 0) && (switchVariant(why) || switchOtherList(why))) return@launch
+                        scheduleReconnect("$why (403)")
+                    }
+                }
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && is4xx(error) && !item.isLive -> {
                     fail(if (MovedVod.gone(httpCode(error))) "Esta película ya no está en la lista (el servidor dice que no existe). Búscala de nuevo en Películas."
                         else "El servidor rechazó el contenido (${httpCode(error)}).")
@@ -1557,7 +1589,20 @@ class PlayerActivity : ComponentActivity() {
         inErrorState = true
         attempts++
         reconnects++
-        if (attempts > MAX_ATTEMPTS) { fail("No se pudo reproducir: $reason"); return }
+        if (attempts > MAX_ATTEMPTS) {
+            if (!item.isLive) { fail("No se pudo reproducir: $reason"); return }
+            // en vivo no se rinde: el servidor suele volver en un rato (Mi Box, 10/12: volvió al minuto) y
+            // la pantalla negra sin aviso hacía apretar Atrás. Se sigue probando con calma y se dice qué pasa
+            if (attempts == MAX_ATTEMPTS + 1) item.stream?.let { s -> failedIds += s.streamId; app.userStore.markFailure(playlist.id, s.streamId) }
+            status = "El canal no responde ($reason). Sigo intentando cada ${Recovery.SLOW_RETRY_MS / 1000} s"
+            reconnectJob?.cancel()
+            reconnectJob = lifecycleScope.launch {
+                // de vez en cuando, otra versión o la otra lista (ya puede andar)
+                if (attempts % 8 == 0 && (switchVariant("no responde") || switchOtherList("no responde"))) return@launch
+                delay(Recovery.SLOW_RETRY_MS); reload()
+            }
+            return
+        }
 
         val isXtreamLive = item.isLive && item.stream?.url == null && srcPlaylist(item).type == PlaylistType.XTREAM
         if (isXtreamLive && app.prefs.current.autoFallbackFormat && attempts % 3 == 0) {
@@ -1682,13 +1727,74 @@ class PlayerActivity : ComponentActivity() {
         val item = current ?: return null
         val s = item.stream ?: return null
         if (!item.isLive || playlist.type == PlaylistType.MASTER) return null
+        // si un servidor acaba de rechazar la conexión, las listas que redirigen a él no sirven (mismo proveedor)
+        val refusing = com.danilo.fluxiptv.data.Net.refusedHost()
+        val redirects = com.danilo.fluxiptv.data.Net.recentRedirects()
         val lists = app.repo.playlists.first().filter { it.id != playlist.id && it.type != PlaylistType.MASTER && !CrossList.wasTried(s.name, it.id) }
+            .filter { p ->
+                val host = runCatching { java.net.URI(p.url.trim()).host }.getOrNull() ?: return@filter true
+                val same = Recovery.sameServer(refusing, host, redirects)
+                if (same) android.util.Log.i("FluxBuf", "no se cambia a ${p.name}: usa el mismo servidor que rechaza ($refusing)")
+                !same
+            }
         for (p in lists) {
             val all = try { app.repo.library.listAllOfKind(p.id, Kind.LIVE) } catch (_: Exception) { continue }
             CrossList.pick(s.name, all).firstOrNull()?.let { return it }
         }
         return null
     }
+
+    /**
+     * Tras un cambio automático a una versión peor (la 2MB, u otra lista): cada minuto se prueba, sin cortar
+     * la imagen, si la de antes volvió; si responde con video, se vuelve a ella. Antes se quedaba en la
+     * liviana hasta cambiar de canal (Mi Box, 10/12). El 4K tiene su propia lógica (Patience4k).
+     */
+    private fun maybeProbeBetter() {
+        val item = current?.takeIf { it.isLive } ?: return
+        val cur = item.stream ?: return
+        if (probing || player?.isPlaying != true || castTarget != null || ts != null) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - playStartedAt < Recovery.PROBE_EVERY_MS || now < probeAt) return
+        val fromList = backupOf?.takeIf { it.forStream == cur.streamId }
+        val sameList = variantFrom?.takeIf { fromList == null && Variants.rank(it.name) != 4 }
+        if (fromList == null && sameList == null) return
+        probeAt = now + Recovery.PROBE_EVERY_MS
+        probing = true
+        lifecycleScope.launch {
+            try {
+                val pl = if (fromList != null) app.db.playlists().get(fromList.playlistId) ?: return@launch else playlist
+                val orig = sameList ?: app.repo.library.listAllOfKind(pl.id, Kind.LIVE).firstOrNull { it.streamId == fromList!!.streamId } ?: return@launch
+                val sameAccount = pl.id == playlist.id
+                val max = if (!sameAccount) 0 else maxConnCache ?: (runCatching { app.repo.accountInfo(pl)?.maxConnections }.getOrNull() ?: 0).also { maxConnCache = it }
+                // otra lista: se vuelve aunque sea la misma calidad (es la lista que elegiste); misma lista: solo a una mejor
+                val better = if (sameAccount) Recovery.shouldProbe(Variants.rank(cur.name), Variants.rank(orig.name), true, max) else true
+                if (!better) return@launch
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { probe(app.repo.playUrl(pl, orig, liveFormat), app.repo.userAgentFor(pl, orig)) }
+                android.util.Log.i("FluxBuf", "prueba de ${orig.name} (${pl.name.trim()}): ${if (ok) "responde, se vuelve" else "todavía no"}")
+                if (!ok || current?.stream?.streamId != cur.streamId) return@launch
+                status = "Volvió la señal de ${orig.name}: cambiando"
+                if (sameAccount) backToOriginal()
+                else { backupOf = null; startActivity(intentFor(this@PlayerActivity, pl.id, Kind.LIVE, orig.categoryId, orig.streamId)) }
+                delay(4000); if (status?.startsWith("Volvió la señal") == true) status = null
+            } finally { probing = false }
+        }
+    }
+
+    /** Pide el canal y lee el comienzo (máx. 6 s): ¿llega video? Se cierra enseguida (no queda ocupando la conexión) */
+    private fun probe(url: String, ua: String): Boolean = try {
+        val req = okhttp3.Request.Builder().url(url).header("User-Agent", ua).build()
+        com.danilo.fluxiptv.data.Net.live.newBuilder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build()
+            .newCall(req).execute().use { r ->
+                val body = r.body ?: return@use false
+                val buf = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(16 * 1024)
+                val src = body.byteStream()
+                if (r.code == 200 && !(r.header("Content-Type") ?: "").lowercase().startsWith("text/")) {
+                    while (buf.size() < 64 * 1024) { val n = src.read(chunk); if (n < 0) break; buf.write(chunk, 0, n) }
+                } else { val n = src.read(chunk); if (n > 0) buf.write(chunk, 0, n) }
+                Recovery.probeOk(r.code, r.header("Content-Type"), buf.toByteArray())
+            }
+    } catch (_: Exception) { false }
 
     /** Abre el canal en otra lista (singleTop: el mismo reproductor la carga en onNewIntent) */
     private suspend fun switchOtherList(reason: String): Boolean {
@@ -1699,7 +1805,12 @@ class PlayerActivity : ComponentActivity() {
         val to = app.repo.playlists.first().firstOrNull { it.id == t.playlistId }?.name?.trim() ?: "otra lista"
         android.util.Log.i("FluxBuf", "canal caído en ${playlist.name} ($reason): se abre ${t.name} de $to")
         android.widget.Toast.makeText(this, "${s.name} no responde en ${playlist.name.trim()}: abriendo ${t.name} de $to", android.widget.Toast.LENGTH_LONG).show()
-        startActivity(intentFor(this, t.playlistId, Kind.LIVE, t.categoryId, t.streamId))
+        // el canal original (el de esta lista o, si ya era respaldo, el de la primera) para volver cuando ande
+        val origin = backupOf?.takeIf { it.forStream == s.streamId }?.let { it.playlistId to it.streamId }
+            ?: (playlist.id to (variantFrom ?: s).streamId)
+        startActivity(intentFor(this, t.playlistId, Kind.LIVE, t.categoryId, t.streamId).apply {
+            putExtra(EXTRA_BACKUP_PLAYLIST, origin.first); putExtra(EXTRA_BACKUP_STREAM, origin.second)
+        })
         return true
     }
 
@@ -1826,6 +1937,7 @@ class PlayerActivity : ComponentActivity() {
                 if (!inForeground && castTarget == null) continue
                 checkSleep()
                 if (statsOn) updateStats()
+                maybeProbeBetter()
                 if (showBanner) updateSignal()
                 // contar minutos vistos por canal (para "Tus más vistos")
                 if (castTarget == null && current?.isLive == true && player?.isPlaying == true) {
@@ -2395,8 +2507,8 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_CHANNEL_UP -> { { zap(+1) } }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { { zap(-1) } }
             KeyEvent.KEYCODE_LAST_CHANNEL -> { { lastChannel() } }
-            KeyEvent.KEYCODE_DPAD_UP -> if (live && !controllerVisible) { { zap(-1) } } else null
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (live && !controllerVisible) { { zap(+1) } } else null
+            KeyEvent.KEYCODE_DPAD_UP -> if (live && !controllerVisible) { { zap(-1) } } else if (!live && castTarget == null) { { openQuick() } } else null
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (live && !controllerVisible) { { zap(+1) } } else if (!live && castTarget == null) { { openQuick() } } else null
             KeyEvent.KEYCODE_DPAD_LEFT -> if (live && !controllerVisible) { { openList() } } else null
             // → muestra el banner; → otra vez (con el banner a la vista) vuelve al canal anterior
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (live && !controllerVisible) {
@@ -2406,7 +2518,7 @@ class PlayerActivity : ComponentActivity() {
                 if (live) { { openTsBar(togglePause = true) } } else null
             KeyEvent.KEYCODE_MEDIA_REWIND -> if (live) { { openTsBar(); tsSeek(-30_000L) } } else null
             KeyEvent.KEYCODE_MENU -> { { openOptions() } }
-            KeyEvent.KEYCODE_INFO -> { { playerView.showController() } }
+            KeyEvent.KEYCODE_INFO -> if (live) { { playerView.showController() } } else { { openQuick() } }
             KeyEvent.KEYCODE_PROG_RED -> { { cycleResize() } }
             KeyEvent.KEYCODE_PROG_GREEN -> if (live) { { goLive() } } else null
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (live) { { if (ts != null) tsSeek(30_000L) else goLive() } } else null
@@ -2682,7 +2794,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPip: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPip, newConfig)
-        playerView.useController = !isInPip
+        playerView.useController = !isInPip && current?.isLive == true
         if (isInPip) { showList = false; showBanner = false; restoreOverlayMute() }
     }
 
@@ -2768,6 +2880,9 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_KIND = "kind"
         const val EXTRA_CATEGORY = "category"
         const val EXTRA_STREAM_ID = "streamId"
+        /** el canal de otra lista del que este es respaldo (para volver cuando se recupere) */
+        const val EXTRA_BACKUP_PLAYLIST = "backupPlaylist"
+        const val EXTRA_BACKUP_STREAM = "backupStream"
         const val EXTRA_TITLES = "titles"
         const val EXTRA_URLS = "urls"
         const val EXTRA_KEYS = "keys"
