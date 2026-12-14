@@ -116,7 +116,9 @@ object Agenda {
             if (stop <= from || start >= dayEnd || (start < dayStart && from == dayStart)) continue
             out += ProgramHit(
                 Program(playlistId = s.playlistId, channelEpgId = EVENT_EPG, start = start, stop = stop, title = e.title, desc = null, gen = 0),
-                sStreamId = s.streamId, sName = localName(s.name), sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+                // el nombre con la hora de la app: cada lista escribe la suya («14/12 18:00 | U. Católica vs Everton»)
+                sStreamId = s.streamId, sName = EventName.relabel(s.name, start) ?: localName(s.name), sLogo = s.logo, sNum = s.num,
+                sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
             )
         }
         return out

@@ -108,6 +108,21 @@ object EventName {
         return Parsed(start, title, zoned = tagZone != null, dated = day != null)
     }
 
+    /**
+     * El nombre del canal con la hora de la app en vez de la que escribió la lista: «14/12 18:00 | U. Católica vs
+     * Everton» → «14/12 20:00 | U. Católica vs Everton» ([start] = la hora corregida o la del partido). La zona
+     * escrita tras la hora se va («18:00 ET · Chile» → «20:00 · Chile»). null si el nombre no es de un evento.
+     */
+    fun relabel(name: String, start: Long): String? {
+        val n = name.replace('\u00A0', ' ')
+        val p = parse(n, start) ?: return null
+        val m = longDateRx.find(n) ?: dateTimeRx.find(n) ?: timeDateRx.find(n) ?: timeRx.find(n) ?: return null
+        val tag = tagRx.find(n.substring(m.range.last + 1))
+        val end = if (tag != null) m.range.last + 1 + tag.range.last else m.range.last
+        val fmt = java.text.SimpleDateFormat(if (p.dated) "dd/MM HH:mm" else "HH:mm", java.util.Locale.US)
+        return n.replaceRange(m.range.first, end + 1, fmt.format(java.util.Date(start)))
+    }
+
     private fun yearOf(s: String): Int? = s.toIntOrNull()?.let { if (it < 100) 2000 + it else it }
 
     private fun nearestDay(now: Long, zone: TimeZone, hour: Int, min: Int): Long {

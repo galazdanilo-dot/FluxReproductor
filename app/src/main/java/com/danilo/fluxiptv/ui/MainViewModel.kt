@@ -1002,7 +1002,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 for (g in games) {
                     val list = out.getValue(g)
                     // la guía y la página (3 h antes a 90 min después) y los canales-evento (±3 h), un renglón por canal
-                    list += com.danilo.fluxiptv.data.MatchChannels.pick(g, epg + web, events)
+                    list += com.danilo.fluxiptv.data.MatchChannels.pick(g, epg + web, events).map { h ->
+                        // un canal-evento de un partido conocido: en su nombre, la hora del partido (la de ESPN)
+                        if (h.program.channelEpgId != A.EVENT_EPG) h
+                        else com.danilo.fluxiptv.data.EventName.relabel(h.sName, g.start)?.let { h.copy(sName = it) } ?: h
+                    }
                     for (s in bareOf[g].orEmpty()) list += com.danilo.fluxiptv.data.ProgramHit(
                         Program(playlistId = p.id, channelEpgId = A.EVENT_EPG, start = g.start, stop = g.start + 2 * 3_600_000L,
                             title = g.title, desc = null, gen = 0),

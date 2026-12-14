@@ -93,4 +93,16 @@ class EventNameTest {
         assertEquals("Crystal Palace vs. Manchester United", hits[0].program.title)
         assertEquals(EventName.parse("3:40 p. m. || Crystal Palace vs. Manchester United", now, "America/Bogota")?.start, hits[0].program.start)
     }
+
+    @Test fun channelNameShowsTheChileTime() {
+        // U. Católica vs Everton, 14/12/2026 a las 20:00 en Chile: cada lista lo escribe en su hora
+        val kick = cl(14, 20, 0)
+        assertEquals("14/12 20:00 | U. Católica vs Everton", EventName.relabel("14/12 18:00 | U. Católica vs Everton", kick))
+        assertEquals("20:00 · Chile · U. Católica vs Everton", EventName.relabel("18:00 ET · Chile · U. Católica vs Everton", kick))
+        assertEquals("14/12 20:00. LIGA CHILENA. U. Católica vs Everton", EventName.relabel("14/12 17:00 CDMX. LIGA CHILENA. U. Católica vs Everton", kick))
+        assertEquals("20:00 ◘ Universidad Católica vs. Everton ◘ Primera División ◘",
+            EventName.relabel("19:00 ◘ Universidad Católica vs. Everton ◘ Primera División ◘", kick))
+        assertEquals("15:40 || Crystal Palace vs. Manchester United", EventName.relabel("3:40 p. m. || Crystal Palace vs. Manchester United", cl(13, 15, 40)))
+        assertNull(EventName.relabel("ESPN 2 HD", kick))
+    }
 }
