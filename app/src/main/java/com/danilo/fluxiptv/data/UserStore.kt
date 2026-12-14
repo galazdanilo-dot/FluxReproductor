@@ -200,6 +200,16 @@ class UserStore(ctx: Context) {
     fun epgShiftMin(pid: Long): Int = sp.getInt("epgShift_$pid", 0)
     /** Zona horaria en que el proveedor escribe las horas dentro de los nombres de canales ("" = no convertir) */
     fun nameTz(pid: Long): String = sp.getString("nameTz_$pid", "") ?: ""
+    /** Horas que corre la lista sus canales-evento, aprendidas de las horas reales de los partidos ([EventShift]) */
+    fun eventShift(pid: Long): Map<String, Int> = EventShift.decode(sp.getString("eventShifts_$pid", null))
+    /** Lo aprendido reemplaza lo anterior de esas categorías; las demás quedan como estaban */
+    fun learnEventShift(pid: Long, learned: Map<String, Int>) {
+        val cur = eventShift(pid); val next = cur + learned
+        if (next != cur) sp.edit().putString("eventShifts_$pid", EventShift.encode(next)).apply()
+    }
+    /** Desde cuándo existe cada canal-evento con la hora sola ([EventSeen]) */
+    @Synchronized fun eventSeen(pid: Long): EventSeen = EventSeen.parse(sp.getString("eventSeen_$pid", null))
+    @Synchronized fun setEventSeen(pid: Long, s: EventSeen) { sp.edit().putString("eventSeen_$pid", s.encode()).apply() }
     fun setNameTz(pid: Long, tz: String) { sp.edit().putString("nameTz_$pid", tz).apply(); bump() }
     /** Corrección elegida a mano en Ajustes: la detección automática ya no la toca */
     fun setEpgShift(pid: Long, min: Int) { sp.edit().putInt("epgShift_$pid", min).putBoolean("epgShiftManual_$pid", true).remove("epgShiftAuto_$pid").apply(); bump() }

@@ -98,19 +98,24 @@ object Agenda {
      * Canales cuyo nombre trae el partido y la hora ("02/11 20:15 | Bears @ Seahawks"): las listas
      * los publican para eventos sueltos y casi nunca tienen guía. Se arman como programas de 3 h.
      */
-    fun events(streams: List<Stream>, from: Long, dayStart: Long, dayEnd: Long): List<ProgramHit> {
+    /**
+     * [shift]: el horario aprendido de cada categoría de la lista ([EventShift]); no toca los nombres que dicen su zona.
+     * [keepTimeOnly]: con la hora sola (sin fecha) el evento puede ser un canal viejo ([EventSeen]); recibe «id|nombre».
+     */
+    fun events(streams: List<Stream>, from: Long, dayStart: Long, dayEnd: Long, listZone: String = "",
+               shift: Map<String, Int> = emptyMap(), keepTimeOnly: ((String) -> Boolean)? = null): List<ProgramHit> {
         val out = ArrayList<ProgramHit>()
+        val now = System.currentTimeMillis()
         for (s in streams) {
-            val m = dateTimeRx.find(s.name) ?: continue
-            val start = parseStart(m, s.name) ?: continue
+            // hora sola o con fecha, reloj de 12 o 24 h, en la zona que diga el nombre o la de la lista (ver EventName)
+            if (!s.name.any { it.isDigit() }) continue
+            val e = EventName.parse(s.name, now, listZone) ?: continue
+            if (!e.dated && keepTimeOnly != null && !keepTimeOnly(s.streamId + "|" + s.name)) continue
+            val start = if (e.zoned || listZone.isNotBlank()) e.start else e.start + (shift[s.categoryId] ?: 0) * 3_600_000L
             val stop = start + EVENT_LEN
             if (stop <= from || start >= dayEnd || (start < dayStart && from == dayStart)) continue
-            val title = s.name.removeRange(m.range).replace(tzRx, " ")
-                .trim(' ', '|', '-', '–', ':', '·', ',', '/', '.').replace(com.danilo.fluxiptv.data.Rx.spaces, " ")
-                .replace(com.danilo.fluxiptv.data.Rx.leadPunct, "")
-            if (title.length < 3) continue
             out += ProgramHit(
-                Program(playlistId = s.playlistId, channelEpgId = EVENT_EPG, start = start, stop = stop, title = title, desc = null, gen = 0),
+                Program(playlistId = s.playlistId, channelEpgId = EVENT_EPG, start = start, stop = stop, title = e.title, desc = null, gen = 0),
                 sStreamId = s.streamId, sName = localName(s.name), sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
             )
         }

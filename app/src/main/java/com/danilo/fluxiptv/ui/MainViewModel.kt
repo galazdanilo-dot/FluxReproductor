@@ -241,7 +241,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.program.start >= dayStart || dayOffset == 0 }
         val hits = candidates(p.id, sportsEpg)
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
-        val events = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) { com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd) }
+        val events = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) { com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd, store.nameTz(p.id), store.eventShift(p.id), freshEvents(p.id)) }
         // armar la agenda son varias pasadas con expresiones regulares: fuera del hilo de la pantalla
         suspend fun build(h: List<com.danilo.fluxiptv.data.ProgramHit>) = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             com.danilo.fluxiptv.data.Agenda.build(h, names, blocked)
@@ -863,10 +863,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val web = webHits(p, streams, names, now, end) +
                 (if (probable.isEmpty()) emptyList() else webHits(p, streams, names, now, end, probable))
             val tWeb = lap()
-            liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end) +
+            liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end, store.nameTz(p.id), store.eventShift(p.id), freshEvents(p.id)) +
                 web, names, blocked), webCovers(now, end)).also {
                 android.util.Log.i("FluxBuf", "tu equipo ${p.name.trim()}: ${streams.size} canales ${tStreams} ms · página ${tWeb - tGuide} ms · armar ${lap() - tWeb} ms")
             }
+        }
+    }
+
+    /**
+     * Filtro de canales-evento con la hora sola: solo los que aparecieron hace poco (un canal que la lista nunca
+     * borró parece de hoy). Anota los que ve para la próxima vez.
+     */
+    private fun freshEvents(pid: Long): (String) -> Boolean {
+        val now = System.currentTimeMillis()
+        val seen = store.eventSeen(pid)
+        val keys = java.util.Collections.synchronizedList(ArrayList<String>())
+        var saved = false
+        return { key ->
+            keys += key
+            if (!saved) { saved = true; viewModelScope.launch { kotlinx.coroutines.delay(5_000); store.setEventSeen(pid, store.eventSeen(pid).record(keys.toList(), now)) } }
+            seen.fresh(key, now)
         }
     }
 
@@ -945,7 +961,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
                 val ok = streams.filter { it.categoryId !in blocked }
                 // canales-evento con fecha y hora en el nombre
-                val events = A.events(ok, from, dayStart, dayEnd)
+                val tz = store.nameTz(p.id)
+                // el horario de la lista: sus eventos (sin corregir) contra la hora real de los partidos del mismo nombre
+                val rawEvents = A.events(ok, from - 12 * 3_600_000L, dayStart - 12 * 3_600_000L, dayEnd + 12 * 3_600_000L, tz)
+                if (tz.isBlank()) {
+                    val original = ok.associate { it.streamId to it.name }
+                    val pairs = rawEvents.mapNotNull { e ->
+                        // los que dicen su zona («20:00 CL») ya están bien: no enseñan nada del horario de la lista
+                        val name = original[e.sStreamId] ?: return@mapNotNull null
+                        if (com.danilo.fluxiptv.data.EventName.parse(name, e.program.start, "")?.zoned != false) return@mapNotNull null
+                        games.firstOrNull { g -> kotlin.math.abs(g.start - e.program.start) <= 12 * 3_600_000L && A.sameTeams(e.program.title, g.title) }
+                            ?.let { g -> e.sCategoryId to (e.program.start to g.start) }
+                    }
+                    val learned = com.danilo.fluxiptv.data.EventShift.learnByCategory(pairs)
+                    val before = store.eventShift(p.id)
+                    for ((cat, h) in learned) if (before[cat] != h)
+                        android.util.Log.i("FluxBuf", "horario de ${p.name.trim()} · ${names[cat] ?: cat}: corre sus eventos $h h (${pairs.count { it.first == cat }} partidos)")
+                    store.learnEventShift(p.id, learned)
+                }
+                val events = A.events(ok, from, dayStart, dayEnd, tz, store.eventShift(p.id))
                 // canales-evento sin hora ("⭐️ SANTA CRUZ VS RANGERS ⭐️"): solo para hoy, se suponen en vivo
                 val bare = if (dayOffset != 0) emptyList() else ok.filter { vsNameRx.containsMatchIn(it.name) && A.matchSides(it.name) != null }
                     .mapNotNull { s -> A.teamsOf(s.name)?.let { s to it } }

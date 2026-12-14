@@ -53,7 +53,7 @@ object SportsBoard {
 
     /**
      * Filas: "Tus equipos" ([mine]) primero, luego una por liga en el orden de [order] (las que no están,
-     * después por cantidad de partidos), sin las de [hidden], y "Otros partidos" al final. [onlyMine]:
+     * después por cantidad de partidos), sin las de [hidden], y "De tus listas" al final. [onlyMine]:
      * solo la fila de tus equipos.
      */
     /**
@@ -128,7 +128,7 @@ object SportsBoard {
             out += Row(k, leagueName(g.league, g.leagueSlug), Leagues.leagueLogo(g.league), list)
         }
         val others = sorted.filter { it.game == null }
-        if (others.isNotEmpty()) out += Row("otros", "Otros partidos", null, others)
+        if (others.isNotEmpty()) out += Row("otros", "De tus listas", null, others)
         return out
     }
 

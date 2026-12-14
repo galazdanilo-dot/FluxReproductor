@@ -49,6 +49,8 @@ class SportsBoardTest {
         val rows = SportsBoard.rows(cards, order = listOf("740", "640"), hidden = emptySet(), mine = { it.contains("Colo Colo") }, onlyMine = false)
         // el fútbol chileno va primero aunque el orden guardado ponga LaLiga antes (pedido del 09/12/2026)
         assertEquals(listOf("mine", "640", "740", "46", "otros"), rows.map { it.key })
+        // los partidos sin ficha de ESPN vienen de las listas (canales-evento o la guía)
+        assertEquals("De tus listas", rows.last().title)
         assertEquals("Tus equipos", rows[0].title)
         // en su liga también aparece
         assertEquals(listOf("2", "1"), rows.first { it.key == "640" }.cards.map { it.game?.id })
