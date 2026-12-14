@@ -98,4 +98,33 @@ class SportsBoardTest {
         val cards = SportsBoard.pair(listOf(item("Espanha vs Chile", t0 + 6 * 3_600_000L)), listOf(g("9", "España", "Chile", t0, "fifa")))
         assertEquals(listOf("9"), cards.map { it.game?.id })
     }
+
+    // 14/12/2026: la guía de Redworld daba Levante vs Alavés (jugado el 12/12) a las 17:30 en ESPN 3 y Deportes decía «EN DIRECTO»
+    @Test fun guideMatchPlayedOnAnotherDayIsAReplay() {
+        val d = 86_400_000L
+        val past = listOf(g("7", "Levante", "Alavés", t0 - 2 * d, "740"))
+        val cards = SportsBoard.pair(listOf(item("Levante vs Deportivo Alavés", t0), item("Magallanes vs San Marcos", t0)), emptyList(), past)
+        val levante = cards.single { it.title.startsWith("Levante") }
+        assertEquals(t0 - 2 * d, levante.replayOf)
+        assertNull(cards.single { it.title.startsWith("Magallanes") }.replayOf)
+    }
+
+    @Test fun eventChannelIsNotMarkedAsReplay() {
+        // un canal-evento no es la guía: si el nombre es viejo, lo filtra EventSeen
+        val past = listOf(g("7", "Levante", "Alavés", t0 - 86_400_000L, "740"))
+        val ev = item("Levante vs Alavés", t0).copy(isEvent = true)
+        assertNull(SportsBoard.pair(listOf(ev), emptyList(), past).single().replayOf)
+    }
+
+    @Test fun replaysGoLastInTheirRow() {
+        val past = listOf(g("7", "Levante", "Alavés", t0 - 86_400_000L, "740"))
+        val cards = SportsBoard.pair(listOf(item("Levante vs Alavés", t0), item("Magallanes vs San Marcos", t0 + 3_600_000L)), emptyList(), past)
+        val row = SportsBoard.rows(cards, emptyList(), emptySet(), { false }, false).single()
+        assertEquals(listOf("Magallanes vs San Marcos", "Levante vs Alavés"), row.cards.map { it.title })
+    }
+
+    @Test fun playedLineSaysTheDay() {
+        val c = java.util.Calendar.getInstance().apply { clear(); set(2026, 11, 12, 10, 0) }
+        assertEquals("Jugado sáb 12/12", SportsBoard.playedLine(c.timeInMillis))
+    }
 }

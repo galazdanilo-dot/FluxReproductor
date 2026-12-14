@@ -64,6 +64,8 @@ fun MatchCard(
     mark: String? = null,
     /** día del partido sobre la hora ("sáb 28/11") cuando no es hoy */
     dateLabel: String? = null,
+    /** la guía da un partido ya jugado: «REPETICIÓN» en vez de «EN DIRECTO» */
+    replay: Boolean = false,
 ) {
     val shape = RoundedCornerShape(18.dp)
     val sides = remember(title) { com.danilo.fluxiptv.data.Agenda.matchSides(title) }
@@ -92,6 +94,7 @@ fun MatchCard(
                     Leagues.leagueLogo(game?.league)?.let { Logo(it, Modifier.size(22.dp)) }
                     Spacer(Modifier.weight(1f))
                     if (mark != null) Text(mark, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    else if (replay) ReplayPill()
                     else if (live) LivePill()
                 }
                 Spacer(Modifier.weight(1f))
@@ -146,6 +149,12 @@ private fun Logo(url: String, modifier: Modifier) {
     // los escudos de ESPN vienen de 500 px: se piden chicos para no gastar memoria en la Mi Box
     val req = remember(url) { ImageRequest.Builder(ctx).data(url).size(if (Perf.lite) 96 else 160).crossfade(!Perf.lite).build() }
     AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
+}
+
+@Composable
+fun ReplayPill(modifier: Modifier = Modifier) {
+    Text("REPETICIÓN", modifier.clip(RoundedCornerShape(50)).background(Color(0xFF5A6270)).padding(horizontal = 8.dp, vertical = 3.dp),
+        color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
 }
 
 @Composable

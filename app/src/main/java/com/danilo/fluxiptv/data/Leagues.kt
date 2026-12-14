@@ -133,7 +133,7 @@ object Leagues {
         }.distinctBy { it.id }
     }
 
-    private suspend fun espnGames(league: League, from: Long, to: Long): List<Game> {
+    private suspend fun espnGames(league: League, from: Long, to: Long, maxAge: Long? = null): List<Game> {
         val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
         // ESPN agrupa por fecha de EE.UU. y no acepta rangos en fútbol: un pedido por día, uno más a cada lado
         val days = generateSequence(from - 86_400_000L) { it + 86_400_000L }.takeWhile { it <= to + 86_400_000L }
@@ -141,19 +141,9 @@ object Leagues {
         val all = ArrayList<Game>()
         for (id in league.id.split(',')) for (d in days) {
             val key = "$id|$d"
-            val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < cacheAge(it.second) }?.second }
+            val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < (maxAge ?: cacheAge(it.second)) }?.second }
             if (hit != null) { all += hit; continue }
-            val body = withContext(Dispatchers.IO) {
-                withTimeoutOrNull(12_000) {
-                    try {
-                        val req = Request.Builder()
-                            .url("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/$id/scoreboard?dates=$d&limit=200&lang=es&region=cl")
-                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) FluxIPTV")
-                            .build()
-                        Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-                    } catch (_: Exception) { null }
-                }
-            }
+            val body = fetch("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/$id/scoreboard?dates=$d&limit=200&lang=es&region=cl", key)
             val list = body?.let { withContext(Dispatchers.Default) { try { parse(it) } catch (_: Exception) { null } } }
             if (list == null) { all += synchronized(cache) { cache[key]?.second.orEmpty() }; continue }
             synchronized(cache) { cache[key] = System.currentTimeMillis() to list }
@@ -161,6 +151,35 @@ object Leagues {
         }
         return pick(all.distinctBy { it.id }, from, to)
     }
+
+    /**
+     * Un pedido a ESPN. Antes se cortaba a los 12 s con withTimeoutOrNull, que no corta un execute() en curso:
+     * la respuesta que llegaba tarde (Mi Box ocupada revisando las listas) se botaba y quedaba lo guardado,
+     * de horas antes (14/12/2026: Espanyol vs Celta sin terminar a las 19:15). Ahora espera hasta 25 s y la usa.
+     */
+    private suspend fun fetch(url: String, key: String): String? = withContext(Dispatchers.IO) {
+        val t0 = System.currentTimeMillis()
+        val body = try {
+            val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android 11) FluxIPTV").build()
+            scoresClient.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null.also { android.util.Log.w("FluxWeb", "ESPN $key: HTTP ${r.code}") } }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { android.util.Log.w("FluxWeb", "ESPN $key: ${e.javaClass.simpleName} en ${System.currentTimeMillis() - t0} ms"); null }
+        if (body == null) {
+            lastFailAt = System.currentTimeMillis()
+            val age = synchronized(cache) { cache[key]?.first }?.let { (System.currentTimeMillis() - it) / 60_000L }
+            android.util.Log.w("FluxWeb", "ESPN $key sin respuesta: se usa lo guardado ${age?.let { "de hace $it min" } ?: "(nada)"}")
+        }
+        body
+    }
+
+    private val scoresClient by lazy { Net.api.newBuilder().callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    /** Cuándo falló el último pedido a ESPN (Deportes reintenta pronto) */
+    @Volatile var lastFailAt = 0L
+
+    /** Cada cuánto Deportes vuelve a pedir: 2 min si hay partidos en juego o si un pedido falló desde [since]; si no, 10 */
+    fun refreshDelay(anyLive: Boolean, failedAt: Long, since: Long): Long =
+        if (anyLive || failedAt >= since) 2 * 60_000L else 10 * 60_000L
 
     /** Cuánto sirve lo guardado: 90 s si hay partidos en juego (los marcadores llegan en ~2 min), si no 5 min */
     internal fun cacheAge(games: List<Game>): Long = if (games.any { it.live }) 90_000L else 5 * 60_000L
@@ -206,6 +225,15 @@ object Leagues {
 
     fun leagueLogo(id: String?): String? = id?.let { logos[it] ?: seenLogos[it] }
 
+    /**
+     * Fútbol, NBA y NFL ya jugados entre [from] y [to], para reconocer repeticiones en la guía. Lo de días
+     * pasados no cambia: se guarda 1 h (un pedido por día y deporte, no cada 10 min).
+     */
+    suspend fun recentGames(from: Long, to: Long): List<Game> = kotlinx.coroutines.coroutineScope {
+        listOf(League("all", "", "soccer"), League("nba", "", "basketball"), League("nfl", "", "football"))
+            .map { l -> async { espnGames(l, from, to, maxAge = 3_600_000L) } }.flatMap { it.await() }.filter { it.done }
+    }
+
     /** Todos los partidos de fútbol, NBA y NFL entre [from] y [to] (tres pedidos por día; caché 5 min) */
     // los 7 pedidos a la vez (antes uno tras otro: Próximamente esperaba 7 × 6 días)
     suspend fun allGames(from: Long, to: Long): List<Game> = kotlinx.coroutines.coroutineScope {
@@ -228,16 +256,7 @@ object Leagues {
         val key = "$id|$range"
         val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < cacheAge(it.second) }?.second }
         val list = hit ?: run {
-            val body = withContext(Dispatchers.IO) {
-                withTimeoutOrNull(12_000) {
-                    try {
-                        val req = Request.Builder()
-                            .url("https://site.api.espn.com/apis/site/v2/sports/$sport/$id/scoreboard?dates=$range&limit=200&lang=es&region=cl")
-                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) FluxIPTV").build()
-                        Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-                    } catch (_: Exception) { null }
-                }
-            }
+            val body = fetch("https://site.api.espn.com/apis/site/v2/sports/$sport/$id/scoreboard?dates=$range&limit=200&lang=es&region=cl", key)
             val parsed = body?.let { b -> withContext(Dispatchers.Default) { runCatching { when (sport) { "racing" -> parseRaces(b); "tennis" -> parseTennis(b); else -> parseFights(b) } }.getOrNull() } }
             if (parsed == null) synchronized(cache) { cache[key]?.second.orEmpty() }
             else { synchronized(cache) { cache[key] = System.currentTimeMillis() to parsed }; parsed }

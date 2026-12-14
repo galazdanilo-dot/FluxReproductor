@@ -102,6 +102,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
     LaunchedEffect(day, active?.id, sync.epgRunning, webVer, order, hidden, onlyMine, teams, kind) {
         rows = null
         while (true) {
+            val round = System.currentTimeMillis()
             // partidos de la página de ligas que ESPN no trae (Primera B): con su propia fila
             val web = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { com.danilo.fluxiptv.data.WebAgenda.all(appCtx) }.getOrDefault(emptyList())
@@ -124,7 +125,9 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                         Leagues.allGames(dayStart(-1), dayStart(0)).filter { it.live }
                     val games = withWeb(espnToday, dayStart(0), dayStart(1))
                     val items = vm.agendaShared(0, 2 * 60_000L).filter { it.stop > now }
-                    SportsBoard.rows(mineKind(SportsBoard.pair(items, games.distinctBy { it.id })), order, hidden, mine, onlyMine)
+                    // lo jugado en los últimos 6 días: la guía lo repite y no es en vivo
+                    val past = runCatching { Leagues.recentGames(dayStart(-6), now - 2 * 3_600_000L) }.getOrDefault(emptyList())
+                    SportsBoard.rows(mineKind(SportsBoard.pair(items, games.distinctBy { it.id }, past)), order, hidden, mine, onlyMine)
                 }
                 // los 6 días a la vez, y cada día se muestra apenas está (antes uno tras otro: ~50 s)
                 SportsDay.UPCOMING -> kotlinx.coroutines.coroutineScope {
@@ -171,7 +174,8 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
             }
             if (day != SportsDay.TODAY) break
             val anyLive = built.any { r -> r.cards.any { it.game?.live == true } }
-            kotlinx.coroutines.delay(if (anyLive) 2 * 60_000L else 10 * 60_000L)
+            // si ESPN no respondió, lo que se ve puede ser de horas antes: se vuelve a pedir en 2 min
+            kotlinx.coroutines.delay(Leagues.refreshDelay(anyLive, Leagues.lastFailAt, round))
         }
     }
 
@@ -187,10 +191,11 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
         val m = c.item
         val now = System.currentTimeMillis()
         if (mosaic) {
-            val live = (c.game?.live == true) || (m != null && m.start <= now && m.stop > now)
+            val live = c.replayOf == null && ((c.game?.live == true) || (m != null && m.start <= now && m.stop > now))
             val best = m?.let { bestChannel(it) }
             when {
                 best == null -> Toast.makeText(ctx, "No encontré este partido en tus listas", Toast.LENGTH_SHORT).show()
+                c.replayOf != null -> Toast.makeText(ctx, "Es una repetición, no va en vivo", Toast.LENGTH_SHORT).show()
                 !live -> Toast.makeText(ctx, "Ese partido todavía no empieza", Toast.LENGTH_SHORT).show()
                 best.sStreamId in picked -> picked.remove(best.sStreamId)
                 picked.size < 4 -> picked.add(best.sStreamId)
@@ -257,7 +262,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                             items(r.cards, key = { r.key + "|" + it.key }) { c ->
                                 val m = c.item
                                 val now = System.currentTimeMillis()
-                                val live = c.game?.live ?: (m != null && m.start <= now && m.stop > now)
+                                val live = c.replayOf == null && (c.game?.live ?: (m != null && m.start <= now && m.stop > now))
                                 val best = m?.let { bestChannel(it) }
                                 val mark = when {
                                     mosaic && best != null && best.sStreamId in picked -> "✓"
@@ -266,10 +271,12 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                                     else -> null
                                 }
                                 MatchCard(
-                                    title = c.title, start = c.start, live = live, game = c.game,
+                                    title = c.title, start = c.start, live = live, game = c.game, replay = c.replayOf != null,
                                     // terminado: se dice, aunque tenga canal (ya no hay nada que ver en vivo)
                                     channel = when {
                                         c.game?.done == true -> SportsBoard.doneLine(c.game)
+                                        // «Jugado sáb 12/12 · ESPN 3»
+                                        c.replayOf != null -> listOfNotNull(SportsBoard.playedLine(c.replayOf), best?.sName).joinToString(" · ")
                                         best != null -> best.sName
                                         day == SportsDay.YESTERDAY -> c.game?.detail
                                         else -> "sin canal · OK para buscar"

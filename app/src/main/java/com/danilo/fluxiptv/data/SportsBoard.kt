@@ -6,7 +6,8 @@ package com.danilo.fluxiptv.data
  */
 object SportsBoard {
     /** Un partido en pantalla: el de ESPN, el de la guía o ambos (si hay [item], hay canal) */
-    data class Card(val game: Leagues.Game?, val item: AgendaItem?) {
+    /** [replayOf]: la guía da un partido ya jugado (cuándo se jugó, según ESPN): es repetición, no en vivo */
+    data class Card(val game: Leagues.Game?, val item: AgendaItem?, val replayOf: Long? = null) {
         val title get() = item?.title ?: game?.title.orEmpty()
         val start get() = game?.start ?: item?.start ?: 0L
         val key get() = game?.id ?: ("g:" + item?.title + "|" + item?.start)
@@ -30,7 +31,7 @@ object SportsBoard {
     }
 
     /** Cada partido de ESPN con su programa de la guía (si hay); los de la guía sin ESPN quedan solos */
-    fun pair(items: List<AgendaItem>, games: List<Leagues.Game>): List<Card> {
+    fun pair(items: List<AgendaItem>, games: List<Leagues.Game>, past: List<Leagues.Game> = emptyList()): List<Card> {
         val free = items.toMutableList()
         val out = games.map { g ->
             val hit = free.firstOrNull { MatchArt.find(listOf(g), it.title, it.start) != null }
@@ -39,8 +40,23 @@ object SportsBoard {
         }
         // lo que queda de la guía con los equipos de un partido real del día, a otra hora, es repetición
         val replays = free.filter { i -> !i.isEvent && games.any { g -> kotlin.math.abs(g.start - i.start) > 30 * 60_000L && sameMatch(i.title, g.title) } }
-        return out + free.filter { (it.isMatch || it.isEvent) && it !in replays }.map { Card(null, it) }
+        return out + free.filter { (it.isMatch || it.isEvent) && it !in replays }.map { Card(null, it, replayOf(it, past)) }
     }
+
+    /**
+     * Cuándo se jugó el partido que la guía está dando, si ESPN lo tiene en los días anteriores ([past]) a más
+     * de 2 h del programa: la guía lo repite (Levante vs Alavés, jugado el 12/12, en ESPN 3 el 14/12 a las 17:30).
+     * Los canales-evento y los partidos de la página no: esos dicen su propia hora.
+     */
+    fun replayOf(i: AgendaItem, past: List<Leagues.Game>): Long? {
+        if (i.isEvent || i.isWeb) return null
+        return past.filter { g -> i.start - g.start > 2 * 3_600_000L && g.home.any { h -> g.away.any { a -> sameMatch("$h vs $a", i.title) } } }
+            .maxByOrNull { it.start }?.start
+    }
+
+    /** «Jugado sáb 12/12»: cuándo se jugó el partido que la guía repite */
+    fun playedLine(start: Long): String =
+        "Jugado " + java.text.SimpleDateFormat("EEE dd/MM", java.util.Locale.forLanguageTag("es")).format(java.util.Date(start)).replace(".", "")
 
     /** Los mismos dos equipos, aunque cada fuente los escriba algo distinto («Espanha» / «España») */
     internal fun sameMatch(x: String, y: String): Boolean {
@@ -127,7 +143,8 @@ object SportsBoard {
             val g = list.first().game!!
             out += Row(k, leagueName(g.league, g.leagueSlug), Leagues.leagueLogo(g.league), list)
         }
-        val others = sorted.filter { it.game == null }
+        // las repeticiones al final: primero lo que se puede ver en vivo
+        val others = sorted.filter { it.game == null }.sortedBy { it.replayOf != null }
         if (others.isNotEmpty()) out += Row("otros", "De tus listas", null, others)
         return out
     }
