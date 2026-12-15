@@ -127,4 +127,32 @@ class SportsBoardTest {
         val c = java.util.Calendar.getInstance().apply { clear(); set(2026, 11, 12, 10, 0) }
         assertEquals("Jugado sáb 12/12", SportsBoard.playedLine(c.timeInMillis))
     }
+
+    // 14/12/2026: Pto. Montt vs Valdivia (Primera B, ESPN no la tiene) a las 19:30 y otra vez a las 21:30 en la guía
+    @Test fun sameMatchLaterTheSameDayIsAReplay() {
+        val h = 3_600_000L
+        val cards = SportsBoard.pair(listOf(item("Pto. Montt vs CD Valdivia", t0 + 2 * h), item("Puerto Montt vs Valdivia", t0)), emptyList())
+        assertNull(cards.single { it.start == t0 }.replayOf)
+        assertEquals(t0, cards.single { it.start == t0 + 2 * h }.replayOf)
+    }
+
+    @Test fun theOneFromThePageIsTheLiveOne() {
+        // la página dice la hora real: si la guía lo da antes, lo de antes era otra cosa (la previa repetida)
+        val h = 3_600_000L
+        val web = item("Puerto Montt vs Valdivia", t0 + 2 * h).copy(isWeb = true)
+        val cards = SportsBoard.pair(listOf(item("Pto. Montt vs CD Valdivia", t0), web), emptyList())
+        assertNull(cards.single { it.start == t0 + 2 * h }.replayOf)
+        assertEquals(t0 + 2 * h, cards.single { it.start == t0 }.replayOf)
+    }
+
+    @Test fun sameMatchCloseInTimeIsNotAReplay() {
+        // dos canales con el mismo partido a 30 min (cada guía lo pone a su manera): los dos en vivo
+        val cards = SportsBoard.pair(listOf(item("Pto. Montt vs Valdivia", t0), item("Puerto Montt vs Valdivia", t0 + 30 * 60_000L)), emptyList())
+        assertTrue(cards.all { it.replayOf == null })
+    }
+
+    @Test fun playedLineSaysTodayWithTheHour() {
+        val c = java.util.Calendar.getInstance().apply { clear(); set(2026, 11, 14, 19, 30) }
+        assertEquals("Jugado hoy 19:30", SportsBoard.playedLine(c.timeInMillis, c.timeInMillis + 2 * 3_600_000L))
+    }
 }

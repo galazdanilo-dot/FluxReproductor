@@ -40,7 +40,8 @@ object SportsBoard {
         }
         // lo que queda de la guía con los equipos de un partido real del día, a otra hora, es repetición
         val replays = free.filter { i -> !i.isEvent && games.any { g -> kotlin.math.abs(g.start - i.start) > 30 * 60_000L && sameMatch(i.title, g.title) } }
-        return out + free.filter { (it.isMatch || it.isEvent) && it !in replays }.map { Card(null, it, replayOf(it, past)) }
+        val rest = free.filter { (it.isMatch || it.isEvent) && it !in replays }
+        return out + rest.map { Card(null, it, replayOf(it, past) ?: sameDayReplayOf(it, rest)) }
     }
 
     /**
@@ -54,9 +55,27 @@ object SportsBoard {
             .maxByOrNull { it.start }?.start
     }
 
-    /** «Jugado sáb 12/12»: cuándo se jugó el partido que la guía repite */
-    fun playedLine(start: Long): String =
-        "Jugado " + java.text.SimpleDateFormat("EEE dd/MM", java.util.Locale.forLanguageTag("es")).format(java.util.Date(start)).replace(".", "")
+    /**
+     * El mismo partido más tarde el mismo día, sin ESPN que diga la hora real (Pto. Montt vs Valdivia, Primera B, a las
+     * 19:30 y otra vez a las 21:30): es repetición del que va primero. El de la página o el canal-evento dicen la
+     * hora real y mandan; si no hay, el primero. A menos de 90 min son el mismo en vivo en dos guías.
+     */
+    fun sameDayReplayOf(i: AgendaItem, all: List<AgendaItem>): Long? {
+        if (i.isEvent || i.isWeb) return null
+        val same = all.filter { it === i || (kotlin.math.abs(it.start - i.start) < 18 * 3_600_000L && sameMatch(it.title, i.title)) }
+        if (same.size < 2) return null
+        val real = same.filter { it.isWeb || it.isEvent }.minByOrNull { it.start } ?: same.minBy { it.start }
+        return real.start.takeIf { real !== i && kotlin.math.abs(i.start - it) >= 90 * 60_000L }
+    }
+
+    /** «Jugado sáb 12/12», o «Jugado hoy 19:30» si fue hoy: cuándo se jugó el partido que la guía repite */
+    fun playedLine(start: Long, now: Long = System.currentTimeMillis()): String {
+        val es = java.util.Locale.forLanguageTag("es")
+        val day = java.text.SimpleDateFormat("yyyyMMdd", es)
+        return if (day.format(java.util.Date(start)) == day.format(java.util.Date(now)))
+            "Jugado hoy " + java.text.SimpleDateFormat("HH:mm", es).format(java.util.Date(start))
+        else "Jugado " + java.text.SimpleDateFormat("EEE dd/MM", es).format(java.util.Date(start)).replace(".", "")
+    }
 
     /** Los mismos dos equipos, aunque cada fuente los escriba algo distinto («Espanha» / «España») */
     internal fun sameMatch(x: String, y: String): Boolean {

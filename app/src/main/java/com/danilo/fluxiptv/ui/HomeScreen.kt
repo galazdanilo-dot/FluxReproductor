@@ -75,8 +75,10 @@ fun HomeScreen(vm: MainViewModel) {
             // sin repeticiones: la guía repite partidos de días anteriores (Levante vs Alavés del 12/12 en ESPN 3 el 14/12)
             val past = try { com.danilo.fluxiptv.data.Leagues.recentGames(t - 6 * 86_400_000L, t - 2 * 3_600_000L) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-            value = vm.agendaShared(0, 10 * 60_000L)
-                .filter { it.isMatch && it.stop > t && com.danilo.fluxiptv.data.SportsBoard.replayOf(it, past) == null }.take(15)
+            val all = vm.agendaShared(0, 10 * 60_000L).filter { it.isMatch }
+            // y sin la repetición del mismo día (el mismo partido otra vez más tarde)
+            value = all.filter { it.stop > t && com.danilo.fluxiptv.data.SportsBoard.replayOf(it, past) == null &&
+                com.danilo.fluxiptv.data.SportsBoard.sameDayReplayOf(it, all) == null }.take(15)
             kotlinx.coroutines.delay(20 * 60_000L)
         }
     }
