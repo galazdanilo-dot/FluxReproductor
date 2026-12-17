@@ -152,6 +152,23 @@ class StalkerSessionTest {
         val s = session(f)
         s.createLink("ffmpeg http://localhost/ch/1_")
         s.createLink("ffmpeg http://localhost/ch/2_") // ya con sesión
-        assertTrue(f.timeouts.toString(), f.timeouts.all { it <= 6_000 })
+        assertTrue(f.timeouts.toString(), f.timeouts.all { it <= 3_000 })
+    }
+
+    // ~1 de cada 5 pedidos se queda colgado ~20 s: reintentar al tiro, sin pausa (la espera ya pasó)
+    @Test fun channelLinkSurvivesFourStuckRequestsInARow() {
+        val stuck = -1 to "InterruptedIOException: timeout"
+        val f = Fake { url, n -> if (url.action() == "create_link" && n <= 4) stuck else normal(url, n) }
+        assertEquals("http://portal.test/play/x?ext=.ts", session(f).createLink("ffmpeg http://localhost/ch/1_"))
+        assertEquals(emptyList<Long>(), sleeps)
+    }
+
+    @Test fun stuckGreetingDoesNotSkipTheRightAddress() {
+        val f = Fake { url, n ->
+            if (url.startsWith("http://portal.test/portal.php") && url.action() == "handshake" && n == 1) -1 to "InterruptedIOException: timeout"
+            else normal(url, n)
+        }
+        session(f).createLink("ffmpeg http://localhost/ch/1_")
+        assertTrue(f.calls.last().first.startsWith("http://portal.test/portal.php?type=itv&action=create_link"))
     }
 }

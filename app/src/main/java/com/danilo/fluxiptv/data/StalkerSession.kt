@@ -46,8 +46,12 @@ class StalkerSession(
     /** Solo para el saludo: los pedidos normales van sin turno (una lista lenta no frena los canales) */
     private val loginLock = Any()
     private companion object {
-        /** Pedidos chicos (saludo, perfil, enlace): algunos portales dejan uno colgado ~20 s; mejor cortar y reintentar. */
-        const val QUICK_MS = 6_000L
+        /**
+         * Pedidos chicos (saludo, perfil, enlace): responden en <1 s, pero en algunos portales ~1 de cada 5
+         * se queda colgado ~20 s. Cortar a los 3 s y reintentar al tiro (hasta 5 veces) es mucho más rápido.
+         */
+        const val QUICK_MS = 3_000L
+        const val QUICK_TRIES = 5
     }
 
     private val host = runCatching { java.net.URI(StalkerApi.rootOf(portal)).host }.getOrNull() ?: "?"
@@ -59,15 +63,19 @@ class StalkerSession(
     }
 
     /** Un pedido con reintentos ante 5xx o sin respuesta. */
-    private fun fetch(url: String, timeoutMs: Long, tok: String? = token): Pair<Int, String> {
+    private fun fetch(
+        url: String, timeoutMs: Long, tok: String? = token,
+        tries: Int = if (timeoutMs <= QUICK_MS) QUICK_TRIES else 3, // intentos ante pedidos colgados
+    ): Pair<Int, String> {
         var last = -1 to ""
-        for (attempt in 0..2) {
+        for (attempt in 0 until tries) {
             last = http.get(url, headers(tok), timeoutMs)
             if (last.first in 200..499) return last
-            if (attempt < 2) {
-                log("portal $host sin respuesta (${last.first}${if (last.first == -1) " " + last.second.take(100) else ""}), reintento ${attempt + 1}")
-                sleep(1000L * (attempt + 1))
-            }
+            // colgado (timeout): la espera ya pasó, reintentar al tiro y más veces; otros errores: 3 intentos con pausa
+            val stuck = last.first == -1 && last.second.contains("timeout")
+            if (attempt >= (if (stuck) tries else minOf(tries, 3)) - 1) break
+            log("portal $host sin respuesta (${last.first}${if (last.first == -1) " " + last.second.take(100) else ""}), reintento ${attempt + 1}")
+            if (!stuck) sleep(1000L * (attempt + 1))
         }
         return last
     }
@@ -88,7 +96,7 @@ class StalkerSession(
         for (c in candidates) {
             // buscando la dirección: un intento corto por cada una (un portal caído no tarda minutos)
             val (code, body) = if (known != null) fetch("$c?${handshakeQuery()}", QUICK_MS, null)
-                else http.get("$c?${handshakeQuery()}", headers(null), QUICK_MS)
+                else fetch("$c?${handshakeQuery()}", QUICK_MS, null, tries = 2)
             if (code == -1 || code >= 500 || code == 404) {
                 log("portal $host: ${c.substringAfter(host).ifEmpty { "/" }} → $code ${if (code == -1) body.take(100) else ""}")
                 continue
