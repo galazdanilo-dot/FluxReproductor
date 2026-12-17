@@ -144,4 +144,4 @@ guía prestada de otras listas.
 - El portal deja colgado ~1 de cada 5 pedidos unos 20 s (a veces 522 de Cloudflare). Decidido: pedidos chicos
   (saludo, perfil, enlace) cortan a los 3 s y reintentan al tiro hasta 5 veces; un 4xx es error, no lista vacía.
 - El registro de la TV no muestra la MAC ni el token.
-- Quedó sin probar: pantalla dividida.
+- Quedó sin probar: pantalla dividida y vista previa en Inicio con un canal del portal.
