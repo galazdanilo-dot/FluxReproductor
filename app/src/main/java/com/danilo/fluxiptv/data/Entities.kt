@@ -18,6 +18,8 @@ object PlaylistType {
     const val M3U = "m3u"
     /** Lista maestra: junta varias listas. url = "master:1,3,5" (ids de las listas miembro) */
     const val MASTER = "master"
+    /** Portal Stalker/Ministra: url = dirección del portal, username = MAC. Solo TV en vivo. */
+    const val STALKER = "stalker"
 }
 
 /** Ids de las listas que forman una lista maestra */

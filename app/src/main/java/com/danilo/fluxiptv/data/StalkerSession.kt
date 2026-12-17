@@ -144,3 +144,15 @@ object StalkerSessions {
 
     fun clear() = map.clear()
 }
+
+/** Cambia una dirección stalker:// por el enlace que da el portal (bloqueante: llamar fuera del hilo principal). */
+object StalkerLinks {
+    /** Busca la lista por id (Repository lo asigna al iniciar). */
+    @Volatile var playlistOf: (Long) -> Playlist? = { null }
+
+    fun resolve(url: String): String {
+        val (pid, cmd) = StalkerApi.parseLinkUrl(url) ?: return url
+        val p = playlistOf(pid) ?: throw StalkerException("La lista del portal ya no existe")
+        return StalkerSessions.get(p).createLink(cmd)
+    }
+}

@@ -53,6 +53,7 @@ class Repository(
 
     init {
         scope.launch { playlists.collect { list -> byId = list.associateBy { it.id } } }
+        StalkerLinks.playlistOf = { id -> byId[id] ?: kotlinx.coroutines.runBlocking { db.playlists().get(id) } }
     }
 
     /** Lista real de la que viene un canal (en la maestra: la lista miembro; si no, la misma). */
@@ -131,7 +132,7 @@ class Repository(
     // ------------------------------------------------------------------ listas
 
     suspend fun addPlaylist(p: Playlist): Long = withContext(Dispatchers.IO) {
-        val id = db.playlists().insert(preferXtream(p))
+        val id = db.playlists().insert(if (p.type == PlaylistType.STALKER) p else preferXtream(p))
         prefs.update { it.copy(activePlaylistId = id) }
         id
     }
@@ -172,7 +173,9 @@ class Repository(
     /** Prueba la conexión antes de guardar la lista. Devuelve error o null. */
     suspend fun test(p: Playlist): String? = withContext(Dispatchers.IO) {
         try {
-            if (p.type == PlaylistType.XTREAM) {
+            if (p.type == PlaylistType.STALKER) {
+                StalkerSessions.get(p).check()
+            } else if (p.type == PlaylistType.XTREAM) {
                 Net.get(XtreamApi.authUrl(p), ua(p)).use { r ->
                     XtreamApi.checkAuth(XtreamApi.reader(r.body!!.byteStream()))
                 }
@@ -226,6 +229,10 @@ class Repository(
                     val gen = System.currentTimeMillis()
                     if (p.type == PlaylistType.XTREAM) {
                         if (refreshXtream(p, gen, liveOnly = true, report = false).isEmpty()) { othersAt[p.id] = System.currentTimeMillis(); changed = true }
+                    } else if (p.type == PlaylistType.STALKER) {
+                        refreshStalker(p, gen, report = false)
+                        db.playlists().setUpdated(p.id, System.currentTimeMillis())
+                        changed = true
                     } else {
                         refreshM3u(p, gen, report = false)
                         db.playlists().setUpdated(p.id, System.currentTimeMillis())
@@ -258,6 +265,10 @@ class Repository(
                     failed.size == 3 -> SyncState(error = "No se pudo actualizar: el servidor no respondió. Se mantiene la lista guardada.")
                     else -> SyncState(error = "Actualizado, excepto ${failed.joinToString(" y ")} (el servidor no respondió; se mantiene lo guardado).")
                 }
+            } else if (p.type == PlaylistType.STALKER) {
+                refreshStalker(p, gen)
+                db.playlists().setUpdated(p.id, System.currentTimeMillis())
+                _sync.value = SyncState(message = "Lista actualizada")
             } else {
                 refreshM3u(p, gen)
                 db.playlists().setUpdated(p.id, System.currentTimeMillis())
@@ -271,6 +282,13 @@ class Repository(
 
     /** Estado de la cuenta Xtream ahora mismo (conexiones en uso, máximo, vencimiento); null si falla. */
     suspend fun accountInfo(p: Playlist): XtreamApi.AuthInfo? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (p.type == PlaylistType.STALKER) return@withContext try {
+            val body = StalkerSessions.get(p).call("type=account_info&action=get_main_info")
+            XtreamApi.AuthInfo(error = null, timezone = null, expires = StalkerApi.readExpiry(body)?.let { StalkerApi.expirySeconds(it) })
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
         if (p.type != PlaylistType.XTREAM) return@withContext null
         try {
             Net.get(XtreamApi.authUrl(p), ua(p)).use { r ->
@@ -355,6 +373,31 @@ class Repository(
         }
         return failed
     }
+
+    /** Portal Stalker: categorías y canales en vivo; lo viejo se borra solo si llegó todo. */
+    private suspend fun refreshStalker(p: Playlist, gen: Long, report: Boolean = true) {
+        val session = StalkerSessions.get(p)
+        if (report) _sync.value = _sync.value.copy(message = "Cargando TV en vivo…")
+        val genres = withRetry("TV en vivo", report) { StalkerApi.readGenres(session.call("type=itv&action=get_genres")) }
+        val channels = withRetry("TV en vivo", report) {
+            StalkerApi.readChannels(session.call("type=itv&action=get_all_channels", 60_000))
+        }
+        if (channels.isEmpty()) throw java.io.IOException("El portal no tiene canales en vivo")
+        val (cats, streams) = StalkerApi.toLibrary(p.id, gen, genres, channels)
+        db.library().insertCategories(cats)
+        streams.chunked(500).forEachIndexed { i, batch ->
+            db.library().insertStreams(batch)
+            if (report) _sync.value = _sync.value.copy(message = "Cargando TV en vivo… ${minOf((i + 1) * 500, streams.size)}")
+        }
+        db.withTransaction {
+            db.library().deleteStaleStreams(p.id, Kind.LIVE, gen)
+            db.library().deleteStaleCategories(p.id, Kind.LIVE, gen)
+        }
+        android.util.Log.i("FluxSync", "${p.name}: portal con ${cats.size} categorías y ${streams.size} canales")
+    }
+
+    /** Dirección lista para usar: las stalker:// se piden al portal (bloqueante; solo fuera del hilo principal). */
+    fun realUrl(url: String): String = StalkerLinks.resolve(url)
 
     private suspend fun refreshM3u(p: Playlist, gen: Long, report: Boolean = true) {
         var n = 0

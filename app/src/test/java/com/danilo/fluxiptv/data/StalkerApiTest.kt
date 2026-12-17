@@ -99,4 +99,11 @@ class StalkerApiTest {
         assertFalse(StalkerApi.isAuthFailure(522, "error code: 522"))
         assertFalse(StalkerApi.isAuthFailure(200, """{"js":[]}"""))
     }
+
+    @Test fun expiryToSeconds() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        assertEquals(1815136320L, StalkerApi.expirySeconds("July 9, 2027, 12:32 pm", utc))
+        assertEquals(1815136320L, StalkerApi.expirySeconds("2027-07-09 12:32:00", utc))
+        assertNull(StalkerApi.expirySeconds("Unlimited", utc))
+    }
 }

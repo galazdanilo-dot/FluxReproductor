@@ -84,6 +84,16 @@ object StalkerApi {
         return j.str("phone") ?: j.str("end_date")
     }
 
+    /** "July 9, 2027, 12:32 pm" o "2027-07-09 12:32:00" → segundos epoch; null si no se entiende. */
+    fun expirySeconds(text: String, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): Long? {
+        for (f in listOf("MMMM d, yyyy, h:mm a", "yyyy-MM-dd HH:mm:ss")) {
+            val fmt = java.text.SimpleDateFormat(f, java.util.Locale.US).apply { timeZone = tz; isLenient = false }
+            val d = runCatching { fmt.parse(text.trim()) }.getOrNull() ?: continue
+            return d.time / 1000
+        }
+        return null
+    }
+
     fun readGenres(json: String): List<Pair<String, String>> {
         val a = jsArray(json)
         return (0 until a.length()).mapNotNull { i ->
