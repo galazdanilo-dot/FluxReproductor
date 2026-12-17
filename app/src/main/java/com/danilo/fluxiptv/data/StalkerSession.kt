@@ -38,22 +38,26 @@ class StalkerSession(
     private val log: (String) -> Unit = {},
     private val sleep: (Long) -> Unit = Thread::sleep,
 ) {
-    private var endpoint: String? = null
-    private var token: String? = null
-    private var profile: StalkerApi.ProfileInfo? = null
+    @Volatile private var endpoint: String? = null
+    @Volatile private var token: String? = null
+    @Volatile private var profile: StalkerApi.ProfileInfo? = null
+    /** Sube en cada saludo: si varios pedidos ven el token vencido, saluda uno solo */
+    @Volatile private var generation = 0
+    /** Solo para el saludo: los pedidos normales van sin turno (una lista lenta no frena los canales) */
+    private val loginLock = Any()
     private val host = runCatching { java.net.URI(StalkerApi.rootOf(portal)).host }.getOrNull() ?: "?"
 
-    private fun headers(): Map<String, String> = buildMap {
+    private fun headers(tok: String? = token): Map<String, String> = buildMap {
         put("User-Agent", StalkerApi.UA)
         put("Cookie", "mac=$mac; stb_lang=en; timezone=America/Santiago")
-        token?.let { put("Authorization", "Bearer $it") }
+        tok?.let { put("Authorization", "Bearer $it") }
     }
 
     /** Un pedido con reintentos ante 5xx o sin respuesta. */
-    private fun fetch(url: String, timeoutMs: Long): Pair<Int, String> {
+    private fun fetch(url: String, timeoutMs: Long, tok: String? = token): Pair<Int, String> {
         var last = -1 to ""
         for (attempt in 0..2) {
-            last = http.get(url, headers(), timeoutMs)
+            last = http.get(url, headers(tok), timeoutMs)
             if (last.first in 200..499) return last
             if (attempt < 2) {
                 log("portal $host sin respuesta (${last.first}), reintento ${attempt + 1}")
@@ -65,44 +69,51 @@ class StalkerSession(
 
     private fun handshakeQuery() = "type=stb&action=handshake&token=&JsHttpRequest=1-xml"
 
-    /** Saludo + perfil. Lanza StalkerException con el texto para el usuario. */
-    @Synchronized
-    private fun login() {
-        token = null
+    /**
+     * Saludo + perfil, si nadie lo hizo desde [seen] (la generación que vio quien lo pide).
+     * Lanza StalkerException con el texto para el usuario.
+     */
+    private fun login(seen: Int? = null) = synchronized(loginLock) {
+        if (seen != null && seen != generation && token != null) return@synchronized
         val known = endpoint
         val candidates = known?.let { listOf(it) } ?: StalkerApi.endpoints(portal)
         var reached = false
-        for (ep in candidates) {
+        var ep: String? = null
+        var tok: String? = null
+        for (c in candidates) {
             // buscando la dirección: un intento corto por cada una (un portal caído no tarda minutos)
-            val (code, body) = if (known != null) fetch("$ep?${handshakeQuery()}", 15_000)
-                else http.get("$ep?${handshakeQuery()}", headers(), 8_000)
+            val (code, body) = if (known != null) fetch("$c?${handshakeQuery()}", 15_000, null)
+                else http.get("$c?${handshakeQuery()}", headers(null), 8_000)
             if (code == -1 || code >= 500) continue
             if (code == 404) continue
             reached = true
-            val t = StalkerApi.readToken(body) ?: continue
-            endpoint = ep
-            token = t
+            tok = StalkerApi.readToken(body) ?: continue
+            ep = c
             break
         }
-        if (token == null) throw StalkerException(if (reached) "El portal no acepta esta MAC" else "No se pudo conectar al portal")
+        if (tok == null || ep == null) throw StalkerException(if (reached) "El portal no acepta esta MAC" else "No se pudo conectar al portal")
         val (code, body) = fetch(
-            "$endpoint?type=stb&action=get_profile&hd=1&sn=&stb_type=MAG250&device_id=&device_id2=&signature=&JsHttpRequest=1-xml",
-            15_000,
+            "$ep?type=stb&action=get_profile&hd=1&sn=&stb_type=MAG250&device_id=&device_id2=&signature=&JsHttpRequest=1-xml",
+            15_000, tok,
         )
         if (code !in 200..299) throw StalkerException("No se pudo conectar al portal")
         profile = StalkerApi.readProfile(body)
+        endpoint = ep
+        token = tok
+        generation++
         log("portal $host: sesión iniciada")
     }
 
     /** Pedido a la API (query sin JsHttpRequest). Devuelve el cuerpo. */
-    @Synchronized
     fun call(query: String, timeoutMs: Long = 15_000): String {
-        if (token == null) login()
+        if (token == null) login(generation)
         repeat(2) { attempt ->
-            val (code, body) = fetch("$endpoint?$query&JsHttpRequest=1-xml", timeoutMs)
+            val gen = generation
+            val ep = endpoint ?: throw StalkerException("No se pudo conectar al portal")
+            val (code, body) = fetch("$ep?$query&JsHttpRequest=1-xml", timeoutMs)
             if (code == -1 || code >= 500) throw StalkerException("No se pudo conectar al portal")
             if (!StalkerApi.isAuthFailure(code, body)) return body
-            if (attempt == 0) login()
+            if (attempt == 0) login(gen)
         }
         throw StalkerException("El portal no acepta esta MAC")
     }
@@ -154,5 +165,16 @@ object StalkerLinks {
         val (pid, cmd) = StalkerApi.parseLinkUrl(url) ?: return url
         val p = playlistOf(pid) ?: throw StalkerException("La lista del portal ya no existe")
         return StalkerSessions.get(p).createLink(cmd)
+    }
+
+    /**
+     * Enlace nuevo para un enlace del portal que ya se usó (vencen al rato): null si no salió de un
+     * portal. Registra el nuevo en [aliases] (enlace real → stalker://).
+     */
+    fun fresh(real: String, aliases: MutableMap<String, String>): String? {
+        val orig = aliases[real] ?: return null
+        val next = resolve(orig)
+        aliases[next] = orig
+        return next
     }
 }

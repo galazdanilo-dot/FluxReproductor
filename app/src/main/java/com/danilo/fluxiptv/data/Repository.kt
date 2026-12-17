@@ -380,7 +380,12 @@ class Repository(
         if (report) _sync.value = _sync.value.copy(message = "Cargando TV en vivo…")
         val genres = withRetry("TV en vivo", report) { StalkerApi.readGenres(session.call("type=itv&action=get_genres")) }
         val channels = withRetry("TV en vivo", report) {
-            StalkerApi.readChannels(session.call("type=itv&action=get_all_channels", 60_000))
+            try {
+                StalkerApi.readChannels(session.call("type=itv&action=get_all_channels", 60_000))
+            } catch (e: OutOfMemoryError) {
+                // portales enormes en equipos con poca memoria: error claro en vez de cerrar la app
+                throw java.io.IOException("La lista del portal es demasiado grande para este equipo")
+            }
         }
         if (channels.isEmpty()) throw java.io.IOException("El portal no tiene canales en vivo")
         val (cats, streams) = StalkerApi.toLibrary(p.id, gen, genres, channels)

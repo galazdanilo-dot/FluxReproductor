@@ -246,6 +246,10 @@ class PlayerSource {
                     Thread.currentThread().interrupt(); throw InterruptedIOException()
                 }
                 try {
+                    // canal de portal: sus enlaces vencen al rato, se pide uno nuevo para reconectar
+                    com.danilo.fluxiptv.data.StalkerLinks.fresh(spec!!.uri.toString(), aliases)?.let {
+                        spec = spec!!.withUri(android.net.Uri.parse(it))
+                    }
                     cur.open(spec!!.buildUpon().setPosition(0).setLength(C.LENGTH_UNSET.toLong()).build())
                     readSinceReconnect = 0
                     reconnected = true

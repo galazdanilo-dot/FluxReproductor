@@ -101,7 +101,8 @@ internal fun PlayerActivity.castTo(d: DlnaDevice) {
     player?.stop()
     lifecycleScope.launch {
         // a otra TV (no Flux) se le manda el enlace real; un canal de portal se pide ahora
-        val url = if (toFlux) url else try {
+        // canal de portal: siempre el enlace real (otra TV no tiene este portal con el mismo número)
+        val url = if (toFlux && com.danilo.fluxiptv.data.StalkerApi.parseLinkUrl(url) == null) url else try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.repo.realUrl(url) }
         } catch (e: java.io.IOException) {
             castTarget = null; reload(); status = "La TV no pudo: ${e.message}"; return@launch

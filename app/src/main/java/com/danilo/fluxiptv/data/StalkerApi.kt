@@ -138,6 +138,9 @@ object StalkerApi {
         if (code == 401 || code == 403) return true
         if (code != 200) return false
         if (body.contains("Authorization failed", ignoreCase = true)) return true
+        // sin armar el JSON entero (la lista de canales pesa varios MB): "js" va al principio
+        if (body.take(300).contains("\"js\"")) return false
+        if (body.length > 2_000) return false
         return try { !JSONObject(body).has("js") } catch (_: Exception) { false }
     }
 

@@ -188,13 +188,15 @@ class RecordingService : Service() {
             val p = app.db.playlists().get(rec.pid) ?: return
             val s = app.db.library().listByIds(rec.pid, Kind.LIVE, listOf(rec.streamId)).firstOrNull() ?: return
             // TS directo: es el formato que mejor se graba (un solo archivo continuo)
-            val url = app.repo.realUrl(app.repo.playUrl(p, s, LiveFormat.TS))
+            val url = app.repo.playUrl(p, s, LiveFormat.TS)
             val ua = app.repo.userAgentFor(p, s)
             file.outputStream().buffered(256 * 1024).use { out ->
                 // si el servidor corta, se reconecta y sigue escribiendo en el mismo archivo
                 while (kotlinx.coroutines.currentCoroutineContext().isActive && System.currentTimeMillis() < rec.end) {
                     try {
-                        Net.player.newCall(Request.Builder().url(url).header("User-Agent", ua).build()).execute().use { r ->
+                        // canal de portal: enlace nuevo en cada conexión (vencen al rato)
+                        val real = app.repo.realUrl(url)
+                        Net.player.newCall(Request.Builder().url(real).header("User-Agent", ua).build()).execute().use { r ->
                             val src = r.body?.byteStream() ?: return@use
                             val buf = ByteArray(64 * 1024)
                             while (kotlinx.coroutines.currentCoroutineContext().isActive && System.currentTimeMillis() < rec.end) {

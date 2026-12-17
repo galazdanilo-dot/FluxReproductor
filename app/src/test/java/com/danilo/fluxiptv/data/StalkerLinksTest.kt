@@ -47,4 +47,12 @@ class StalkerLinksTest {
             assertEquals("La lista del portal ya no existe", e.message)
         }
     }
+
+    @Test fun freshLinkForAKnownPortalLink() {
+        val orig = StalkerApi.linkUrl(7, "ffmpeg http://localhost/ch/263037_")
+        val aliases = java.util.concurrent.ConcurrentHashMap(mapOf("http://portal.test/play/old?ext=.ts" to orig))
+        assertEquals("http://portal.test/play/ok?ext=.ts", StalkerLinks.fresh("http://portal.test/play/old?ext=.ts", aliases))
+        assertEquals(orig, aliases["http://portal.test/play/ok?ext=.ts"])
+        assertEquals(null, StalkerLinks.fresh("http://x/y.ts", aliases))
+    }
 }

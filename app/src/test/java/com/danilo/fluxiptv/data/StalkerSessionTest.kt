@@ -99,4 +99,39 @@ class StalkerSessionTest {
         val f = Fake { _, _ -> -1 to "" }
         assertEquals("No se pudo conectar al portal", session(f).check())
     }
+
+    @Test fun slowListDownloadDoesNotBlockChannelLink() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val f = Fake { url, n ->
+            if (url.action() == "get_all_channels") { release.await(5, java.util.concurrent.TimeUnit.SECONDS); 200 to """{"js":[]}""" }
+            else normal(url, n)
+        }
+        val s = session(f)
+        s.check()
+        val list = Thread { s.call("type=itv&action=get_all_channels") }.apply { start() }
+        Thread.sleep(200)
+        var link: String? = null
+        val zap = Thread { link = s.createLink("ffmpeg http://localhost/ch/1_") }.apply { start() }
+        zap.join(2_000)
+        val done = !zap.isAlive
+        release.countDown(); list.join(); zap.join()
+        assertTrue("el enlace esperó a que terminara la lista", done)
+        assertEquals("http://portal.test/play/x?ext=.ts", link)
+    }
+
+    @Test fun concurrentAuthFailuresLoginOnce() {
+        var expired = true
+        val f = Fake { url, n ->
+            when (url.action()) {
+                "create_link" -> if (expired) 401 to "" else normal(url, n)
+                "handshake" -> { if (n > 1) expired = false; normal(url, n) }
+                else -> normal(url, n)
+            }
+        }
+        val s = session(f)
+        s.check()
+        val t = (1..3).map { Thread { s.createLink("ffmpeg http://localhost/ch/1_") }.apply { start() } }
+        t.forEach { it.join() }
+        assertTrue(f.calls.count { it.first.action() == "handshake" } <= 3)
+    }
 }
