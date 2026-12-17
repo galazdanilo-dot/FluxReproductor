@@ -1,0 +1,102 @@
+package com.danilo.fluxiptv.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class StalkerSessionTest {
+    private val mac = "00:1A:79:00:00:01"
+
+    /** Portal falso: responde según la acción; registra cada pedido. */
+    private class Fake(val handler: (url: String, n: Int) -> Pair<Int, String>) : PortalHttp {
+        val calls = ArrayList<Pair<String, Map<String, String>>>()
+        override fun get(url: String, headers: Map<String, String>, timeoutMs: Long): Pair<Int, String> {
+            calls += url to headers
+            return handler(url, calls.count { it.first.action() == url.action() })
+        }
+    }
+
+    companion object {
+        fun String.action() = Regex("action=([a-z_]+)").find(this)?.groupValues?.get(1) ?: ""
+        const val OK_HS = """{"js":{"token":"T1"}}"""
+        const val OK_PROFILE = """{"js":{"status":0,"blocked":"0"}}"""
+        const val LINK = """{"js":{"cmd":"ffmpeg http://portal.test/play/x?ext=.ts"}}"""
+    }
+
+    private fun normal(url: String, n: Int): Pair<Int, String> = when (url.action()) {
+        "handshake" -> 200 to OK_HS
+        "get_profile" -> 200 to OK_PROFILE
+        "create_link" -> 200 to LINK
+        else -> 200 to """{"js":[]}"""
+    }
+
+    private val sleeps = ArrayList<Long>()
+    private fun session(f: Fake) = StalkerSession("http://portal.test/c/", mac, f) { sleeps += it }
+
+    @Test fun findsSecondEndpoint() {
+        val f = Fake { url, n -> if (url.startsWith("http://portal.test/portal.php")) 404 to "" else normal(url, n) }
+        assertEquals("http://portal.test/play/x?ext=.ts", session(f).createLink("ffmpeg http://localhost/ch/1_"))
+        assertTrue(f.calls.last().first.startsWith("http://portal.test/c/portal.php?type=itv&action=create_link"))
+    }
+
+    @Test fun neverSendsXUserAgent() {
+        val f = Fake(::normal)
+        session(f).createLink("ffmpeg http://localhost/ch/1_")
+        assertTrue(f.calls.none { (_, h) -> h.keys.any { it.equals("X-User-Agent", ignoreCase = true) } })
+    }
+
+    @Test fun sendsCookieAndBearer() {
+        val f = Fake(::normal)
+        session(f).createLink("ffmpeg http://localhost/ch/1_")
+        val (url, h) = f.calls.last()
+        assertEquals("mac=$mac; stb_lang=en; timezone=America/Santiago", h["Cookie"])
+        assertEquals("Bearer T1", h["Authorization"])
+        assertEquals(StalkerApi.UA, h["User-Agent"])
+        assertTrue(url.endsWith("&JsHttpRequest=1-xml"))
+        assertTrue(url.contains("cmd=ffmpeg+http%3A%2F%2Flocalhost%2Fch%2F1_") || url.contains("cmd=ffmpeg%20http%3A%2F%2Flocalhost%2Fch%2F1_"))
+    }
+
+    @Test fun expiredTokenRedoesHandshake() {
+        val f = Fake { url, n -> if (url.action() == "create_link" && n == 1) 401 to "" else normal(url, n) }
+        assertEquals("http://portal.test/play/x?ext=.ts", session(f).createLink("ffmpeg http://localhost/ch/1_"))
+        assertEquals(2, f.calls.count { it.first.action() == "handshake" })
+    }
+
+    @Test fun retriesOn522() {
+        val f = Fake { url, n -> if (url.action() == "create_link" && n == 1) 522 to "error code: 522" else normal(url, n) }
+        assertEquals("http://portal.test/play/x?ext=.ts", session(f).createLink("ffmpeg http://localhost/ch/1_"))
+        assertEquals(listOf(1000L), sleeps)
+    }
+
+    @Test fun givesUpAfterThreeFailures() {
+        val f = Fake { url, n -> if (url.action() == "create_link") 522 to "error code: 522" else normal(url, n) }
+        try {
+            session(f).createLink("ffmpeg http://localhost/ch/1_"); fail()
+        } catch (e: StalkerException) {
+            assertEquals("No se pudo conectar al portal", e.message)
+        }
+        assertEquals(3, f.calls.count { it.first.action() == "create_link" })
+        assertEquals(listOf(1000L, 2000L), sleeps)
+    }
+
+    @Test fun checkOk() {
+        assertNull(session(Fake(::normal)).check())
+    }
+
+    @Test fun checkReportsBlocked() {
+        val f = Fake { url, n -> if (url.action() == "get_profile") 200 to """{"js":{"status":0,"blocked":"1"}}""" else normal(url, n) }
+        assertEquals("La cuenta está bloqueada", session(f).check())
+    }
+
+    @Test fun checkReportsRejectedMac() {
+        val f = Fake { url, n -> if (url.action() == "handshake") 200 to """{"js":[]}""" else normal(url, n) }
+        assertEquals("El portal no acepta esta MAC", session(f).check())
+    }
+
+    @Test fun checkReportsUnreachable() {
+        val f = Fake { _, _ -> -1 to "" }
+        assertEquals("No se pudo conectar al portal", session(f).check())
+    }
+}
