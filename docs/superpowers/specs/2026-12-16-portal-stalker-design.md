@@ -134,3 +134,14 @@ guía prestada de otras listas.
 - Tiempo límite y pausas exactas de reintento.
 - Si guarda el endpoint encontrado en `Prefs`/`UserStore` además de memoria.
 - Textos finales de los mensajes, mientras digan lo de arriba.
+
+## Probado en la Mi Box (16/12/2026, release)
+
+- El portal de prueba cargó 3319 canales en 88 categorías, con nombres limpios y «Vence» con la fecha correcta.
+- Se vieron The Weather Channel (720p) y |CL| TNT SPORTS; este último corrió 10 minutos sin cortes ni reconexiones.
+- Algunos canales dan 404 en el propio portal (también desde otro equipo): Flux muestra «el servidor no tiene este
+  canal» o pasa a la misma señal en otra lista.
+- El portal deja colgado ~1 de cada 5 pedidos unos 20 s (a veces 522 de Cloudflare). Decidido: pedidos chicos
+  (saludo, perfil, enlace) cortan a los 3 s y reintentan al tiro hasta 5 veces; un 4xx es error, no lista vacía.
+- El registro de la TV no muestra la MAC ni el token.
+- Quedó sin probar: pantalla dividida.
