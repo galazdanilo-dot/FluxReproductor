@@ -100,6 +100,12 @@ internal fun PlayerActivity.castTo(d: DlnaDevice) {
     castTarget = d
     player?.stop()
     lifecycleScope.launch {
+        // a otra TV (no Flux) se le manda el enlace real; un canal de portal se pide ahora
+        val url = if (toFlux) url else try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.repo.realUrl(url) }
+        } catch (e: java.io.IOException) {
+            castTarget = null; reload(); status = "La TV no pudo: ${e.message}"; return@launch
+        }
         val res = DlnaCaster.play(
             this@castTo, d, url, item.title, DlnaCaster.mimeFor(url),
             app.repo.userAgentFor(playlist, item.stream), { step -> runOnUiThread { status = step } }, extra,

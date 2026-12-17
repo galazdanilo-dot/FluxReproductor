@@ -188,7 +188,7 @@ class RecordingService : Service() {
             val p = app.db.playlists().get(rec.pid) ?: return
             val s = app.db.library().listByIds(rec.pid, Kind.LIVE, listOf(rec.streamId)).firstOrNull() ?: return
             // TS directo: es el formato que mejor se graba (un solo archivo continuo)
-            val url = app.repo.playUrl(p, s, LiveFormat.TS)
+            val url = app.repo.realUrl(app.repo.playUrl(p, s, LiveFormat.TS))
             val ua = app.repo.userAgentFor(p, s)
             file.outputStream().buffered(256 * 1024).use { out ->
                 // si el servidor corta, se reconecta y sigue escribiendo en el mismo archivo

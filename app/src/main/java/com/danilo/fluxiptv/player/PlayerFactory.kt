@@ -37,7 +37,17 @@ object PlayerFactory {
         val extractors = iptvExtractors()
 
         // DefaultDataSource: internet + archivos locales (grabaciones)
-        val anySource = androidx.media3.datasource.DefaultDataSource.Factory(ctx, dataSource.factory)
+        val direct = androidx.media3.datasource.DefaultDataSource.Factory(ctx, dataSource.factory)
+        // canales de portal (stalker://): el enlace se pide al portal al abrir, en el hilo de carga
+        val anySource = androidx.media3.datasource.ResolvingDataSource.Factory(direct) { spec ->
+            if (spec.uri.scheme != com.danilo.fluxiptv.data.StalkerApi.SCHEME) spec
+            else {
+                val orig = spec.uri.toString()
+                val real = com.danilo.fluxiptv.data.StalkerLinks.resolve(orig)
+                dataSource.aliases[real] = orig
+                spec.withUri(android.net.Uri.parse(real))
+            }
+        }
         val mediaSourceFactory = DefaultMediaSourceFactory(anySource, extractors)
             .setLoadErrorHandlingPolicy(RetryPolicy())
 
@@ -164,6 +174,8 @@ object PlayerFactory {
             hint == StreamHint.PROGRESSIVE -> b.setMimeType(MimeTypes.VIDEO_MP2T)
             lower.endsWith(".m3u8") || lower.endsWith(".m3u") -> b.setMimeType(MimeTypes.APPLICATION_M3U8)
             lower.endsWith(".mpd") -> b.setMimeType(MimeTypes.APPLICATION_MPD)
+            // canal de portal: el enlace es TS y se conoce recién al abrir
+            lower.startsWith("${com.danilo.fluxiptv.data.StalkerApi.SCHEME}://") -> b.setMimeType(MimeTypes.VIDEO_MP2T)
         }
         // HLS en vivo: distancia al borde según el ajuste "Retraso del vivo",
         // sin acelerar la reproducción (eso vaciaba el buffer).

@@ -62,7 +62,7 @@ class Timeshift(
         val buf = ByteArray(64 * 1024)
         while (running) {
             try {
-                val req = Request.Builder().url(url).header("User-Agent", userAgent).build()
+                val req = Request.Builder().url(com.danilo.fluxiptv.data.StalkerLinks.resolve(url)).header("User-Agent", userAgent).build()
                 val c = Net.live.newCall(req)   // timeout corto: un servidor pegado se reconecta en segundos
                 call = c
                 if (!running) break

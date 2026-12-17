@@ -79,7 +79,7 @@ fun DiagnosticsScreen(vm: MainViewModel, onClose: () -> Unit) {
                     ?: lib.listAllOfKind(p.id, Kind.LIVE).firstOrNull()
                 if (ch != null) {
                     channelName = ch.name
-                    channel = Diagnostics.measure(vm.repo.playUrl(p, ch, LiveFormat.TS), vm.repo.userAgentFor(p, ch), 10) { live = it }
+                    channel = Diagnostics.measure(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vm.repo.realUrl(vm.repo.playUrl(p, ch, LiveFormat.TS)) }, vm.repo.userAgentFor(p, ch), 10) { live = it }
                 }
             } catch (e: Exception) { errs += "Canal: ${Repository.friendly(e)}" }
             errors = errs

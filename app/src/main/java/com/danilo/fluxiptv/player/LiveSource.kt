@@ -38,6 +38,12 @@ class PlayerSource {
     @Volatile var liveTsUrl: String? = null
         set(v) { field = v; generation++ }
 
+    /** Enlace real de un canal de portal → su dirección stalker:// (lo llena [PlayerFactory] al resolverla) */
+    val aliases = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Dirección con que se reconoce al canal: la stalker:// de la que salió el enlace, o la misma */
+    private fun keyOf(uri: android.net.Uri?): String? = uri?.toString()?.let { aliases[it] ?: it }
+
     /** URL de la película o el episodio que se está viendo: su conexión se renueva si queda lenta (ver [VodStream]) */
     @Volatile var vodUrl: String? = null
 
@@ -155,7 +161,7 @@ class PlayerSource {
         override fun open(dataSpec: DataSpec): Long {
             spec = dataSpec; fails = 0; readSinceReconnect = 0; reconnected = false
             splice = TsSplice(); spliced = true   // siempre por el empalme: entrega PES completos
-            isLive = dataSpec.position == 0L && dataSpec.uri.toString() == liveTsUrl
+            isLive = dataSpec.position == 0L && keyOf(dataSpec.uri) == liveTsUrl
             gen = generation
             cur = if (isLive) liveDs else vod
             kicked = false
@@ -232,7 +238,7 @@ class PlayerSource {
                 // se cambió de canal (o se cerró): no reconectar el anterior, muchas cuentas
                 // permiten una sola conexión y le quitaría el cupo al canal nuevo
                 // Lo mismo si se recargó el canal (aunque sea la misma URL): la carga nueva ya abrió su conexión.
-                if (Thread.currentThread().isInterrupted || gen != generation || spec?.uri?.toString() != liveTsUrl) throw InterruptedIOException()
+                if (Thread.currentThread().isInterrupted || gen != generation || keyOf(spec?.uri) != liveTsUrl) throw InterruptedIOException()
                 try { cur.close() } catch (_: IOException) {}
                 try {
                     if (fails > 1) Thread.sleep(minOf(300L * fails, 2_000L))

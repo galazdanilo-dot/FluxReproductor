@@ -243,11 +243,6 @@ class PlayerActivity : ComponentActivity() {
         val s = item.stream
         val url = if (format != null && item.isLive && s != null && item.directUrl == null)
             app.repo.playUrl(srcPlaylist(item), s, format) else urlFor(item)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(url), "video/*")
-            .setPackage(VLC).putExtra("title", item.title)
-            // en su propia tarea: si no, al cerrarse la pantalla de inicio de VLC volvía Flux al frente,
-            // VLC cortaba su conexión y se cerraba al segundo (Mi Box, 22/11)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         // muchas cuentas IPTV aceptan una sola conexión: se corta la de Flux y se espera un poco
         stopTimeshift()
         player?.stop()
@@ -256,6 +251,15 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(1_500)
             status = null
+            // canal de portal: el enlace se pide recién ahora
+            val real = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.repo.realUrl(url) } }.getOrElse {
+                status = "No se pudo abrir: ${it.message}"; return@launch
+            }
+            val i = Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(real), "video/*")
+                .setPackage(VLC).putExtra("title", item.title)
+                // en su propia tarea: si no, al cerrarse la pantalla de inicio de VLC volvía Flux al frente,
+                // VLC cortaba su conexión y se cerraba al segundo (Mi Box, 22/11)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { startActivity(i) }.onFailure {
                 android.widget.Toast.makeText(this@PlayerActivity, "No se pudo abrir VLC", android.widget.Toast.LENGTH_SHORT).show()
             }
@@ -1769,7 +1773,7 @@ class PlayerActivity : ComponentActivity() {
                 // otra lista: se vuelve aunque sea la misma calidad (es la lista que elegiste); misma lista: solo a una mejor
                 val better = if (sameAccount) Recovery.shouldProbe(Variants.rank(cur.name), Variants.rank(orig.name), true, max) else true
                 if (!better) return@launch
-                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { probe(app.repo.playUrl(pl, orig, liveFormat), app.repo.userAgentFor(pl, orig)) }
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { probe(app.repo.realUrl(app.repo.playUrl(pl, orig, liveFormat)), app.repo.userAgentFor(pl, orig)) }.getOrDefault(false) }
                 android.util.Log.i("FluxBuf", "prueba de ${orig.name} (${pl.name.trim()}): ${if (ok) "responde, se vuelve" else "todavía no"}")
                 if (!ok || current?.stream?.streamId != cur.streamId) return@launch
                 status = "Volvió la señal de ${orig.name}: cambiando"

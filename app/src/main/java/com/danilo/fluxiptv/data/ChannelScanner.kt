@@ -55,7 +55,11 @@ object ChannelScanner {
                     _state.value = _state.value?.copy(paused = true); delay(1_000)
                 }
                 val fmt = memory.get(p.id, s.streamId)?.format ?: app.prefs.current.liveFormat
-                val r = ChannelCheck.check(app.repo.playUrl(p, s, fmt), app.repo.userAgentFor(p, s))
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { app.repo.realUrl(app.repo.playUrl(p, s, fmt)) }
+                        .map { ChannelCheck.check(it, app.repo.userAgentFor(p, s)) }
+                        .getOrElse { e -> ChannelCheck.Result(false, e.message ?: "portal") }
+                }
                 android.util.Log.i("FluxCheck", "${s.name} → ${if (r.ok) "ok" else "caído: " + r.why}")
                 if (r.ok) store.clearFailure(p.id, s.streamId)
                 else { store.markFailure(p.id, s.streamId); dead += s.streamId }
