@@ -22,7 +22,7 @@ val okHttpPortal = PortalHttp { url, headers, timeoutMs ->
     try {
         client.newCall(b.build()).execute().use { r -> r.code to (r.body?.string() ?: "") }
     } catch (e: IOException) {
-        -1 to ""
+        -1 to "${e.javaClass.simpleName}: ${e.message}"
     }
 }
 
@@ -45,6 +45,11 @@ class StalkerSession(
     @Volatile private var generation = 0
     /** Solo para el saludo: los pedidos normales van sin turno (una lista lenta no frena los canales) */
     private val loginLock = Any()
+    private companion object {
+        /** Pedidos chicos (saludo, perfil, enlace): algunos portales dejan uno colgado ~20 s; mejor cortar y reintentar. */
+        const val QUICK_MS = 6_000L
+    }
+
     private val host = runCatching { java.net.URI(StalkerApi.rootOf(portal)).host }.getOrNull() ?: "?"
 
     private fun headers(tok: String? = token): Map<String, String> = buildMap {
@@ -60,7 +65,7 @@ class StalkerSession(
             last = http.get(url, headers(tok), timeoutMs)
             if (last.first in 200..499) return last
             if (attempt < 2) {
-                log("portal $host sin respuesta (${last.first}), reintento ${attempt + 1}")
+                log("portal $host sin respuesta (${last.first}${if (last.first == -1) " " + last.second.take(100) else ""}), reintento ${attempt + 1}")
                 sleep(1000L * (attempt + 1))
             }
         }
@@ -82,19 +87,22 @@ class StalkerSession(
         var tok: String? = null
         for (c in candidates) {
             // buscando la dirección: un intento corto por cada una (un portal caído no tarda minutos)
-            val (code, body) = if (known != null) fetch("$c?${handshakeQuery()}", 15_000, null)
-                else http.get("$c?${handshakeQuery()}", headers(null), 8_000)
-            if (code == -1 || code >= 500) continue
-            if (code == 404) continue
+            val (code, body) = if (known != null) fetch("$c?${handshakeQuery()}", QUICK_MS, null)
+                else http.get("$c?${handshakeQuery()}", headers(null), QUICK_MS)
+            if (code == -1 || code >= 500 || code == 404) {
+                log("portal $host: ${c.substringAfter(host).ifEmpty { "/" }} → $code ${if (code == -1) body.take(100) else ""}")
+                continue
+            }
             reached = true
             tok = StalkerApi.readToken(body) ?: continue
             ep = c
             break
         }
+        if (tok == null || ep == null) log("portal $host: no se pudo iniciar sesión (respondió: $reached)")
         if (tok == null || ep == null) throw StalkerException(if (reached) "El portal no acepta esta MAC" else "No se pudo conectar al portal")
         val (code, body) = fetch(
             "$ep?type=stb&action=get_profile&hd=1&sn=&stb_type=MAG250&device_id=&device_id2=&signature=&JsHttpRequest=1-xml",
-            15_000, tok,
+            QUICK_MS, tok,
         )
         if (code !in 200..299) throw StalkerException("No se pudo conectar al portal")
         profile = StalkerApi.readProfile(body)
@@ -112,7 +120,12 @@ class StalkerSession(
             val ep = endpoint ?: throw StalkerException("No se pudo conectar al portal")
             val (code, body) = fetch("$ep?$query&JsHttpRequest=1-xml", timeoutMs)
             if (code == -1 || code >= 500) throw StalkerException("No se pudo conectar al portal")
-            if (!StalkerApi.isAuthFailure(code, body)) return body
+            val auth = StalkerApi.isAuthFailure(code, body)
+            if (!auth && code in 200..299) return body
+            if (!auth) {
+                log("portal $host respondió $code: ${body.take(120).replace(Regex("[\\r\\n]+"), " ")}")
+                throw StalkerException("El portal respondió $code")
+            }
             if (attempt == 0) login(gen)
         }
         throw StalkerException("El portal no acepta esta MAC")
@@ -134,7 +147,7 @@ class StalkerSession(
     fun createLink(cmd: String): String {
         val body = call(
             "type=itv&action=create_link&cmd=${URLEncoder.encode(cmd, "UTF-8")}&series=&forced_storage=0&disable_ad=0&download=0",
-            10_000,
+            QUICK_MS,
         )
         return StalkerApi.readLink(body) ?: throw StalkerException("El portal no dio el enlace del canal")
     }

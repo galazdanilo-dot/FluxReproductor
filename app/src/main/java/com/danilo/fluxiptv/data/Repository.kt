@@ -381,7 +381,12 @@ class Repository(
         val genres = withRetry("TV en vivo", report) { StalkerApi.readGenres(session.call("type=itv&action=get_genres")) }
         val channels = withRetry("TV en vivo", report) {
             try {
-                StalkerApi.readChannels(session.call("type=itv&action=get_all_channels", 60_000))
+                val body = session.call("type=itv&action=get_all_channels", 60_000)
+                StalkerApi.readChannels(body).also {
+                    // diagnóstico: qué mandó el portal cuando no hay canales (sin MAC)
+                    if (it.isEmpty()) android.util.Log.i("FluxSync", "portal sin canales: ${body.length} letras: " +
+                        body.take(160).replace(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"), "MAC").replace(Regex("[\\r\\n]+"), " "))
+                }
             } catch (e: OutOfMemoryError) {
                 // portales enormes en equipos con poca memoria: error claro en vez de cerrar la app
                 throw java.io.IOException("La lista del portal es demasiado grande para este equipo")

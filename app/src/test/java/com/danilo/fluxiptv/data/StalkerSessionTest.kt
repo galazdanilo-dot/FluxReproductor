@@ -12,8 +12,10 @@ class StalkerSessionTest {
     /** Portal falso: responde según la acción; registra cada pedido. */
     private class Fake(val handler: (url: String, n: Int) -> Pair<Int, String>) : PortalHttp {
         val calls = ArrayList<Pair<String, Map<String, String>>>()
+        val timeouts: MutableList<Long> = java.util.Collections.synchronizedList(ArrayList())
         override fun get(url: String, headers: Map<String, String>, timeoutMs: Long): Pair<Int, String> {
             calls += url to headers
+            timeouts += timeoutMs
             return handler(url, calls.count { it.first.action() == url.action() })
         }
     }
@@ -133,5 +135,23 @@ class StalkerSessionTest {
         val t = (1..3).map { Thread { s.createLink("ffmpeg http://localhost/ch/1_") }.apply { start() } }
         t.forEach { it.join() }
         assertTrue(f.calls.count { it.first.action() == "handshake" } <= 3)
+    }
+
+    @Test fun clientErrorIsNotAnEmptyAnswer() {
+        val f = Fake { url, n -> if (url.action() == "get_all_channels") 429 to "Too Many Requests" else normal(url, n) }
+        try {
+            session(f).call("type=itv&action=get_all_channels"); fail()
+        } catch (e: StalkerException) {
+            assertEquals("El portal respondió 429", e.message)
+        }
+    }
+
+    // el portal a veces deja un pedido colgado ~20 s (522 de Cloudflare): mejor cortar antes y reintentar
+    @Test fun openingAChannelNeverWaitsLongOnOneRequest() {
+        val f = Fake(::normal)
+        val s = session(f)
+        s.createLink("ffmpeg http://localhost/ch/1_")
+        s.createLink("ffmpeg http://localhost/ch/2_") // ya con sesión
+        assertTrue(f.timeouts.toString(), f.timeouts.all { it <= 6_000 })
     }
 }
