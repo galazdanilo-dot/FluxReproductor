@@ -142,6 +142,7 @@ internal fun ListsDialog(
 internal fun typeLabel(t: String) = when (t) {
     PlaylistType.XTREAM -> "Xtream"
     PlaylistType.MASTER -> "Lista maestra"
+    PlaylistType.STALKER -> "Portal (MAC)"
     else -> "M3U"
 }
 

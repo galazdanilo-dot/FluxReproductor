@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danilo.fluxiptv.data.Playlist
 import com.danilo.fluxiptv.data.PlaylistType
+import com.danilo.fluxiptv.data.StalkerApi
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,6 +83,7 @@ fun AddPlaylistScreen(vm: MainViewModel, editing: Playlist?, canCancel: Boolean,
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Xtream Codes", type == PlaylistType.XTREAM) { type = PlaylistType.XTREAM }
                 Chip("M3U / M3U8", type == PlaylistType.M3U) { type = PlaylistType.M3U }
+                Chip("Portal (MAC)", type == PlaylistType.STALKER) { type = PlaylistType.STALKER }
             }
 
             Field("Nombre (opcional)", name) { name = it }
@@ -89,6 +91,11 @@ fun AddPlaylistScreen(vm: MainViewModel, editing: Playlist?, canCancel: Boolean,
                 Field("Servidor (ej: http://dominio.com:8080)", url, KeyboardType.Uri) { url = it }
                 Field("Usuario", user) { user = it }
                 Field("Contraseña", pass, password = true) { pass = it }
+            } else if (type == PlaylistType.STALKER) {
+                Field("Dirección del portal", url, KeyboardType.Uri) { url = it }
+                Field("MAC (ej. 00:1A:79:…)", user) { user = it }
+                Text("La MAC que te dio el proveedor. Se guarda solo en este equipo.",
+                    color = FluxColors.TextDim, fontSize = 12.sp)
             } else {
                 Field("URL de la lista M3U", url, KeyboardType.Uri) { url = it }
             }
@@ -96,17 +103,22 @@ fun AddPlaylistScreen(vm: MainViewModel, editing: Playlist?, canCancel: Boolean,
                 if (type == PlaylistType.XTREAM) "URL de EPG (opcional, se usa la del servidor)" else "URL de EPG XMLTV (opcional)",
                 epg, KeyboardType.Uri,
             ) { epg = it }
-            Field("User-Agent propio (opcional)", ua) { ua = it }
+            if (type != PlaylistType.STALKER) Field("User-Agent propio (opcional)", ua) { ua = it }
 
             error?.let { Text(it, color = FluxColors.Accent, fontSize = 14.sp) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TvButton(
-                    enabled = !busy && url.isNotBlank() && (type == PlaylistType.M3U || (user.isNotBlank() && pass.isNotBlank())),
+                    enabled = !busy && url.isNotBlank() && (type == PlaylistType.M3U || (type == PlaylistType.STALKER && user.isNotBlank()) ||
+                        (user.isNotBlank() && pass.isNotBlank())),
                     onClick = {
                         busy = true; error = null
                         scope.launch {
-                            val p = build()
+                            val p = if (type == PlaylistType.STALKER) {
+                                StalkerApi.playlistFromForm(name, url, user, epg, editing?.id ?: 0).getOrElse {
+                                    error = it.message; busy = false; return@launch
+                                }
+                            } else build()
                             val err = vm.repo.test(p)
                             if (err != null) { error = err; busy = false; return@launch }
                             if (editing == null) vm.repo.addPlaylist(p)

@@ -29,7 +29,18 @@ object StalkerApi {
         return hex.chunked(2).joinToString(":")
     }
 
-    /** "http://host:80/c/" → "http://host:80" (sin /c/, sin / final, con http:// si falta). */
+    /** Lista a partir de lo escrito en el formulario (TV o celular). */
+    fun playlistFromForm(name: String, portal: String, mac: String, epg: String, id: Long = 0): Result<Playlist> {
+        val m = normalizeMac(mac) ?: return Result.failure(IllegalArgumentException("La MAC debe tener 12 caracteres (0-9 y A-F)"))
+        return Result.success(
+            Playlist(
+                id = id, name = name.trim().ifEmpty { "Portal" }, type = PlaylistType.STALKER, url = portal.trim(),
+                username = m, password = "", epgUrl = epg.trim(),
+            )
+        )
+    }
+
+    /** "http://host:80/c/" →"http://host:80" (sin /c/, sin / final, con http:// si falta). */
     fun rootOf(portal: String): String {
         var s = portal.trim()
         if (!s.contains("://")) s = "http://$s"

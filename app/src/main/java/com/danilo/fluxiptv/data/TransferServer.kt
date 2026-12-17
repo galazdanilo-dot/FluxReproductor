@@ -78,6 +78,9 @@ class TransferServer(private val app: FluxApp, private val onEvent: (String) -> 
                         url = form["url"].orEmpty().trim(), epgUrl = form["epg"].orEmpty().trim(),
                     )
                 )
+                "/portal" -> StalkerApi.playlistFromForm(
+                    form["name"].orEmpty(), form["portal"].orEmpty(), form["mac"].orEmpty(), form["epg"].orEmpty(),
+                ).fold({ addPlaylist(it) }, { page("❌ MAC inválida", it.message ?: "", back = true) })
                 "/tmdb" -> {
                     val key = form["key"].orEmpty().trim()
                     val err = if (key.isBlank()) "Pega la clave" else Tmdb.test(key)
@@ -174,6 +177,14 @@ class TransferServer(private val app: FluxApp, private val onEvent: (String) -> 
           <form method='post' action='/m3u'>
             <input name='name' placeholder='Nombre (opcional)'>
             <input name='url' placeholder='URL de la lista M3U' required autocapitalize='off'>
+            <input name='epg' placeholder='URL de EPG XMLTV (opcional)' autocapitalize='off'>
+            <button>Agregar a la TV</button>
+          </form></details>
+        <details><summary>Portal (MAC)</summary>
+          <form method='post' action='/portal'>
+            <input name='name' placeholder='Nombre (opcional)'>
+            <input name='portal' placeholder='Dirección del portal (http://dominio.com/c/)' required autocapitalize='off'>
+            <input name='mac' placeholder='MAC (00:1A:79:…)' required autocapitalize='characters' autocomplete='off'>
             <input name='epg' placeholder='URL de EPG XMLTV (opcional)' autocapitalize='off'>
             <button>Agregar a la TV</button>
           </form></details>

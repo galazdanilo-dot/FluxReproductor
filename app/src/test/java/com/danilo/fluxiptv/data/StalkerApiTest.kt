@@ -106,4 +106,15 @@ class StalkerApiTest {
         assertEquals(1815136320L, StalkerApi.expirySeconds("2027-07-09 12:32:00", utc))
         assertNull(StalkerApi.expirySeconds("Unlimited", utc))
     }
+
+    @Test fun formBuildsStalkerPlaylist() {
+        val p = StalkerApi.playlistFromForm("", " http://portal.test/c/ ", "001a79000001", "").getOrThrow()
+        assertEquals("00:1A:79:00:00:01", p.username)
+        assertEquals("", p.password)
+        assertEquals(PlaylistType.STALKER, p.type)
+        assertEquals("http://portal.test/c/", p.url)
+        assertEquals("Portal", p.name)
+        val bad = StalkerApi.playlistFromForm("x", "http://portal.test/c/", "001A79", "")
+        assertEquals("La MAC debe tener 12 caracteres (0-9 y A-F)", bad.exceptionOrNull()?.message)
+    }
 }

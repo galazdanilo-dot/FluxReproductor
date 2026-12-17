@@ -267,6 +267,12 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
                 SRow("Conexiones", value = conText ?: if (info == null) "consultando…" else "no informa") {}
                 if (info != null) SRow("Vence", value = com.danilo.fluxiptv.data.XtreamApi.expiryText(info.expires)) {}
             }
+            if (cur.type == PlaylistType.STALKER) {
+                val acc by androidx.compose.runtime.produceState<com.danilo.fluxiptv.data.XtreamApi.AuthInfo?>(null, cur.id) {
+                    value = vm.repo.accountInfo(cur)
+                }
+                SRow("Vence", value = acc?.let { com.danilo.fluxiptv.data.XtreamApi.expiryText(it.expires) } ?: "consultando…") {}
+            }
             SRow("Actualizar ahora") {
                 vm.repo.refreshIfNeeded(cur.id, force = true)
                 android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()
