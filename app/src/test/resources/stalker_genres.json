@@ -1,0 +1,28 @@
+{
+ "js": [
+  {
+   "id": "*",
+   "title": "All",
+   "alias": "All",
+   "censored": 0
+  },
+  {
+   "id": "75",
+   "title": "CHiLE",
+   "alias": "chile",
+   "censored": 0
+  },
+  {
+   "id": "135",
+   "title": "LOCALS⭐U S A⭐LOCALES",
+   "alias": "locals⭐u s a⭐locales",
+   "censored": 0
+  },
+  {
+   "id": "231",
+   "title": "F1&#127937;⭐TODAY⭐ EVENTS",
+   "alias": "f1&#127937;⭐today⭐ events",
+   "censored": 0
+  }
+ ]
+}
