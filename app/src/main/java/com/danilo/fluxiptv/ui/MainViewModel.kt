@@ -241,7 +241,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { it.program.start >= dayStart || dayOffset == 0 }
         val hits = candidates(p.id, sportsEpg)
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
-        val events = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) { com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd, store.nameTz(p.id), store.eventShift(p.id), freshEvents(p.id)) }
+        val events = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) { com.danilo.fluxiptv.data.Agenda.events(streams, from, dayStart, dayEnd, store.nameTz(p.id), store.eventShift(p.id), freshEvents(p.id, recentlyPlayed(), dayStart)) }
         // armar la agenda son varias pasadas con expresiones regulares: fuera del hilo de la pantalla
         suspend fun build(h: List<com.danilo.fluxiptv.data.ProgramHit>) = kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             com.danilo.fluxiptv.data.Agenda.build(h, names, blocked)
@@ -859,11 +859,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hits = emptyList<com.danilo.fluxiptv.data.ProgramHit>()
         val tGuide = lap()
         val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
+        val played = recentlyPlayed()
         return kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
             val web = webHits(p, streams, names, now, end) +
                 (if (probable.isEmpty()) emptyList() else webHits(p, streams, names, now, end, probable))
             val tWeb = lap()
-            liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end, store.nameTz(p.id), store.eventShift(p.id), freshEvents(p.id)) +
+            liveOnly(com.danilo.fluxiptv.data.Agenda.build(hits + com.danilo.fluxiptv.data.Agenda.events(streams, now, todayStart, end, store.nameTz(p.id), store.eventShift(p.id), freshEvents(p.id, played, todayStart)) +
                 web, names, blocked), webCovers(now, end)).also {
                 android.util.Log.i("FluxBuf", "tu equipo ${p.name.trim()}: ${streams.size} canales ${tStreams} ms · página ${tWeb - tGuide} ms · armar ${lap() - tWeb} ms")
             }
@@ -874,7 +875,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Filtro de canales-evento con la hora sola: solo los que aparecieron hace poco (un canal que la lista nunca
      * borró parece de hoy). Anota los que ve para la próxima vez.
      */
-    private fun freshEvents(pid: Long): (String) -> Boolean {
+    private fun freshEvents(pid: Long, played: List<com.danilo.fluxiptv.data.Leagues.Game> = emptyList(), dayStart: Long = 0L): (String) -> Boolean {
         val now = System.currentTimeMillis()
         val seen = store.eventSeen(pid)
         val keys = java.util.Collections.synchronizedList(ArrayList<String>())
@@ -882,8 +883,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return { key ->
             keys += key
             if (!saved) { saved = true; viewModelScope.launch { kotlinx.coroutines.delay(5_000); store.setEventSeen(pid, store.eventSeen(pid).record(keys.toList(), now)) } }
-            seen.fresh(key, now)
+            seen.fresh(key, now) && !(played.isNotEmpty() &&
+                com.danilo.fluxiptv.data.Agenda.playedEarlier(key.substringAfter('|'), now, played, dayStart).also {
+                    if (it) android.util.Log.i("FluxBuf", "canal-evento de un partido ya jugado: ${key.substringAfter('|')}")
+                })
         }
+    }
+
+    @Volatile private var playedMemo: Pair<Long, List<com.danilo.fluxiptv.data.Leagues.Game>>? = null
+
+    /** Partidos de ESPN desde 2 días antes hasta mañana, para descartar canales-evento de partidos ya jugados. */
+    private suspend fun recentlyPlayed(): List<com.danilo.fluxiptv.data.Leagues.Game> {
+        val now = System.currentTimeMillis()
+        playedMemo?.let { (at, l) -> if (now - at < 30 * 60_000L) return l }
+        val today0 = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val l = try {
+            com.danilo.fluxiptv.data.Leagues.allGames(today0 - 2 * 86_400_000L, today0 + 2 * 86_400_000L)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        if (l.isNotEmpty()) playedMemo = now to l
+        return l
     }
 
     /** Pedido de abrir "Agregar lista" desde una pantalla que no la tiene a mano (Inicio) */

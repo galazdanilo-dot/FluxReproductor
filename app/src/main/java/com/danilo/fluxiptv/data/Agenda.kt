@@ -291,6 +291,34 @@ object Agenda {
 
     fun sameTeams(x: String, y: String): Boolean = teamsOrder(x, y) != 0
 
+    // palabras que comparten equipos distintos («Murray State» / «Ohio State»): no bastan para decir que es el mismo
+    private val looseWords = setOf("state", "saint", "university", "college", "north", "south", "east", "west",
+        "central", "northern", "southern", "eastern", "western")
+    private fun strictHit(p: Set<String>, q: Set<String>) = p.any { it in q && it !in looseWords }
+
+    /**
+     * Mismo partido, sin parecidos: cada lado comparte una palabra propia del equipo. Para ocultar un canal
+     * ([playedEarlier]) no sirve [sameTeams], que junta «Murray State vs Indiana State» con «Ohio State vs Indiana».
+     */
+    fun sameTeamsStrict(x: String, y: String): Boolean {
+        val (a1, a2) = teamsCached(x) ?: return false
+        val (b1, b2) = teamsCached(y) ?: return false
+        return (strictHit(a1, b1) && strictHit(a2, b2)) || (strictHit(a1, b2) && strictHit(a2, b1))
+    }
+
+    /**
+     * Un canal-evento con la hora sola es de un partido que esos equipos ya jugaron otro día (antes de
+     * [dayStart], terminado según ESPN) y ese día no vuelven a jugar: la lista no lo borró y la hora sola lo hacía parecer de hoy (Xdgo 18/12/2026:
+     * «⚽ 2:00 PM | Real Ávila vs Real Madrid», jugado el 17/12).
+     */
+    fun playedEarlier(name: String, now: Long, games: List<Leagues.Game>, dayStart: Long): Boolean {
+        val title = EventName.parse(name, now)?.title ?: name
+        fun same(g: Leagues.Game) = g.home.any { h -> g.away.any { a -> sameTeamsStrict("$h vs $a", title) } }
+        // vuelven a jugar ese día (NBA 18/12/2026: Lakers y Timberwolves el 16 y el 18): el canal es de hoy
+        if (games.any { it.start >= dayStart && it.start < dayStart + 86_400_000L && same(it) }) return false
+        return games.any { it.start < dayStart && it.done && same(it) }
+    }
+
     /**
      * Junta los partidos de varias listas (la primera es la que está en uso): el mismo partido queda una
      * sola vez con los canales de todas. Mismo partido = mismos equipos a ±3 h: la guía de una lista puede
