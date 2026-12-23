@@ -37,4 +37,17 @@ class MovieVersionsTest {
         val found = listOf(m(2, "b", "Dune 2"), m(3, "c", "Dune 2 720p"))
         assertEquals(listOf("3:c", "2:b", "1:a"), ids(CrossCatalog.orderVersions(found, opened, order, ::q)))
     }
+
+    private fun sr(pid: Long, id: String, name: String) =
+        Stream(pid, Kind.SERIES, id, name, null, "c", null, null, 1, 0, null, null, null, null, 0)
+
+    @Test fun bestOfTitleWorksForSeriesToo() {
+        val l = listOf(sr(1, "a", "The Bear"), sr(2, "b", "The Bear 4K"), sr(3, "c", "The Bear 1080p"))
+        assertEquals("2:b", ids(listOf(CrossCatalog.best(l, ::q)!!)).single())
+    }
+
+    @Test fun bestKeepsMyListsOrderOnTies() {
+        val l = listOf(sr(2, "b", "The Bear"), sr(1, "a", "The Bear"))
+        assertEquals("2:b", ids(listOf(CrossCatalog.best(l, ::q)!!)).single())
+    }
 }

@@ -14,8 +14,13 @@ calidad e idioma, y elegir cuál reproducir sin salir a buscarla.
 - Búsqueda y Tendencias de Inicio: una película abre la ficha directo con la mejor versión marcada (ya no
   pasa por «¿Dónde verla?»). Las series siguen con la ventana.
 
+## Series (agregado el mismo día)
+- La misma fila en la ficha de una serie. Elegir otra versión abre la serie desde esa lista: temporadas y
+  episodios se recargan (cada lista tiene los suyos; p. ej. una con 3 temporadas y otra con 4).
+- Calidad solo por el nombre (una serie no tiene un archivo que leer).
+- Búsqueda y Tendencias abren la ficha de la serie directo con la mejor versión; «¿Dónde verla?» ya no se usa.
+
 ## No
-- Series (los episodios van por lista): paso aparte.
 - La lista maestra no se recorre (sus títulos son copias).
 
 ## Enfoques

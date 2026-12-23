@@ -1195,7 +1195,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 SeriesUi.Ready(repo.seriesInfo(p, s.streamId))
             } catch (e: Exception) {
                 SeriesUi.Error(com.danilo.fluxiptv.data.Repository.friendly(e))
-            }
+            }.takeIf { seriesOpen.value === s } ?: return@launch   // se cambió de versión antes de que llegara
         }
     }
 

@@ -140,26 +140,25 @@ object CrossCatalog {
         (listOf(opened) + found).distinctBy { "${it.playlistId}:${it.streamId}" }
             .sortedWith(compareBy<Stream>({ qualityRank(quality(it)) }, { listOrder[it.playlistId] ?: 99 }))
 
-    /** La misma película en todas las listas (por nombre limpio), para elegir versión en la ficha */
+    /** La mejor versión de un título: la de mejor calidad conocida; a igual calidad, la primera (orden de "Mis listas") */
+    fun best(sources: List<Stream>, quality: (Stream) -> String?): Stream? = sources.minByOrNull { qualityRank(quality(it)) }
+
+    /** La misma película o serie en todas las listas (por nombre limpio), para elegir versión en la ficha */
     suspend fun versionsOf(vm: MainViewModel, s: Stream): List<Stream> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
         val key = matchKey(s.name)
         if (key.isEmpty()) return@withContext listOf(s)
         val pls = lists(vm)
         val order = pls.withIndex().associate { (i, p) -> p.id to i }
         val found = pls.flatMap { p ->
-            val ids = indexOf(vm, p.id, Kind.MOVIE)[key].orEmpty()
-            if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(p.id, Kind.MOVIE, ids)
+            val ids = indexOf(vm, p.id, s.kind)[key].orEmpty()
+            if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(p.id, s.kind, ids)
         }.filter { visible(vm, it) }
         orderVersions(found, s, order, ::knownQuality)
     }
 
-    /**
-     * Un título de la búsqueda o de Tendencias: una película abre la ficha con su mejor versión (ahí se elige
-     * otra); una serie pasa por «¿Dónde verla?» (los episodios van por lista)
-     */
+    /** Un título de la búsqueda o de Tendencias: abre la ficha con su mejor versión (ahí se elige otra) */
     fun openTitle(vm: MainViewModel, g: TitleGroup) {
-        if (g.kind == Kind.MOVIE && g.sources.isNotEmpty()) vm.openMovie(g.sources.minBy { qualityRank(knownQuality(it)) })
-        else vm.picker.value = g
+        best(g.sources, ::knownQuality)?.let { open(vm, it) }
     }
 
     fun open(vm: MainViewModel, s: Stream) { if (s.kind == Kind.SERIES) vm.openSeries(s) else vm.openMovie(s) }

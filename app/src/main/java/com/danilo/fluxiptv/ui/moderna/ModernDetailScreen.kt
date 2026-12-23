@@ -123,10 +123,12 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
     val seasons = ready?.info?.seasons.orEmpty()
     val next = remember(seasons, progress) { DetailModel.nextEpisode(seasons, progress) }
     val playFocus = remember { FocusRequester() }
-    // películas: la misma en otras listas; «Reproducir» usa la elegida (al llegar, la que se abrió)
+    // el mismo título en otras listas. Película: «Reproducir» usa la elegida (al llegar, la que se abrió).
+    // Serie: elegir otra versión la abre desde esa lista (temporadas y episodios son de cada lista)
     var chosen by remember(s) { mutableStateOf(s) }
-    val versions by produceState(listOf(s), s) {
-        if (!series) value = runCatching { CrossCatalog.versionsOf(vm, s) }.getOrDefault(listOf(s))
+    // por nombre limpio: al cambiar de versión de una serie la fila no se vacía ni parpadea
+    val versions by produceState(listOf(s), com.danilo.fluxiptv.ui.matchKey(s.name), s.kind) {
+        value = runCatching { CrossCatalog.versionsOf(vm, s) }.getOrDefault(listOf(s))
     }
     val chosenProgress by remember(chosen.playlistId) { vm.progressOf(chosen.playlistId) }.collectAsState(emptyMap())
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { playFocus.requestFocus() } }
@@ -207,14 +209,14 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 val fav = s.streamId in favIds
                 DetailButton(if (fav) "★  Favorito" else "☆  Favorito") { vm.toggleFavorite(s) { } }
             }
-            if (!series && versions.size > 1) {
+            if (versions.size > 1) {
                 Header("Versiones")
                 val names = remember(versions) { vm.playlists.value.orEmpty().associate { it.id to it.name } }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(versions, key = { "${it.playlistId}:${it.streamId}" }) { v ->
                         VersionCard(vm, v, names[v.playlistId] ?: "Lista",
                             selected = v.playlistId == chosen.playlistId && v.streamId == chosen.streamId) {
-                            chosen = v
+                            if (series) { if (v != s) vm.openSeries(v) } else chosen = v
                             runCatching { playFocus.requestFocus() }
                         }
                     }
@@ -290,7 +292,10 @@ internal fun DetailButton(text: String, primary: Boolean = false, modifier: Modi
 @Composable
 private fun VersionCard(vm: MainViewModel, v: Stream, list: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val q by produceState(knownQuality(v), v.playlistId, v.streamId) { probeQuality(vm, v)?.let { value = it } }
+    // de una serie no hay un archivo que leer: solo la calidad que diga el nombre
+    val q by produceState(knownQuality(v), v.playlistId, v.streamId) {
+        if (v.kind == Kind.MOVIE) probeQuality(vm, v)?.let { value = it }
+    }
     val tags = remember(v.name) { CrossCatalog.versionTags(v.name) }
     FocusBox(onClick = onClick, shape = shape) { focused ->
         val fg = if (focused) ModernColors.OnFocused else Color.White
