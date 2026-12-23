@@ -1,6 +1,7 @@
 package com.danilo.fluxiptv.ui.moderna
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +54,10 @@ import com.danilo.fluxiptv.data.Stream
 import com.danilo.fluxiptv.data.Tmdb
 import com.danilo.fluxiptv.data.XtreamApi
 import com.danilo.fluxiptv.player.PlayerActivity
+import com.danilo.fluxiptv.ui.CrossCatalog
 import com.danilo.fluxiptv.ui.FocusBox
+import com.danilo.fluxiptv.ui.knownQuality
+import com.danilo.fluxiptv.ui.probeQuality
 import com.danilo.fluxiptv.ui.Logo
 import com.danilo.fluxiptv.ui.MainViewModel
 import com.danilo.fluxiptv.ui.PosterCard
@@ -119,6 +123,12 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
     val seasons = ready?.info?.seasons.orEmpty()
     val next = remember(seasons, progress) { DetailModel.nextEpisode(seasons, progress) }
     val playFocus = remember { FocusRequester() }
+    // películas: la misma en otras listas; «Reproducir» usa la elegida (al llegar, la que se abrió)
+    var chosen by remember(s) { mutableStateOf(s) }
+    val versions by produceState(listOf(s), s) {
+        if (!series) value = runCatching { CrossCatalog.versionsOf(vm, s) }.getOrDefault(listOf(s))
+    }
+    val chosenProgress by remember(chosen.playlistId) { vm.progressOf(chosen.playlistId) }.collectAsState(emptyMap())
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { playFocus.requestFocus() } }
     // la pantalla se desliza (reparto, "Más como esta"): en los botones se vuelve arriba para que se vea el
     // título (si no, al llegar o al volver de abajo el nombre quedaba fuera de la pantalla)
@@ -185,9 +195,9 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 },
             ) {
                 val label = if (series) DetailModel.seriesLabel(next, next?.let { progress["ep:${it.id}"] })
-                else DetailModel.movieLabel(progress["${s.kind}:${s.streamId}"])
+                else DetailModel.movieLabel(chosenProgress["${chosen.kind}:${chosen.streamId}"])
                 DetailButton(label, primary = true, modifier = Modifier.focusRequester(playFocus)) {
-                    if (!series) PlayerActivity.startStream(ctx, s, s.categoryId) else next?.let { playEpisode(it) }
+                    if (!series) PlayerActivity.startStream(ctx, chosen, chosen.categoryId) else next?.let { playEpisode(it) }
                 }
                 meta?.trailerKey?.let { k ->
                     var show by remember { mutableStateOf(false) }
@@ -196,6 +206,19 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 }
                 val fav = s.streamId in favIds
                 DetailButton(if (fav) "★  Favorito" else "☆  Favorito") { vm.toggleFavorite(s) { } }
+            }
+            if (!series && versions.size > 1) {
+                Header("Versiones")
+                val names = remember(versions) { vm.playlists.value.orEmpty().associate { it.id to it.name } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    items(versions, key = { "${it.playlistId}:${it.streamId}" }) { v ->
+                        VersionCard(vm, v, names[v.playlistId] ?: "Lista",
+                            selected = v.playlistId == chosen.playlistId && v.streamId == chosen.streamId) {
+                            chosen = v
+                            runCatching { playFocus.requestFocus() }
+                        }
+                    }
+                }
             }
             if (series) {
                 Spacer(Modifier.height(26.dp))
@@ -260,6 +283,38 @@ internal fun DetailButton(text: String, primary: Boolean = false, modifier: Modi
                 .background(if (f) ModernColors.SurfaceFocused else if (primary) Color(0x40FFFFFF) else Color(0x24FFFFFF))
                 .padding(horizontal = 22.dp, vertical = 12.dp),
         )
+    }
+}
+
+/** Una versión de la película: lista, calidad (se lee del archivo si el nombre no la dice) e idioma */
+@Composable
+private fun VersionCard(vm: MainViewModel, v: Stream, list: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    val q by produceState(knownQuality(v), v.playlistId, v.streamId) { probeQuality(vm, v)?.let { value = it } }
+    val tags = remember(v.name) { CrossCatalog.versionTags(v.name) }
+    FocusBox(onClick = onClick, shape = shape) { focused ->
+        val fg = if (focused) ModernColors.OnFocused else Color.White
+        Column(
+            Modifier.widthIn(min = 150.dp, max = 240.dp).clip(shape)
+                .background(if (focused) ModernColors.SurfaceFocused else if (selected) Color(0x40FFFFFF) else Color(0x1AFFFFFF))
+                .then(if (selected && !focused) Modifier.border(2.dp, ModernColors.Accent, shape) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selected) Text("✓ ", color = if (focused) fg else ModernColors.Accent, fontFamily = ModernFonts.Inter,
+                    fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(list, color = fg, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                q?.let {
+                    Text(it, color = fg, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 8.dp).border(1.5.dp, fg.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp))
+                }
+            }
+            Text(tags.joinToString(" · ").ifEmpty { v.name }, color = if (focused) fg.copy(alpha = 0.75f) else ModernColors.TextDim,
+                fontFamily = ModernFonts.Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp))
+        }
     }
 }
 

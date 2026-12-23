@@ -448,7 +448,7 @@ fun HomeScreen(vm: MainViewModel) {
                 HomeRow("Películas en tendencia", "en todas tus listas · OK: elige dónde verla") {
                     // clave con la posición: dos títulos de TMDB pueden llamarse igual (Mi Box 15/11: cierre por "Cómo robar un banco")
                     items(trendMovies.size, key = { "trm_${it}_" + trendMovies[it].title }) { i -> val g = trendMovies[i]; val k = "trm_$i"
-                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
+                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; CrossCatalog.openTitle(vm, g) } }
                 }
             }
         }
@@ -456,7 +456,7 @@ fun HomeScreen(vm: MainViewModel) {
             if (trendSeries.isNotEmpty()) item(key = "trs") {
                 HomeRow("Series en tendencia", "en todas tus listas · OK: elige dónde verla") {
                     items(trendSeries.size, key = { "trs_${it}_" + trendSeries[it].title }) { i -> val g = trendSeries[i]; val k = "trs_$i"
-                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; vm.picker.value = g } }
+                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; CrossCatalog.openTitle(vm, g) } }
                 }
             }
         }

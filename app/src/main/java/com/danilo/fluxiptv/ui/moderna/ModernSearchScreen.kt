@@ -197,7 +197,7 @@ private fun Results(vm: MainViewModel, q: String) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(list, key = { gk(it) }) { g ->
                             PosterCard(g.sources[0], fav = false, progress = null,
-                                onOpen = { open(gk(g)); vm.picker.value = g }, onFav = { vm.toggleFavorite(it) { } },
+                                onOpen = { open(gk(g)); com.danilo.fluxiptv.ui.CrossCatalog.openTitle(vm, g) }, onFav = { vm.toggleFavorite(it) { } },
                                 modifier = mark(gk(g)).width(posterW()))
                         }
                     }
