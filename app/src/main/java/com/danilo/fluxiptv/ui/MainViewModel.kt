@@ -558,36 +558,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .edit().putLong("snooze", System.currentTimeMillis()).apply()
     }
 
-    /** [manual] = el usuario tocó "Buscar actualización" (muestra "ya está al día") */
+    /** «Más tarde»: esta versión se vuelve a ofrecer al día siguiente */
+    fun snoozeUpdate() {
+        update.value?.let { com.danilo.fluxiptv.data.Updater.snooze(getApplication(), it) }
+        update.value = null
+    }
+
+    private var updateJob: kotlinx.coroutines.Job? = null
+
+    /** [manual] = el usuario tocó "Versión" en Ajustes (muestra "ya tienes la última") */
     fun checkUpdates(manual: Boolean) {
-        val url = settings.value.updateUrl.ifBlank { com.danilo.fluxiptv.data.Updater.DEFAULT_URL }
-        // Flux 2 no tiene repositorio de versiones propio: se mira si cambió el APK publicado en MediaFire
-        if (!com.danilo.fluxiptv.data.Updater.ENABLED || url.isBlank()) {
-            val ctx = getApplication<android.app.Application>()
-            val sp = ctx.getSharedPreferences("mfupdate_ui", android.content.Context.MODE_PRIVATE)
-            viewModelScope.launch {
-                val newer = try { com.danilo.fluxiptv.data.MediaFireUpdate.check(ctx, force = manual) } catch (e: Exception) {
-                    if (manual) updateMsg.value = com.danilo.fluxiptv.data.Repository.friendly(e); return@launch
-                }
-                when {
-                    // «Más tarde»: se vuelve a avisar al día siguiente
-                    newer && (manual || System.currentTimeMillis() - sp.getLong("snooze", 0) > 24 * 3_600_000L) -> newVersion.value = true
-                    !newer && manual -> updateMsg.value = "Ya tienes la última versión"
-                }
-            }
-            return
-        }
-        val sp = getApplication<android.app.Application>().getSharedPreferences("flux", android.content.Context.MODE_PRIVATE)
-        if (!manual && System.currentTimeMillis() - sp.getLong("lastUpdCheck", 0) < 12 * 3_600_000L) return
-        viewModelScope.launch {
+        if (update.value != null || updateJob?.isActive == true) return
+        val ctx = getApplication<android.app.Application>()
+        updateJob = viewModelScope.launch {
             try {
-                val info = com.danilo.fluxiptv.data.Updater.check(getApplication(), url)
-                sp.edit().putLong("lastUpdCheck", System.currentTimeMillis()).apply()
-                if (info != null) update.value = info
-                else if (manual) updateMsg.value = "Ya tienes la última versión"
+                val info = com.danilo.fluxiptv.data.Updater.check(ctx, manual)
+                if (info != null) update.value = info else if (manual) updateMsg.value = "Ya tienes la última versión"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) {
-                if (manual) updateMsg.value = com.danilo.fluxiptv.data.Repository.friendly(e)
+                android.util.Log.i("FluxUpdate", "GitHub no respondió: ${e.javaClass.simpleName}: ${e.message}")
+                checkMediaFire(ctx, manual)
             }
+        }
+    }
+
+    /** Respaldo si GitHub no responde: se mira si cambió el APK publicado en MediaFire (se instala con Downloader) */
+    private suspend fun checkMediaFire(ctx: android.app.Application, manual: Boolean) {
+        val sp = ctx.getSharedPreferences("mfupdate_ui", android.content.Context.MODE_PRIVATE)
+        val newer = try { com.danilo.fluxiptv.data.MediaFireUpdate.check(ctx, force = manual) } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { false }
+        when {
+            newer && (manual || System.currentTimeMillis() - sp.getLong("snooze", 0) > 24 * 3_600_000L) -> newVersion.value = true
+            !newer && manual -> updateMsg.value = "No se pudo buscar la versión nueva. Prueba más tarde."
         }
     }
 

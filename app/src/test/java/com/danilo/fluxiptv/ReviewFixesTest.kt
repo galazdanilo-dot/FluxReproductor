@@ -19,8 +19,9 @@ class ReviewFixesTest {
     @Test fun discoveryAcceptsFlux2() = assertTrue(FluxLink.isOwnService("._flux2tv._tcp"))
     @Test fun discoveryRejectsFlux() = assertFalse(FluxLink.isOwnService("._fluxtv._tcp"))
 
-    // ninguna URL guardada puede hacer que Flux 2 ofrezca (e instale) el APK de Flux
-    @Test fun updatesAreOff() = assertFalse(Updater.ENABLED)
+    // Flux 2 nunca ofrece (ni instala) el APK de la otra app, Flux
+    @Test fun otherAppsReleaseIsNotOffered() = assertEquals(null, Updater.parse("""{"tag_name":"v9.0","assets":[
+        {"name":"Flux-Reproductor.apk","browser_download_url":"https://github.com/galazdanilo-dot/FluxIPTV/releases/download/v9.0/Flux-Reproductor.apk","digest":"sha256:${"a".repeat(64)}"}]}"""))
 
     // Guía, Ligas y Favoritos siguen accesibles dentro de su pestaña
     @Test fun liveHoldsGuide() = assertEquals(listOf(Section.LIVE, Section.GUIDE), subSections(ModernTab.LIVE))

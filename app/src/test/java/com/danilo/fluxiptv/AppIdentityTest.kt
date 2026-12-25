@@ -9,5 +9,5 @@ class AppIdentityTest {
     @Test fun remoteServerPortTest() { assertEquals(8794, RemoteServer.PORT) }
     @Test fun deepLinkSchemeTest() { assertEquals("flux2", AppIdentity.DEEP_LINK_SCHEME) }
     @Test fun nsdTypeIsOwn() { assertEquals("_flux2tv._tcp.", AppIdentity.NSD_TYPE) }
-    @Test fun updaterDisabledTest() { assertEquals("", Updater.DEFAULT_URL) }
+    @Test fun updatesComeFromOwnRepo() { assertEquals("galazdanilo-dot/FluxReproductor", Updater.REPO) }
 }

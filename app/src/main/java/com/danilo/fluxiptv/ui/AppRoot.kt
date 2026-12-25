@@ -86,10 +86,15 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     val crashCtx = androidx.compose.ui.platform.LocalContext.current
     var showCrash by remember { mutableStateOf(com.danilo.fluxiptv.data.CrashLog.pending(crashCtx)) }
     if (showCrash) CrashDialog { showCrash = false; com.danilo.fluxiptv.data.CrashLog.markSeen(crashCtx) }
-    // actualizaciones: revisa al abrir (máx. cada 12 h)
-    androidx.compose.runtime.LaunchedEffect(Unit) { vm.checkUpdates(manual = false) }
+    // actualizaciones: al abrir y cada hora con la app a la vista (a GitHub se le pregunta cada 6 h como máximo)
+    val updOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.LaunchedEffect(updOwner) {
+        updOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) { vm.checkUpdates(manual = false); kotlinx.coroutines.delay(3_600_000L) }
+        }
+    }
     val upd by vm.update.collectAsState()
-    upd?.let { UpdateDialog(it) { vm.update.value = null } }
+    upd?.let { UpdateDialog(it, onLater = { vm.snoozeUpdate() }) }
     val newVer by vm.newVersion.collectAsState()
     if (newVer) NewVersionDialog(onLater = { vm.snoozeNewVersion() })
     // aviso de partido con la app abierta (en la TV la notificación no siempre se ve)

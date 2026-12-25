@@ -99,15 +99,6 @@ class TransferServer(private val app: FluxApp, private val onEvent: (String) -> 
                         page("✅ Clave guardada", "Ya puedes buscar subtítulos en español: en una película, OK → Audio y subt.")
                     } else page("❌ La clave no funcionó", err, back = true)
                 }
-                "/update" -> {
-                    if (!Updater.ENABLED) page("Actualizaciones desactivadas", "Flux Reproductor no busca versiones nuevas.", back = true)
-                    else {
-                        val url = form["url"].orEmpty().trim()
-                        app.prefs.update { it.copy(updateUrl = url) }
-                        onEvent("URL de actualizaciones guardada")
-                        page("✅ Guardado", "La TV revisará actualizaciones en esa dirección.")
-                    }
-                }
                 "/import" -> try {
                     val n = ConfigTransfer.import(app, form["code"].orEmpty())
                     onEvent("Configuración importada ($n listas)")
@@ -198,11 +189,6 @@ class TransferServer(private val app: FluxApp, private val onEvent: (String) -> 
           <form method='post' action='/subs'>
             <p class='dim'>Gratis en opensubtitles.com → tu perfil → "API consumers" → crea una clave y cópiala aquí.</p>
             <input name='key' placeholder='Clave API de OpenSubtitles' required autocapitalize='off' autocomplete='off'>
-            <button>Guardar en la TV</button>
-          </form></details>
-        <details><summary>URL de actualizaciones (version.json)</summary>
-          <form method='post' action='/update'>
-            <input name='url' placeholder='https://raw.githubusercontent.com/…/version.json' autocapitalize='off'>
             <button>Guardar en la TV</button>
           </form></details>
         <details><summary>Pegar configuración de otro equipo</summary>

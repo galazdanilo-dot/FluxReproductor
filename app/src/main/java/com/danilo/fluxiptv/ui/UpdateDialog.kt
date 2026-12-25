@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,7 +25,7 @@ import com.danilo.fluxiptv.data.Updater
 import kotlinx.coroutines.launch
 
 @Composable
-fun UpdateDialog(info: Updater.Info, onDismiss: () -> Unit) {
+fun UpdateDialog(info: Updater.Info, onLater: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Float?>(null) }
@@ -32,27 +33,49 @@ fun UpdateDialog(info: Updater.Info, onDismiss: () -> Unit) {
     var needsPermission by remember { mutableStateOf(false) }
 
     fun start() {
-        if (!Updater.canInstall(ctx)) { needsPermission = true; Updater.openInstallPermission(ctx); return }
+        if (progress != null) return
+        if (!Updater.canInstall(ctx)) {
+            needsPermission = true
+            if (!Updater.openInstallPermission(ctx)) error = "Este equipo no deja abrir el permiso desde aquí. Actívalo en Ajustes de Android → Aplicaciones."
+            return
+        }
+        needsPermission = false
         progress = 0f; error = null
         scope.launch {
             try {
                 val apk = Updater.download(ctx, info) { progress = it }
                 Updater.install(ctx, apk)
-                onDismiss()
+                // si se cancela en el instalador, el aviso sigue aquí para intentarlo otra vez
+                progress = null
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) {
                 error = Repository.friendly(e); progress = null
             }
         }
     }
 
+    // al volver de dar el permiso sigue sola
+    var resumed by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        resumed++
+        if (needsPermission && Updater.canInstall(ctx)) start()
+        onPauseOrDispose { }
+    }
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    // los botones se quitan durante la descarga: al volver del instalador o tras un error hay que marcar uno otra vez
+    androidx.compose.runtime.LaunchedEffect(progress == null, resumed) {
+        if (progress == null) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
+    }
+
     AlertDialog(
-        onDismissRequest = { if (progress == null) onDismiss() },
+        onDismissRequest = { if (progress == null) onLater() },
         containerColor = FluxColors.Surface,
         title = { Text("Nueva versión ${info.versionName}", fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 Text("Tienes la ${Updater.currentVersionName(ctx)}.", color = FluxColors.TextDim, fontSize = 13.sp)
-                if (info.notes.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(info.notes, color = FluxColors.Text, fontSize = 14.sp) }
+                if (info.notes.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(info.notes, color = FluxColors.Text, fontSize = 14.sp,
+                    maxLines = 8, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 progress?.let {
                     Spacer(Modifier.height(12.dp))
                     Text("Descargando… ${(it * 100).toInt()}%", color = FluxColors.Accent, fontSize = 13.sp)
@@ -60,14 +83,14 @@ fun UpdateDialog(info: Updater.Info, onDismiss: () -> Unit) {
                 }
                 if (needsPermission) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Activa \"Permitir de esta fuente\" para Flux Reproductor, vuelve y toca Actualizar otra vez.",
+                    Text("Solo la primera vez: activa el permiso para Flux Reproductor y vuelve con Atrás. La descarga empieza sola.",
                         color = FluxColors.Good, fontSize = 13.sp)
                 }
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = FluxColors.Live, fontSize = 13.sp) }
             }
         },
-        confirmButton = { if (progress == null) TvButton(onClick = { start() }) { Text("Actualizar") } },
-        dismissButton = { if (progress == null) TvButton(onClick = onDismiss) { Text("Más tarde") } },
+        confirmButton = { if (progress == null) TvButton(onClick = { start() }, modifier = Modifier.focusRequester(first)) { Text("Actualizar") } },
+        dismissButton = { if (progress == null) TvButton(onClick = onLater) { Text("Más tarde") } },
     )
 }
 
