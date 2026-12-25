@@ -202,7 +202,7 @@ class TransferServer(private val app: FluxApp, private val onEvent: (String) -> 
 
     private fun shell(content: String) = """
         <!doctype html><html lang='es'><head><meta charset='utf-8'>
-        <meta name='viewport' content='width=device-width,initial-scale=1'><title>Flux Reproductor</title>
+        <meta name='viewport' content='width=device-width,initial-scale=1'><title>${com.danilo.fluxiptv.AppIdentity.NAME}</title>
         <style>
           body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#05060a;color:#f3f6fc}
           h1{font-size:22px;background:linear-gradient(90deg,#00d4ff,#8b5cf6);-webkit-background-clip:text;color:transparent}

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.danilo.fluxiptv.ui.leaveWithRemote
+import com.danilo.fluxiptv.ui.nextOnDone
 import com.danilo.fluxiptv.ui.FocusBox
 import com.danilo.fluxiptv.ui.Perf
 import com.danilo.fluxiptv.ui.isWide
@@ -149,7 +151,7 @@ fun SText(
 
 /** @param onSave devuelve un error para mostrar, o null si se guardó */
 @Composable
-fun TextDialog(title: String, initial: String, fieldLabel: String, note: String?, onDismiss: () -> Unit, onSave: suspend (String) -> String?) {
+fun TextDialog(title: String, initial: String, fieldLabel: String, note: String?, onDismiss: () -> Unit, action: String = "Guardar", onSave: suspend (String) -> String?) {
     var text by remember { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -160,12 +162,12 @@ fun TextDialog(title: String, initial: String, fieldLabel: String, note: String?
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
         OutlinedTextField(
             value = text, onValueChange = { text = it; error = null }, singleLine = true, label = { Text(fieldLabel) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp).leaveWithRemote(), keyboardActions = nextOnDone(),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ModernColors.Accent, cursorColor = ModernColors.Accent,
                 focusedTextColor = Color.White, unfocusedTextColor = Color.White),
         )
         error?.let { Text(it, color = ModernColors.Live, fontFamily = ModernFonts.Inter, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp)) }
-        SRow(if (busy) "Guardando…" else "Guardar") {
+        SRow(if (busy) "Un momento…" else action) {
             if (busy) return@SRow
             busy = true
             scope.launch {

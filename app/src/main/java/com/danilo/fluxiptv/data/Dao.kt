@@ -192,6 +192,13 @@ interface LibraryDao {
     @Query("DELETE FROM favorites WHERE playlistId = :p")
     suspend fun deleteAllFavorites(p: Long)
 
+    @Query("SELECT * FROM favorites WHERE profileId = :prof ORDER BY addedAt")
+    suspend fun allFavorites(prof: Long): List<Favorite>
+
+    /** Ids de todo lo de una lista (para reconocer lo que llega de otro equipo). Fuera del hilo principal */
+    @Query("SELECT streamId FROM streams WHERE playlistId = :p")
+    fun allIds(p: Long): List<String>
+
     @Query("SELECT * FROM favorites WHERE playlistId = :p AND profileId = :prof ORDER BY addedAt")
     suspend fun favoritesOf(p: Long, prof: Long = 0): List<Favorite>
 }
@@ -316,6 +323,9 @@ interface EpgDao {
 interface ProgressDao {
     @Upsert
     suspend fun save(p: WatchProgress)
+
+    @Query("SELECT * FROM progress")
+    suspend fun everything(): List<WatchProgress>
 
     @Query("SELECT * FROM progress WHERE playlistId = :p AND `key` = :key")
     suspend fun get(p: Long, key: String): WatchProgress?

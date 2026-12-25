@@ -395,6 +395,8 @@ fun BrandLogo(size: Int = 24, modifier: Modifier = Modifier) {
         LogoMark((size * 1.35f).toInt())
         androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         Wordmark(size)
+        if (com.danilo.fluxiptv.AppIdentity.FAMILY) Text("FAMILIA", color = Color(0xFFFF3B8A), fontSize = (size * 0.5f).sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 2.sp, modifier = Modifier.padding(start = 4.dp))
     }
 }
 

@@ -195,6 +195,7 @@ private fun ProfilesSection(vm: MainViewModel) {
     SGroup("Perfiles", note = "Cada perfil tiene sus propios favoritos, recientes y «continuar viendo».") {
         Box(Modifier.padding(8.dp)) { ProfilesSettings(vm) }
     }
+    ShareProfiles()
     val tick by vm.store.changes.collectAsState()
     val hasPin = remember(tick) { vm.store.hasPin() }
     val adultOn = remember(tick) { vm.store.adultFilter() }
@@ -524,7 +525,7 @@ private fun InfoSection(vm: MainViewModel, a: SettingsActions) {
     val scope = rememberCoroutineScope()
     var crashOpen by remember { mutableStateOf(false) }
     var keysOpen by remember { mutableStateOf(false) }
-    SGroup("Flux Reproductor", note = "Avisa sola cuando hay una versión nueva.") {
+    SGroup(com.danilo.fluxiptv.AppIdentity.NAME, note = "Avisa sola cuando hay una versión nueva.") {
         SRow("Versión", value = com.danilo.fluxiptv.data.Updater.currentVersionName(ctx) + " · OK para buscar otra") { vm.checkUpdates(manual = true) }
         SRow("Botones del control", chevron = true) { keysOpen = true }
         SRow("Informe de errores", chevron = true) { crashOpen = true }
@@ -536,7 +537,7 @@ private fun InfoSection(vm: MainViewModel, a: SettingsActions) {
             scope.launch {
                 val code = com.danilo.fluxiptv.data.ConfigTransfer.export(ctx.applicationContext as com.danilo.fluxiptv.FluxApp)
                 ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("Flux Reproductor", code))
+                    .setPrimaryClip(android.content.ClipData.newPlainText(com.danilo.fluxiptv.AppIdentity.NAME, code))
                 android.widget.Toast.makeText(ctx, "Configuración copiada. Pégala en la página de la TV.", android.widget.Toast.LENGTH_LONG).show()
             }
         }

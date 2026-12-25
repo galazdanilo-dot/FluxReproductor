@@ -83,6 +83,16 @@ class UserStore(ctx: Context) {
         else if (m.groupValues[1].toLong() == activeProfile) key.substring(m.value.length) else null
     }
 
+    // ---------------- lo mismo, de un perfil cualquiera (para compartirlo entre equipos)
+    fun keyFor(prof: Long, key: String): String = if (prof == 0L) key else "p$prof|$key"
+    /** Clave sin prefijo si es de ese perfil, o null */
+    fun keyOf(prof: Long, key: String): String? {
+        val m = PROFILE_KEY.find(key)
+        return if ((m?.groupValues?.get(1)?.toLong() ?: 0L) != prof) null else key.substring(m?.value?.length ?: 0)
+    }
+    fun recentsFor(prof: Long, pid: Long): List<String> = sp.getString(recKey(pid, prof), "").orEmpty().split('\n').filter { it.isNotEmpty() }
+    fun setRecentsFor(prof: Long, pid: Long, ids: List<String>) { sp.edit().putString(recKey(pid, prof), ids.take(MAX_RECENTS).joinToString("\n")).apply(); bump() }
+
     // ---------------- minutos vistos por canal (para "Tus más vistos")
     private fun watchKey(pid: Long) = "w_${activeProfile}_$pid"
 
@@ -104,7 +114,7 @@ class UserStore(ctx: Context) {
         watchMap(pid).entries.filter { it.value >= 5 }.sortedByDescending { it.value }.take(n).map { it.key }
 
     // ---------------- recientes (canales en vivo), por perfil
-    private fun recKey(pid: Long) = if (activeProfile == 0L) "rec_$pid" else "rec_${activeProfile}_$pid"
+    private fun recKey(pid: Long, prof: Long = activeProfile) = if (prof == 0L) "rec_$pid" else "rec_${prof}_$pid"
 
     fun recents(pid: Long): List<String> =
         sp.getString(recKey(pid), "").orEmpty().split('\n').filter { it.isNotEmpty() }
@@ -128,6 +138,10 @@ class UserStore(ctx: Context) {
     private fun hash(pin: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(("flux:" + pin).toByteArray())
             .joinToString("") { "%02x".format(it) }
+
+    /** El PIN (ya revuelto) viaja con la cuenta: en una TV nueva lo bloqueado sigue bloqueado */
+    fun pinHash(): String = sp.getString("pin", null).orEmpty()
+    fun setPinHash(h: String) { if (h != pinHash()) { sp.edit().apply { if (h.isEmpty()) remove("pin") else putString("pin", h) }.apply(); bump() } }
 
     fun hasPin(): Boolean = sp.getString("pin", null) != null
 
@@ -245,6 +259,12 @@ class UserStore(ctx: Context) {
         bump()
     }
 
+    /** Todo lo de las categorías de una vez (llega de otro equipo) */
+    fun setCategories(pid: Long, kind: String, hidden: Set<String>, order: List<String>, locked: Set<String>) {
+        sp.edit().putStringSet("hid_${pid}_$kind", hidden).putString("ord_${pid}_$kind", order.joinToString("\n")).putStringSet("lock_${pid}_$kind", locked).apply()
+        bump()
+    }
+
     fun resetCategories(pid: Long, kind: String) {
         sp.edit().remove("hid_${pid}_$kind").remove("ord_${pid}_$kind").apply()
         bump()
@@ -323,14 +343,14 @@ class UserStore(ctx: Context) {
     // ---------------- series: próximo episodio para el Inicio
     data class NextEp(val title: String, val logo: String?, val titles: List<String>, val urls: List<String>, val keys: List<String>)
 
-    fun nextEp(pid: Long): NextEp? = try {
-        val o = org.json.JSONObject(sp.getString("nextEp_${pid}_$activeProfile", null) ?: return null)
+    fun nextEp(pid: Long, prof: Long = activeProfile): NextEp? = try {
+        val o = org.json.JSONObject(sp.getString("nextEp_${pid}_$prof", null) ?: return null)
         fun arr(k: String) = o.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } }
         NextEp(o.getString("t"), o.optString("l").ifBlank { null }, arr("ts"), arr("us"), arr("ks"))
     } catch (_: Exception) { null }
 
-    fun setNextEp(pid: Long, n: NextEp?) {
-        val k = "nextEp_${pid}_$activeProfile"
+    fun setNextEp(pid: Long, n: NextEp?, prof: Long = activeProfile) {
+        val k = "nextEp_${pid}_$prof"
         if (n == null) sp.edit().remove(k).apply()
         else sp.edit().putString(k, org.json.JSONObject()
             .put("t", n.title).put("l", n.logo ?: "")

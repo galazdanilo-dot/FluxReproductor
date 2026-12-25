@@ -60,7 +60,7 @@ class FluxApp : Application(), ImageLoaderFactory {
             private fun isVideo(a: android.app.Activity) =
                 a is com.danilo.fluxiptv.player.PlayerActivity || a is com.danilo.fluxiptv.player.MultiViewActivity
             override fun onActivityStarted(a: android.app.Activity) { if (isVideo(a)) com.danilo.fluxiptv.data.Watching.screens.started() }
-            override fun onActivityStopped(a: android.app.Activity) { if (isVideo(a)) com.danilo.fluxiptv.data.Watching.screens.stopped() }
+            override fun onActivityStopped(a: android.app.Activity) { if (isVideo(a)) { com.danilo.fluxiptv.data.Watching.screens.stopped(); com.danilo.fluxiptv.data.cloud.CloudShare.soon(1_500) } }
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: android.app.Activity) {}
         })
@@ -75,6 +75,7 @@ class FluxApp : Application(), ImageLoaderFactory {
         }
         com.danilo.fluxiptv.data.MemLog.start(this)
         keepWebKeys()
+        com.danilo.fluxiptv.data.cloud.CloudShare.start(this)
     }
 
     /**

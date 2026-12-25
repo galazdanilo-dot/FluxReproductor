@@ -153,14 +153,24 @@ class Repository(
     suspend fun convertToXtream(p: Playlist): String? = withContext(Dispatchers.IO) {
         val x = XtreamApi.asXtream(p) ?: return@withContext "Esta lista no es una cuenta Xtream"
         test(x)?.let { return@withContext it }
+        com.danilo.fluxiptv.data.cloud.CloudShare.listChanging(p.id)
         db.playlists().upsert(x.copy(lastUpdated = 0, lastEpgUpdated = 0))
         refreshIfNeeded(p.id, force = true)
         null
     }
 
-    suspend fun updatePlaylist(p: Playlist) = withContext(Dispatchers.IO) { db.playlists().upsert(p) }
+    suspend fun updatePlaylist(p: Playlist) = withContext(Dispatchers.IO) {
+        com.danilo.fluxiptv.data.cloud.CloudShare.listChanging(p.id)
+        db.playlists().upsert(p)
+    }
 
     suspend fun deletePlaylist(id: Long) = withContext(Dispatchers.IO) {
+        com.danilo.fluxiptv.data.cloud.CloudShare.listChanging(id)
+        dropPlaylist(id)
+    }
+
+    /** Quita la lista de este equipo, sin quitarla de la cuenta */
+    suspend fun dropPlaylist(id: Long) = withContext(Dispatchers.IO) {
         db.withTransaction {
             db.library().deleteAllStreams(id)
             db.library().deleteAllCategories(id)

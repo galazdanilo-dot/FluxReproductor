@@ -12,11 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewFixesTest {
-    // la fila de la pantalla de inicio de Android TV debe abrir Flux 2, no Flux
-    @Test fun tvChannelLinkOpensFlux2() = assertEquals("flux2://home", TvHome.HOME_LINK)
-
-    // "Enviar a la TV" debe encontrar equipos Flux 2 y no los de Flux
-    @Test fun discoveryAcceptsFlux2() = assertTrue(FluxLink.isOwnService("._flux2tv._tcp"))
+    // "Enviar a la TV" no debe encontrar los equipos de la app antigua (los propios: AppIdentityTest de cada edición)
     @Test fun discoveryRejectsFlux() = assertFalse(FluxLink.isOwnService("._fluxtv._tcp"))
 
     // Flux 2 nunca ofrece (ni instala) el APK de la otra app, Flux

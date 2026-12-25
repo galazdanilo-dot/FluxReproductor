@@ -1,8 +1,10 @@
 package com.danilo.fluxiptv
 
-/** Lo que distingue a Flux Reproductor (antes Flux 2) de Flux (antes Flux IPTV) para que ambas convivan en el mismo equipo. */
+/** Lo que distingue a esta edición (Flux Reproductor o Flux Familia) para que convivan en el mismo equipo. Se define en build.gradle.kts */
 object AppIdentity {
-    const val DEEP_LINK_SCHEME = "flux2"
-    const val NSD_TYPE = "_flux2tv._tcp."
-    const val NSD_NAME_PREFIX = "Flux Reproductor · "
+    const val FAMILY = BuildConfig.FAMILY
+    val NAME = if (FAMILY) "Flux Familia" else "Flux Reproductor"
+    const val DEEP_LINK_SCHEME = BuildConfig.SCHEME
+    const val NSD_TYPE = BuildConfig.SERVICE
+    val NSD_NAME_PREFIX = "$NAME · "
 }

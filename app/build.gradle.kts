@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,16 +7,42 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Flux Familia: la identificación del proyecto va en local.properties, fuera del repositorio público
+val cloud = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+
 android {
     namespace = "com.danilo.fluxiptv"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.danilo.fluxiptv2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.31"
+        versionCode = 32
+        versionName = "0.32"
+    }
+
+    // Dos apps con el mismo código. Lo propio de cada una está aquí y en src/publica y src/familia.
+    // La pública va sin las claves de la cuenta: esa parte no existe en ella.
+    flavorDimensions += "edition"
+    productFlavors {
+        fun com.android.build.api.dsl.ApplicationProductFlavor.edition(family: Boolean, scheme: String, service: String, port: Int) {
+            manifestPlaceholders["scheme"] = scheme
+            buildConfigField("boolean", "FAMILY", "$family")
+            buildConfigField("String", "SCHEME", "\"$scheme\"")
+            buildConfigField("String", "SERVICE", "\"$service\"")
+            buildConfigField("int", "PORT", "$port")     // y el siguiente: las dos pueden estar abiertas en la misma TV
+            for ((name, prop) in listOf("FB_KEY" to "flux.fb.key", "FB_PROJECT" to "flux.fb.project", "GOOGLE_TV_ID" to "flux.google.id", "GOOGLE_TV_SECRET" to "flux.google.secret"))
+                buildConfigField("String", name, "\"${if (family) cloud.getProperty(prop, "") else ""}\"")
+        }
+        create("publica") {
+            applicationId = "com.danilo.fluxiptv2"
+            isDefault = true
+            edition(family = false, scheme = "flux2", service = "_flux2tv._tcp.", port = 8794)
+        }
+        create("familia") {
+            applicationId = "com.danilo.fluxfamilia"
+            edition(family = true, scheme = "fluxfamilia", service = "_fluxfamtv._tcp.", port = 8796)
+        }
     }
 
     buildTypes {
@@ -40,7 +68,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 ksp {

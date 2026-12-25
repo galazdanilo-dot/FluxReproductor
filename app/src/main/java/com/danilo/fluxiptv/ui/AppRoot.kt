@@ -73,7 +73,18 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     var diagnosing by remember { mutableStateOf(false) }
     // "¿Quién está viendo?" una vez por sesión si hay varios perfiles
     var profilePicked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val hasManyProfiles = remember { vm.store.profiles().size > 1 }
+    // equipo sin listas: primero se ofrece entrar a la cuenta. Se queda hasta que llegó todo (las listas aparecen antes que los perfiles)
+    val cloud by com.danilo.fluxiptv.data.cloud.CloudShare.status.collectAsState()
+    var welcome by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var skipped by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val noLists = playlists?.isEmpty() == true
+    androidx.compose.runtime.LaunchedEffect(noLists, cloud.busy, cloud.on, cloud.error, playlists == null) {
+        if (playlists == null || cloud.busy) return@LaunchedEffect
+        if (com.danilo.fluxiptv.AppIdentity.FAMILY && !cloud.on) welcome = true     // Flux Familia: siempre con cuenta
+        else if (noLists && !cloud.on && !skipped) welcome = com.danilo.fluxiptv.data.cloud.CloudShare.available
+        else if (welcome && (!noLists || (cloud.on && cloud.error == null))) welcome = false
+    }
+    val hasManyProfiles = remember(welcome) { vm.store.profiles().size > 1 }
 
     val pin by vm.pinPrompt.collectAsState()
     pin?.let { p -> PinDialog(vm.store, p) { vm.pinPrompt.value = null } }
@@ -138,6 +149,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             playlists == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = FluxColors.Accent)
             }
+            welcome -> com.danilo.fluxiptv.ui.moderna.WelcomeScreen { skipped = true; welcome = false }
             !profilePicked && hasManyProfiles && !playlists.isNullOrEmpty() -> {
                 ProfilePickerScreen(vm) { profilePicked = true }
             }
@@ -150,7 +162,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 ReceiveScreen { receiving = false; adding = false }
             }
             playlists!!.isEmpty() || adding || editing != null -> {
-                BackHandler(enabled = playlists!!.isNotEmpty()) { adding = false; editing = null }
+                // sin listas, Atrás vuelve a la pantalla de entrada
+                BackHandler(enabled = playlists!!.isNotEmpty() || (skipped && !cloud.on)) {
+                    adding = false; editing = null
+                    if (playlists!!.isEmpty()) { skipped = false; welcome = true }
+                }
                 AddPlaylistScreen(
                     vm = vm,
                     editing = editing,

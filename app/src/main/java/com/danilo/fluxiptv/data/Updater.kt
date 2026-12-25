@@ -14,14 +14,16 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Actualizaciones sin Play Store: la última versión publicada en el GitHub de Flux Reproductor. Se descarga
+ * Actualizaciones sin Play Store: la última versión publicada en GitHub. Flux Familia no usa la «última», que es la
+ * pública: tiene una publicación propia y fija («familia»), que se reemplaza en cada versión. Se descarga
  * desde la app, se comprueba su huella SHA-256 y se abre el instalador de Android (que siempre pide confirmar).
  * El origen es fijo: ninguna dirección guardada puede hacer que se instale otra app.
  */
 object Updater {
     const val REPO = "galazdanilo-dot/FluxReproductor"
-    private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
-    private const val APK = "Flux-Reproductor.apk"
+    private const val FAMILY_TAG = "familia"
+    private fun latest(family: Boolean) = "https://api.github.com/repos/$REPO/releases/" + if (family) "tags/$FAMILY_TAG" else "latest"
+    private fun apk(family: Boolean) = if (family) "Flux-Familia.apk" else "Flux-Reproductor.apk"
     /** Cada cuánto se pregunta a GitHub */
     private const val EVERY = 6 * 3_600_000L
     private const val SNOOZE = 24 * 3_600_000L
@@ -32,14 +34,16 @@ object Updater {
         ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
 
     /** Respuesta de GitHub; null si no trae el APK de esta app o no se puede comprobar */
-    fun parse(json: String): Info? {
+    fun parse(json: String, family: Boolean = com.danilo.fluxiptv.AppIdentity.FAMILY): Info? {
         val o = JSONObject(json)
+        if ((o.getString("tag_name") == FAMILY_TAG) != family) return null
         val assets = o.optJSONArray("assets") ?: return null
-        val a = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name") == APK } ?: return null
+        val a = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name") == apk(family) } ?: return null
         val url = a.optString("browser_download_url")
         val hash = a.optString("digest").removePrefix("sha256:")
         if (!url.startsWith("https://github.com/$REPO/releases/download/") || hash.length != 64) return null
-        return Info(o.getString("tag_name").removePrefix("v"), url, o.optString("body").trim(), hash)
+        // la familiar lleva la versión en el título: «Flux Familia 0.32»
+        return Info(if (family) o.optString("name").substringAfterLast(' ') else o.getString("tag_name").removePrefix("v"), url, o.optString("body").trim(), hash)
     }
 
     /** "0.27" es más nueva que "0.26" y "0.100" más que "0.99" */
@@ -68,7 +72,7 @@ object Updater {
         val now = System.currentTimeMillis()
         val saved = sp.getString("json", null)
         val json = if (!manual && saved != null && now - sp.getLong("at", 0) in 0 until EVERY) saved
-        else Net.api.newCall(Request.Builder().url(LATEST).header("Accept", "application/vnd.github+json").build()).execute().use { r ->
+        else Net.api.newCall(Request.Builder().url(latest(com.danilo.fluxiptv.AppIdentity.FAMILY)).header("Accept", "application/vnd.github+json").build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("GitHub respondió ${r.code}")
             r.body!!.string()
         }.also { sp.edit().putString("json", it).putLong("at", now).apply() }

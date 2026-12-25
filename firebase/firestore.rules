@@ -1,0 +1,91 @@
+rules_version = '2';
+// Flux Familia. Un «hogar» junta los equipos de una casa; solo sus miembros ven lo que hay dentro, y solo mientras
+// el correo que lo creó siga invitado. Los invitados viven en la base, no aquí: este archivo es público.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    // solo vale un correo comprobado: con clave, cualquiera podría escribir el de otra persona
+    function mail() { return request.auth.token.email.lower(); }
+    function verified() { return signedIn() && request.auth.token.get('email_verified', false) == true && request.auth.token.get('email', '') != ''; }
+    function onList(m) { return exists(/databases/$(db)/documents/invited/$(m)); }
+    function invited() { return verified() && onList(mail()); }
+    function admin() { return invited() && get(/databases/$(db)/documents/invited/$(mail())).data.get('admin', false) == true; }
+    function open(h) { return onList(get(/databases/$(db)/documents/homes/$(h)).data.get('mail', 'nadie')); }
+    function member(h) { return signedIn() && exists(/databases/$(db)/documents/homes/$(h)/members/$(request.auth.uid)) && open(h); }
+    // código vigente de ese mismo hogar
+    function goodCode(h, code) {
+      return code is string && code.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && exists(/databases/$(db)/documents/pairs/$(code))
+        && get(/databases/$(db)/documents/pairs/$(code)).data.home == h
+        && get(/databases/$(db)/documents/pairs/$(code)).data.expires > request.time;
+    }
+    // el que crea el hogar se agrega en la misma escritura
+    function founding(h) {
+      return !exists(/databases/$(db)/documents/homes/$(h))
+        && getAfter(/databases/$(db)/documents/homes/$(h)).data.owner == request.auth.uid;
+    }
+
+    match /homes/{h} {
+      allow get: if member(h);
+      allow create: if invited() && h.size() >= 20
+        && request.resource.data.keys().hasOnly(['owner', 'at', 'mail'])
+        && request.resource.data.mail == mail()
+        && request.resource.data.owner == request.auth.uid
+        && existsAfter(/databases/$(db)/documents/homes/$(h)/members/$(request.auth.uid));
+
+      match /members/{uid} {
+        allow read: if member(h);
+        allow create: if signedIn() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['name', 'at', 'code'])
+          && (founding(h) || goodCode(h, request.resource.data.get('code', '')));
+        allow delete: if member(h);
+      }
+      // listas (con su usuario y clave) y ajustes de la cuenta
+      match /lists/{l} {
+        allow read, delete: if member(h);
+        allow create, update: if member(h) && request.resource.data.size() <= 16;
+      }
+      match /config/{c} {
+        allow read, delete: if member(h);
+        allow create, update: if member(h) && request.resource.data.size() <= 24;
+      }
+      match /profiles/{p} {
+        allow read, delete: if member(h);
+        allow create, update: if member(h) && request.resource.data.size() <= 12;
+        match /{kind}/{id} {
+          allow read, delete: if member(h) && kind in ['progress', 'favorites', 'recents'];
+          allow create, update: if member(h) && kind in ['progress', 'favorites', 'recents']
+            && request.resource.data.size() <= 16;
+        }
+      }
+    }
+
+    // a quién se deja entrar. El que administra se nombra desde la consola: la app no puede dar ni quitar ese permiso
+    match /invited/{m} {
+      allow get: if (verified() && m == mail()) || admin();
+      allow list: if admin();
+      allow create: if admin() && m == m.lower() && m.matches('^[^@ /]+@[^@ /]+[.][^@ /]+$')
+        && request.resource.data.keys().hasOnly(['at']);
+      allow delete: if admin() && resource.data.get('admin', false) != true;
+    }
+
+    // se pide uno por su código exacto; nunca se pueden listar
+    match /pairs/{code} {
+      allow get: if signedIn();
+      allow create: if member(request.resource.data.home)
+        && code.matches('^[A-HJ-NP-Z2-9]{8}$')
+        && request.resource.data.keys().hasOnly(['home', 'expires'])
+        && request.resource.data.expires is timestamp
+        && request.resource.data.expires <= request.time + duration.value(11, 'm');
+      allow delete: if member(resource.data.home);
+    }
+
+    // hogar de quien entra con Google o correo
+    match /accounts/{uid} {
+      allow get, delete: if signedIn() && uid == request.auth.uid;
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['home', 'at'])
+        && existsAfter(/databases/$(db)/documents/homes/$(request.resource.data.home)/members/$(uid));
+    }
+  }
+}

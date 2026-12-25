@@ -62,7 +62,10 @@ fun ProfilePickerScreen(vm: MainViewModel, onPicked: () -> Unit) {
     val tick by vm.store.changes.collectAsState()
     val profiles = remember(tick) { vm.store.profiles() }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) {
+        runCatching { first.requestFocus() }
+        kotlinx.coroutines.delay(350); runCatching { first.requestFocus() }   // si recién se cierra el cuadro de entrar a la cuenta
+    }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,

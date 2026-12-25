@@ -29,6 +29,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -144,15 +147,37 @@ fun AddPlaylistScreen(vm: MainViewModel, editing: Playlist?, canCancel: Boolean,
     }
 }
 
+/** Con el teclado cerrado, arriba y abajo salen del campo. Sin esto el control queda atrapado en él */
 @Composable
-private fun Field(
+internal fun Modifier.leaveWithRemote(): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    return onPreviewKeyEvent { e ->
+        val way = when (e.key) {
+            androidx.compose.ui.input.key.Key.DirectionDown -> androidx.compose.ui.focus.FocusDirection.Down
+            androidx.compose.ui.input.key.Key.DirectionUp -> androidx.compose.ui.focus.FocusDirection.Up
+            else -> return@onPreviewKeyEvent false
+        }
+        e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && focus.moveFocus(way)
+    }
+}
+
+/** El visto del teclado pasa a lo que sigue: otro campo o el botón */
+@Composable
+internal fun nextOnDone(): androidx.compose.foundation.text.KeyboardActions {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    return androidx.compose.foundation.text.KeyboardActions(onDone = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) })
+}
+
+@Composable
+internal fun Field(
     label: String, value: String, kb: KeyboardType = KeyboardType.Text, password: Boolean = false,
     onChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().leaveWithRemote(),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        keyboardActions = nextOnDone(),
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else kb, autoCorrectEnabled = false),
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         colors = OutlinedTextFieldDefaults.colors(

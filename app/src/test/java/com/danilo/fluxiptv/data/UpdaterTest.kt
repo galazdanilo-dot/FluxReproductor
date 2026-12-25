@@ -14,17 +14,27 @@ class UpdaterTest {
            {"name":"notas.txt","browser_download_url":"https://github.com/x"},
            {"name":"$asset","browser_download_url":"$link","digest":$digest}]}"""
 
-    @Test fun readsTheGithubRelease() {
-        assertEquals(Updater.Info("0.27", url, "- Novedad", hash), Updater.parse(release()))
+    private fun parse(json: String) = Updater.parse(json, family = false)
+
+    @Test fun familyHasItsOwnRelease() {
+        val link = "https://github.com/galazdanilo-dot/FluxReproductor/releases/download/familia/Flux-Familia.apk"
+        val json = release("familia", "Flux-Familia.apk", link).replaceFirst("{", "{\"name\":\"Flux Familia 0.33\",")
+        assertEquals(Updater.Info("0.33", link, "- Novedad", hash), Updater.parse(json, family = true))
+        assertNull("la pública no la ofrece", Updater.parse(json, family = false))
+        assertNull("la familiar no ofrece la pública", Updater.parse(release(), family = true))
     }
 
-    @Test fun releaseWithoutTheApkIsIgnored() { assertNull(Updater.parse(release(asset = "otro.zip"))) }
+    @Test fun readsTheGithubRelease() {
+        assertEquals(Updater.Info("0.27", url, "- Novedad", hash), parse(release()))
+    }
+
+    @Test fun releaseWithoutTheApkIsIgnored() { assertNull(parse(release(asset = "otro.zip"))) }
 
     @Test fun apkFromAnotherSiteIsIgnored() {
-        assertNull(Updater.parse(release(link = "https://example.com/Flux-Reproductor.apk")))
+        assertNull(parse(release(link = "https://example.com/Flux-Reproductor.apk")))
     }
 
-    @Test fun apkThatCannotBeVerifiedIsIgnored() { assertNull(Updater.parse(release(digest = "null"))) }
+    @Test fun apkThatCannotBeVerifiedIsIgnored() { assertNull(parse(release(digest = "null"))) }
 
     @Test fun versionsCompareAsNumbers() {
         assertTrue(Updater.isNewer("0.27", "0.26"))

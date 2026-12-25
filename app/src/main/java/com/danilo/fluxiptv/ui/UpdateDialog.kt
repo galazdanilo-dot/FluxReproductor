@@ -83,7 +83,7 @@ fun UpdateDialog(info: Updater.Info, onLater: () -> Unit) {
                 }
                 if (needsPermission) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Solo la primera vez: activa el permiso para Flux Reproductor y vuelve con Atrás. La descarga empieza sola.",
+                    Text("Solo la primera vez: activa el permiso para ${com.danilo.fluxiptv.AppIdentity.NAME} y vuelve con Atrás. La descarga empieza sola.",
                         color = FluxColors.Good, fontSize = 13.sp)
                 }
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = FluxColors.Live, fontSize = 13.sp) }
