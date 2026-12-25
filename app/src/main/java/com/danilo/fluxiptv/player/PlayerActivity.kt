@@ -917,7 +917,7 @@ class PlayerActivity : ComponentActivity() {
             p.prepare()
             p.playWhenReady = true
         }
-        if (!item.isLive) maybeResume(item)
+        if (!item.isLive) { maybeResume(item); showBannerFor(8000); loadSource(item) }
         if (item.isLive) {
             showBannerFor(4500); loadNowNext(item); loadSource(item)
             item.stream?.let { app.userStore.addRecent(playlist.id, it.streamId) }
@@ -2222,7 +2222,22 @@ class PlayerActivity : ComponentActivity() {
     // ------------------------------------------------------------------ EPG / UI
 
     private fun loadSource(item: PlayItem) {
-        val st = item.stream ?: run { sourceLabel = null; return }
+        val st = item.stream
+        if (!item.isLive) {
+            // películas y series: solo el nombre de la lista (una grabación no viene de ninguna)
+            sourceLabel = null
+            if (item.directUrl?.startsWith("file:") == true) return
+            lifecycleScope.launch {
+                val name = runCatching {
+                    if (playlist.type != com.danilo.fluxiptv.data.PlaylistType.MASTER) playlist.name
+                    else if (st != null) app.repo.resolve(playlist, st).first.name
+                    else PlayerLook.sourceByUrl(item.directUrl, app.db.playlists().all().map { it.name to it.url })
+                }.getOrNull()
+                if (current === item) sourceLabel = name?.trim()?.ifEmpty { null }
+            }
+            return
+        }
+        if (st == null) { sourceLabel = null; return }
         lifecycleScope.launch {
             sourceLabel = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

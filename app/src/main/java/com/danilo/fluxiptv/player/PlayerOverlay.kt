@@ -135,6 +135,12 @@ fun PlayerOverlay(a: PlayerActivity) {
             if (bannerItem != null) ChannelBanner(a, bannerItem)
         }
 
+        // ---- película o episodio: qué se ve y de qué lista, unos segundos al empezar
+        AnimatedVisibility(a.showBanner && bannerItem?.isLive == false && !a.showList && !a.quickOpen && !a.optionsOpen && !a.tracksOpen &&
+            !a.controllerVisible && a.seekTarget < 0, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+            if (bannerItem != null) VodIntro(a, bannerItem, Modifier)
+        }
+
         // ---- series: saltar intro / siguiente episodio
         if (a.introVisible && a.nextEpSec < 0 && !a.showList) {
             Text(
@@ -205,7 +211,7 @@ fun PlayerOverlay(a: PlayerActivity) {
 
         // ---- pausar TV en vivo
         if (a.tsBarOpen) TimeshiftBar(a, Modifier.align(Alignment.BottomCenter))
-        if (a.quickOpen) QuickMenu(a, Modifier.align(Alignment.BottomCenter))
+        if (a.quickOpen) VodMenu(a, Modifier.align(Alignment.BottomCenter))
         if (a.seekTarget >= 0) VodSeekBar(a, Modifier.align(Alignment.BottomCenter))
 
         // ---- estadísticas
@@ -704,7 +710,7 @@ private fun SimpleChannelList(a: PlayerActivity) {
         Modifier.fillMaxHeight().width(400.dp).padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
             .clip(RoundedCornerShape(24.dp)).background(channelPanelColor()).padding(vertical = 14.dp),
     ) {
-        Text(if (a.items.firstOrNull()?.isLive == false) "Episodios" else "Canales", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+        Text(a.items.firstOrNull().let { if (it?.isLive != false) "Canales" else if (it.stream == null) "Episodios" else "Películas" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             itemsIndexed(a.items, key = { i, it -> "${it.stream?.streamId ?: it.directUrl}#$i" }) { i, it ->
@@ -720,7 +726,7 @@ private fun SimpleChannelList(a: PlayerActivity) {
                             modifier = Modifier.width(44.dp))
                         Logo(it.logo, Modifier.size(width = 52.dp, height = 34.dp), fallback = it.title)
                         Spacer(Modifier.width(12.dp))
-                        Text(it.title, color = if (f) ModernColors.OnFocused else Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        Text(if (it.isLive) it.title else PlayerLook.vodTitle(it.title).let { (name, detail) -> if (it.stream == null) detail ?: name else name }, color = if (f) ModernColors.OnFocused else Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             fontWeight = if (f || i == a.index) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
                         if (i == a.index) Text("▶", color = if (f) ModernColors.OnFocused else ModernColors.Accent, fontSize = 14.sp,
                             modifier = Modifier.padding(start = 8.dp))
@@ -809,36 +815,6 @@ private fun fieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults
     focusedTextColor = Color.White, unfocusedTextColor = Color.White,
 )
 
-/** Menú rápido con OK: todas las opciones a la vista; se recorren con ← → y se eligen con OK */
-private class QuickAction(val icon: String, val label: String, val run: () -> Unit)
-
-/** Avance de la película o el episodio: lo visto (azul), lo ya cargado (gris claro) y los tiempos */
-@Composable
-private fun VodProgress(a: PlayerActivity) {
-    data class Pos(val pos: Long, val buf: Long, val dur: Long)
-    fun read() = a.player?.let { Pos(it.currentPosition, it.bufferedPosition, a.vodDuration) } ?: Pos(0, 0, 0)
-    val p by androidx.compose.runtime.produceState(read()) { while (true) { value = read(); delay(500) } }
-    val (seen, loaded) = PlayerLook.vodBar(p.pos, p.buf, p.dur)
-    Column(Modifier.widthIn(max = 720.dp)) {
-        if (p.dur > 0) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(14.dp)) {
-            val w = maxWidth
-            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(5.dp).background(Color(0x33FFFFFF), RoundedCornerShape(3.dp)))
-            Box(Modifier.align(Alignment.CenterStart).width(w * loaded).height(5.dp).background(Color(0x80FFFFFF), RoundedCornerShape(3.dp)))
-            Box(Modifier.align(Alignment.CenterStart).width(w * seen).height(5.dp).background(ModernColors.Accent, RoundedCornerShape(3.dp)))
-            Box(Modifier.align(Alignment.CenterStart).padding(start = (w * seen - 6.dp).coerceAtLeast(0.dp)).size(12.dp)
-                .background(Color.White, androidx.compose.foundation.shape.CircleShape))
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(PlayerActivity.fmt(p.pos), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(12.dp))
-            Text(PlayerLook.bufferLabel(p.buf - p.pos), color = ModernColors.TextDim, fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            if (p.dur > 0) Text(PlayerActivity.fmt(p.dur), color = ModernColors.TextDim, fontSize = 13.sp)
-        }
-    }
-}
-
 /** Barra para ir a cualquier punto: la posición actual, adónde se va a saltar y cuánto */
 @Composable
 private fun VodSeekBar(a: PlayerActivity, modifier: Modifier) {
@@ -855,12 +831,12 @@ private fun VodSeekBar(a: PlayerActivity, modifier: Modifier) {
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Color(0xE6000000))))
             .padding(start = if (wide) 48.dp else 16.dp, end = if (wide) 48.dp else 16.dp, top = 56.dp, bottom = if (wide) 30.dp else 18.dp),
     ) {
-        Text(a.items.getOrNull(a.index)?.title ?: "", color = ModernColors.TextDim, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+        Text(PlayerLook.vodTitle(a.items.getOrNull(a.index)?.title ?: "").let { (t, d) -> listOfNotNull(t, d).joinToString(" · ") }, color = ModernColors.TextDim, fontSize = 15.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(PlayerActivity.fmt(target), color = Color.White, fontSize = if (wide) 40.sp else 30.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(14.dp))
-            Text(PlayerLook.jump(target - now), color = ModernColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            Text(PlayerLook.jump(target - now), color = VodNeon, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = 6.dp))
             Spacer(Modifier.weight(1f))
             if (dur > 0) Text("${PlayerActivity.fmt(now)} / ${PlayerActivity.fmt(dur)}", color = ModernColors.TextDim, fontSize = 15.sp,
@@ -873,8 +849,8 @@ private fun VodSeekBar(a: PlayerActivity, modifier: Modifier) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(20.dp)) {
                 val w = maxWidth
                 Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).background(Color(0x33FFFFFF), RoundedCornerShape(3.dp)))
-                // lo ya visto, en azul
-                Box(Modifier.align(Alignment.CenterStart).width(w * fNow).height(6.dp).background(ModernColors.Accent, RoundedCornerShape(3.dp)))
+                // lo ya visto, en celeste
+                Box(Modifier.align(Alignment.CenterStart).width(w * fNow).height(6.dp).background(VodNeon, RoundedCornerShape(3.dp)))
                 // el tramo que se va a saltar
                 val from = minOf(fNow, fTo); val len = kotlin.math.abs(fTo - fNow)
                 Box(Modifier.align(Alignment.CenterStart).padding(start = w * from).width(w * len).height(6.dp)
@@ -896,128 +872,6 @@ private fun VodSeekBar(a: PlayerActivity, modifier: Modifier) {
                     Text(t, color = Color.White, fontSize = 13.sp)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun QuickMenu(a: PlayerActivity, modifier: Modifier) {
-    val item = a.items.getOrNull(a.index)
-    val live = item?.isLive == true
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(60); runCatching { focus.requestFocus() } }
-    val paused = a.tsPaused || a.isPausedNow
-    val wide = com.danilo.fluxiptv.ui.isWide()
-    val actions = buildList {
-        if (live) {
-            add(QuickAction("📋", "Canales") { a.quick { a.openList() } })
-            add(QuickAction(if (paused) "▶" else "⏸", if (paused) "Seguir" else "Pausar") { a.quick { a.openTsBar(togglePause = true) } })
-            add(QuickAction("⏪", "Retroceder") { a.quick { a.openTsBar(); a.tsSeek(-30_000L) } })
-            if (a.lastChannelName != null) add(QuickAction("↩", "Anterior") { a.quick { a.lastChannel() } })
-            add(QuickAction("⏩", "Ir al vivo") { a.quick { a.goLive() } })
-        } else {
-            add(QuickAction("⏪", "Retroceder") { a.quick { a.vodSeekStep(-1, 0) } })
-            add(QuickAction(if (paused) "▶" else "⏸", if (paused) "Seguir" else "Pausar") { a.togglePlayVod() })
-            add(QuickAction("⏩", "Adelantar") { a.quick { a.vodSeekStep(+1, 0) } })
-            add(QuickAction("🏃", "Velocidad ${a.fmtSpeed(a.speed)}") { a.cycleSpeed() })
-            if (a.items.size > 1) add(QuickAction("📋", "Episodios") { a.quick { a.openList() } })
-        }
-        if (item?.stream != null) add(QuickAction(if (a.currentIsFav) "★" else "☆", "Favorito") { a.toggleFavoriteCurrent() })
-        add(QuickAction("🔊", "Audio y subt.") { a.quick { a.openTracks() } })
-        add(QuickAction("🖼", "Imagen") { a.cycleResize() })
-        if (live) add(QuickAction("🔲", "Multi-vista") { a.quick { a.openMultiView() } })
-        if (live) add(QuickAction("⏺", "Grabar") { a.quick { a.recordCurrent() } })
-        add(QuickAction("📺", "Enviar a TV") { a.quick { a.openCast() } })
-        add(QuickAction("⚙", "Ajustes") { a.quick { a.openAppSettings() } })
-        add(QuickAction("⋯", "Más") { a.quick { a.openOptions() } })
-    }
-    // en películas y series el fondo es más transparente: que se siga viendo la imagen
-    val shade = if (live) listOf(Color.Transparent, Color(0xB3000000), Color(0xE6000000))
-        else listOf(Color.Transparent, Color(0x40000000), Color(0x80000000))
-    Column(
-        modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(shade))
-            .padding(top = 48.dp, bottom = if (wide) 24.dp else 14.dp),
-    ) {
-        if (item != null) {
-            Row(Modifier.padding(horizontal = if (wide) 48.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(width = if (wide) 96.dp else 64.dp, height = if (wide) 60.dp else 40.dp)
-                        .clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)).padding(6.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Logo(item.logo, Modifier.fillMaxSize(), fallback = item.title) }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (live) {
-                            Text(item.num.toString(), color = ModernColors.TextDim, fontSize = if (wide) 20.sp else 16.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Text(if (live) com.danilo.fluxiptv.ui.channelParts(item.title).let { p -> p.title + (p.flag?.let { "  $it" } ?: "") } else item.title,
-                            color = Color.White, fontSize = if (wide) 22.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false))
-                        if (live) { Spacer(Modifier.width(12.dp)); LiveBadge(a) }
-                    }
-                    val now = a.nowNext.firstOrNull()
-                    if (live && now != null) {
-                        val t = System.currentTimeMillis()
-                        Spacer(Modifier.height(4.dp))
-                        Text(now.title, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PBar(PlayerLook.progress(now.start, now.stop, t), Modifier.weight(1f))
-                            Spacer(Modifier.width(12.dp))
-                            Text(PlayerLook.left(now.stop, t), color = ModernColors.TextDim, fontSize = 12.sp, maxLines = 1)
-                        }
-                    } else if (!live) {
-                        Spacer(Modifier.height(6.dp))
-                        VodProgress(a)
-                    }
-                    // la calidad real del video que se está viendo (resolución, fps, códec, audio)
-                    if (!live && (a.qualityTags.isNotEmpty() || a.videoRes.isNotEmpty())) {
-                        Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            a.qualityTags.forEachIndexed { i, t -> if (i > 0) Spacer(Modifier.width(6.dp)); QualityTag(t) }
-                            if (a.videoRes.isNotEmpty()) {
-                                Spacer(Modifier.width(10.dp))
-                                Text(a.videoRes, color = ModernColors.TextDim, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-        }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = if (wide) 40.dp else 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 2.dp),
-        ) {
-            items(actions.size) { i ->
-                val q = actions[i]
-                var f by remember { mutableStateOf(false) }
-                Column(Modifier.width(if (wide) 92.dp else 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // botón redondo: blanco con el foco
-                    FocusBox(
-                        onClick = q.run, shape = androidx.compose.foundation.shape.CircleShape, scaleOnFocus = 1.1f,
-                        modifier = Modifier.onFocusChanged { f = it.isFocused }.size(if (wide) 64.dp else 54.dp)
-                            .then(if (i == 0) Modifier.focusRequester(focus) else Modifier),
-                    ) { focused ->
-                        Box(
-                            Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(if (focused) ModernColors.SurfaceFocused else Color(0x26FFFFFF)),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(q.icon, fontSize = if (wide) 24.sp else 20.sp, color = if (focused) ModernColors.OnFocused else Color.White) }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(q.label, color = if (f) Color.White else ModernColors.TextDim, fontSize = 12.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
-        if (wide) {
-            Spacer(Modifier.height(8.dp))
-            Text("← → para moverte · OK para elegir · Atrás para cerrar", color = ModernColors.TextDim, fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 48.dp))
         }
     }
 }

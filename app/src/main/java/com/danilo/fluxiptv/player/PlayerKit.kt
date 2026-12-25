@@ -45,6 +45,30 @@ object PlayerLook {
         return if (c.isEmpty()) clean(playlist) else "${clean(playlist)} · $c"
     }
 
+    private val EPISODE = Regex("^(.+?) · T(\\d+)E(\\d+)(?:\\s+(.*))?$")
+    private val MARK = Regex("(?i)^.*?S\\d{1,2}\\s*E\\d{1,4}")
+    private val PLAIN_EPISODE = Regex("(?i)^(episodio|episode|cap[ií]tulo|cap\\.?|ep\\.?)\\s*\\d+$")
+    private val YEAR_END = Regex("^(.+?)\\s*[(\\[]((?:19|20)\\d{2})[)\\]]$")
+
+    /**
+     * Título y detalle sin repetir: «Harry Potter · T1E1 Harry Potter - S01E01 - Episodio 1» ->
+     * («Harry Potter», «Temporada 1 · Episodio 1»); «Duna (2021)» -> («Duna», «2021»)
+     */
+    fun vodTitle(raw: String): Pair<String, String?> {
+        val s = raw.trim()
+        val e = EPISODE.find(s)
+        if (e == null) return YEAR_END.find(s)?.let { it.groupValues[1] to it.groupValues[2] } ?: (s to null)
+        val (show, season, number, rest) = e.destructured
+        val own = rest.replace(MARK, "").trim(' ', '-', ':', '·', '.')
+        val name = own.takeUnless { it.isEmpty() || it.equals(show, ignoreCase = true) || PLAIN_EPISODE.matches(it) }
+        return show to listOfNotNull("Temporada $season", "Episodio $number", name).joinToString(" · ")
+    }
+
+    /** Lista maestra: a cuál de las listas (nombre, servidor) pertenece la dirección de un episodio */
+    fun sourceByUrl(url: String?, lists: List<Pair<String, String>>): String? = url?.let { u ->
+        lists.firstOrNull { (_, server) -> server.isNotBlank() && u.startsWith(server.trimEnd('/') + "/") }?.first
+    }
+
     /**
      * La película llegó al final (o a los créditos: hasta 5 min antes). Sin duración conocida se da
      * por terminada. Si el servidor corta antes, no: el reproductor no se cierra solo.
