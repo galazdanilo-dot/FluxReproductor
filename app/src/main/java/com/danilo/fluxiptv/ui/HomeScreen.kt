@@ -232,7 +232,7 @@ fun HomeScreen(vm: MainViewModel) {
     val panelMatch = androidx.compose.runtime.remember(team, nextItem, todayMatches, espnTeam, espnToday, minute, shownRows) {
         val mine = if ("team" in shownRows) team.ifEmpty { listOfNotNull(nextItem) } else emptyList()
         val today = if ("matches" in shownRows) todayMatches.filter { it.stop > minute } else emptyList()
-        com.danilo.fluxiptv.ui.moderna.HomePanel.pick(mine, today.filter { gameOf(it)?.done != true }, minute) { isLive(it, gameOf(it)) }
+        com.danilo.fluxiptv.ui.moderna.HomePanel.pick(mine, today.filter { com.danilo.fluxiptv.ui.moderna.HomePanel.confirmed(it, gameOf(it)) }, minute) { isLive(it, gameOf(it)) }
     }
     val panelCont = cont.firstOrNull()?.takeIf { "cont" in shownRows }
     val panelChan = recents.firstOrNull()?.takeIf { "rec" in shownRows }

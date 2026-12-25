@@ -56,6 +56,16 @@ object HomePanel {
             ?: today.filter { it.start > now }.minByOrNull { it.start }
             ?: team.minByOrNull { it.start }
 
+    /**
+     * ¿Se puede destacar como partido de hoy? Solo si lo confirma ESPN/365 (y no terminó) o la agenda de la página.
+     * La guía sola no basta: pasa repeticiones como si fueran en vivo (25/12/2026, onn: «Morelia – Venados»).
+     */
+    fun confirmed(m: AgendaItem, game: Leagues.Game?): Boolean = if (game != null) !game.done else m.isWeb
+
+    /** «T1 E2» en vez de «Temporada 1 · Episodio 2»: en la tarjeta no cabía y se cortaba lo que queda */
+    fun shortEpisode(detail: String): String = LONG_EPISODE.replace(detail) { "T${it.groupValues[1]} E${it.groupValues[2]}" }
+    private val LONG_EPISODE = Regex("Temporada (\\d+) · Episodio (\\d+)")
+
     /** «quedan 18 min»; null si no se sabe la duración */
     fun left(positionMs: Long, durationMs: Long): String? {
         if (durationMs <= 0) return null
@@ -153,7 +163,7 @@ fun ResumePanel(w: WatchProgress, logo: String?, modifier: Modifier, onClick: ()
                 Tag("Sigue viendo")
                 Text(name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                     lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 4.dp))
-                listOfNotNull(detail, HomePanel.left(w.positionMs, w.durationMs)).takeIf { it.isNotEmpty() }?.let {
+                listOfNotNull(HomePanel.left(w.positionMs, w.durationMs), detail?.let(HomePanel::shortEpisode)).takeIf { it.isNotEmpty() }?.let {
                     Text(it.joinToString(" · "), color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (w.durationMs > 0) ProgressLine(w.positionMs.toFloat() / w.durationMs, Modifier.fillMaxWidth().padding(top = 8.dp))

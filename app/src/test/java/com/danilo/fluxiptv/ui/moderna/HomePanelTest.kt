@@ -42,6 +42,22 @@ class HomePanelTest {
         assertNull(HomePanel.pick(emptyList(), emptyList(), now, live))
     }
 
+    @Test fun guideAloneDoesNotConfirmAMatch() {
+        fun g(state: String) = com.danilo.fluxiptv.data.Leagues.Game("1", listOf("A"), listOf("B"), now, state, "", null, null)
+        val guide = m("Morelia vs Venados", -hour)
+        assertEquals(false, HomePanel.confirmed(guide, null))
+        assertEquals(true, HomePanel.confirmed(guide, g("in")))
+        assertEquals(true, HomePanel.confirmed(guide, g("pre")))
+        assertEquals(false, HomePanel.confirmed(guide, g("post")))
+        assertEquals(true, HomePanel.confirmed(guide.copy(isWeb = true), null))
+    }
+
+    @Test fun episodeFitsInTheCard() {
+        assertEquals("T1 E2", HomePanel.shortEpisode("Temporada 1 · Episodio 2"))
+        assertEquals("T1 E2 · El tren", HomePanel.shortEpisode("Temporada 1 · Episodio 2 · El tren"))
+        assertEquals("2026", HomePanel.shortEpisode("2026"))
+    }
+
     @Test fun timeLeft() {
         assertEquals("quedan 18 min", HomePanel.left(42 * 60_000L, hour))
         assertEquals("quedan 1 h 05 min", HomePanel.left(55 * 60_000L, 2 * hour))
