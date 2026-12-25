@@ -27,7 +27,7 @@ object FluxColors {
     val Text = Color(0xFFF3F6FC)
     val TextDim = Color(0xFF8A93A3)
     val TextSoft = Color(0xFFA7AFBD)
-    val Focus = Color(0xFFFFFFFF)
+    val Focus = Color(0xFF22D3FF)
     val Good = Color(0xFF3DDC97)
 }
 

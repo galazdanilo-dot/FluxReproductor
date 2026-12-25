@@ -179,7 +179,7 @@ private fun TimeHeader(start: Long, end: Long, perMin: Dp, chanW: Dp, hScroll: S
         Row(Modifier.width(chanW), verticalAlignment = Alignment.CenterVertically) {
             Text("Hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))
-            Text(hhmm(System.currentTimeMillis()), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            Text(hhmm(System.currentTimeMillis()), color = com.danilo.fluxiptv.ui.moderna.Neon.OnCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.background(com.danilo.fluxiptv.ui.moderna.ModernColors.Accent, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
         Row(Modifier.horizontalScroll(hScroll)) {

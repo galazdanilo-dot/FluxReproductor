@@ -296,7 +296,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
     detail?.let { c -> MatchScreen(vm, c.item, c.game) { detail = null } }
 }
 
-/** Botón píldora de la barra de Deportes (blanco si está elegido) */
+/** Botón píldora de la barra de Deportes (lleno con el foco; celeste tenue si está elegido) */
 @Composable
 internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
@@ -304,13 +304,13 @@ internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
         Box(
             Modifier.clip(shape).background(
                 when {
-                    selected -> ModernColors.SurfaceFocused
-                    focused -> Color(0x40FFFFFF)
+                    focused -> ModernColors.SurfaceFocused
+                    selected -> Neon.Soft
                     else -> if (Perf.lite) Color(0xFF26303A) else ModernColors.Surface
                 }
             ).padding(horizontal = 18.dp, vertical = 9.dp)
         ) {
-            Text(text, color = if (selected) ModernColors.OnFocused else Color.White, fontFamily = ModernFonts.Inter,
+            Text(text, color = if (focused) ModernColors.OnFocused else if (selected) Neon.Cyan else Color.White, fontFamily = ModernFonts.Inter,
                 fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
     }

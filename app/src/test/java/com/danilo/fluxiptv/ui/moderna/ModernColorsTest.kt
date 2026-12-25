@@ -13,5 +13,5 @@ class ModernColorsTest {
     @Test fun fullSurfaceIsTranslucent() {
         assertTrue(ModernColors.surface(lite = false, backdrop = Backdrop.BLUE).alpha < 0.2f)
     }
-    @Test fun accentIsSystemBlue() { assertEquals(Color(0xFF0A84FF), ModernColors.Accent) }
+    @Test fun accentIsNeonCyan() { assertEquals(Color(0xFF22D3FF), ModernColors.Accent) }
 }

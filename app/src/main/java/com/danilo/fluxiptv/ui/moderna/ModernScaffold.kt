@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -15,6 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.layout.width
@@ -36,7 +41,7 @@ import com.danilo.fluxiptv.ui.SyncBar
 import com.danilo.fluxiptv.ui.isWide
 
 /**
- * Armazón de la vista moderna. TV: píldora flotante arriba y el contenido debajo.
+ * Armazón de la vista moderna. TV: menú neón a la izquierda y el contenido a su derecha.
  * Celular: contenido a pantalla completa con la píldora flotante abajo; "Más" abre la lista
  * con TV en directo, Deportes y Ajustes.
  */
@@ -47,37 +52,16 @@ fun ModernScaffold(vm: MainViewModel, section: Section, content: @Composable (Se
     val open: (ModernTab) -> Unit = { t -> if (tabFor(section, phone) != t) defaultSection(t, phone)?.let { vm.section.value = it } }
     if (!phone) {
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(top = 80.dp)) {
+            Column(Modifier.fillMaxSize().padding(start = RAIL_SPACE)) {
+                TopLine(vm, section)
                 SyncBar(vm)
-                SubTabsFor(section, onSelect = { vm.section.value = it }, modifier = Modifier.padding(start = 40.dp, top = 6.dp))
                 Box(Modifier.weight(1f)) { SectionContent(section, content) }
             }
-            TopPillBar(
+            SideRail(
                 selected = tabFor(section, phone = false),
                 onSelect = open,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
             )
-            // en todas las secciones: la hora a la izquierda de la barra y la lista en uso a la derecha (con Actualizar debajo)
-            run {
-                val ctx = androidx.compose.ui.platform.LocalContext.current
-                Box(Modifier.align(Alignment.TopStart).padding(start = 40.dp, top = 14.dp).height(56.dp), contentAlignment = Alignment.CenterStart) {
-                    HomeClock()
-                }
-                val active by vm.active.collectAsState()
-                active?.let { pl ->
-                    // un solo botón: el nombre de la lista con el ícono de actualizar; mientras actualiza, la
-                    // franja de arriba dice cómo va y el ícono se apaga
-                    val sync by vm.sync.collectAsState()
-                    Box(Modifier.align(Alignment.TopEnd).padding(end = 28.dp, top = 14.dp).height(56.dp), contentAlignment = Alignment.CenterEnd) {
-                        ListRefreshButton(pl.name, busy = sync.running) {
-                            if (!sync.running) {
-                                vm.refresh(force = true)
-                                android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                }
-            }
         }
     } else {
         var moreOpen by rememberSaveable { mutableStateOf(false) }
@@ -162,6 +146,46 @@ private fun SubTabsFor(section: Section, onSelect: (Section) -> Unit, modifier: 
     if (subs.size > 1) SubTabs(subs, section, onSelect, modifier, backdrop)
 }
 
+/** Línea de arriba en la TV: el saludo o la sección, sus sub-pestañas, la lista en uso y la hora */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun TopLine(vm: MainViewModel, section: Section) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tab = tabFor(section, phone = false)
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 24.dp, top = 12.dp, bottom = 6.dp).height(44.dp)
+            // ↑ desde el contenido: a las sub-pestañas, no al botón de actualizar que queda más cerca
+            .focusProperties {
+                enter = { d -> if (d == FocusDirection.Up && SubTabsFocus.attached) SubTabsFocus.selected else FocusRequester.Default }
+            }
+            .focusGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // en Deportes las sub-pestañas ocupan toda la línea
+        if (tab != ModernTab.SPORTS) {
+            val title = if (tab == ModernTab.HOME) HomePanel.greeting(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) else tab.label
+            Text(title, color = ModernColors.Text, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1)
+            androidx.compose.foundation.layout.Spacer(Modifier.width(18.dp))
+        }
+        SubTabsFor(section, onSelect = { vm.section.value = it })
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        val active by vm.active.collectAsState()
+        active?.let { pl ->
+            // un solo botón: el nombre de la lista con el ícono de actualizar; mientras actualiza, la
+            // franja de abajo dice cómo va y el ícono se apaga
+            val sync by vm.sync.collectAsState()
+            ListRefreshButton(pl.name, busy = sync.running) {
+                if (!sync.running) {
+                    vm.refresh(force = true)
+                    android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+        HomeClock()
+    }
+}
+
 /** Hora del equipo (24 h o 12 h según su ajuste); cambia justo al pasar el minuto */
 @Composable
 private fun HomeClock() {
@@ -173,7 +197,7 @@ private fun HomeClock() {
         }
     }
     val text = androidx.compose.runtime.remember(now) { com.danilo.fluxiptv.ui.hhmm(now) } // siempre 24 h, como el resto de Flux
-    Text(text, color = ModernColors.Text, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, maxLines = 1)
+    Text(text, color = Neon.Cyan, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, softWrap = false)
 }
 
 /** Nombre de la lista en uso con el ícono de actualizar: un solo botón (blanco con el foco, como las pestañas) */
@@ -190,7 +214,7 @@ private fun ListRefreshButton(name: String, busy: Boolean, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(name, color = fg, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+            fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
         androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Refresh, "Actualizar lista",
             tint = if (busy && !focused) fg.copy(alpha = 0.35f) else fg, modifier = Modifier.size(15.dp))

@@ -21,9 +21,9 @@ import com.danilo.fluxiptv.R
 import com.danilo.fluxiptv.ui.FluxColors
 import com.danilo.fluxiptv.ui.Perf
 
-/** Fondos de la vista moderna: azul profundo (ajustes, TV en directo), pizarra (catálogo), negro (celular). */
+/** Fondos de la vista moderna: casi negro azulado (ajustes, TV en directo), pizarra (catálogo), negro (celular). */
 enum class Backdrop(val top: Color, val bottom: Color, val liteSurface: Color) {
-    BLUE(Color(0xFF0B1A33), Color(0xFF05070C), Color(0xFF1C2430)),
+    BLUE(Color(0xFF070C16), Color(0xFF05080F), Color(0xFF111B29)),
     SLATE(Color(0xFF2B3A3F), Color(0xFF121A1D), Color(0xFF26302F)),
     BLACK(Color(0xFF000000), Color(0xFF000000), Color(0xFF1C1C1E)),
 }
@@ -32,14 +32,24 @@ enum class Backdrop(val top: Color, val bottom: Color, val liteSurface: Color) {
 fun Backdrop.brush(lite: Boolean): Brush =
     if (lite) SolidColor(top) else Brush.verticalGradient(listOf(top, bottom))
 
-/** Colores de la vista moderna: casi todo blanco y grises; el azul solo para detalles. */
+/** Panel neón (25/12/2026): celeste para lo elegido y el foco, sobre paneles casi negros con borde fino */
+object Neon {
+    val Cyan = Color(0xFF22D3FF)
+    val OnCyan = Color(0xFF05080F)
+    val Panel = Color(0xFF0D1522)
+    val Line = Color(0xFF1C3346)
+    val Soft = Color(0xFF103142)       // celeste al 20 % sobre el panel, sólido (los equipos lentos sufren con transparencias)
+    val IconDim = Color(0xFF8FA6BA)
+}
+
+/** Colores de la vista moderna: casi todo blanco y grises; el celeste neón para el foco y los detalles. */
 object ModernColors {
     val Text = Color(0xFFFFFFFF)
     val TextDim = Color(0x99FFFFFF)
-    val Surface = Color(0x1AFFFFFF)          // vidrio sobre el fondo
-    val SurfaceFocused = Color(0xFFFFFFFF)   // fila / pestaña con foco
+    val Surface = Color(0x1A7FBCE6)          // vidrio sobre el fondo
+    val SurfaceFocused = Neon.Cyan         // fila / pestaña con foco
     val OnFocused = Color(0xFF0B0B0C)
-    val Accent = Color(0xFF0A84FF)
+    val Accent = Neon.Cyan
     val Live = Color(0xFFFF3B30)
 
     /** Superficie translúcida, o sólida equivalente en modo liviano (sin transparencias). */
@@ -78,7 +88,7 @@ fun ModernTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = ModernColors.Accent,
-            onPrimary = Color.White,
+            onPrimary = Neon.OnCyan,
             secondary = ModernColors.Accent,
             background = Backdrop.BLUE.bottom,
             onBackground = ModernColors.Text,

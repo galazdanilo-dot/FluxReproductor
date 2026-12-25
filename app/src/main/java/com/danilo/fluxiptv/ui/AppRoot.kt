@@ -184,11 +184,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 // en la TV, Atrás desde el contenido (abajo o a mitad de una lista) sube primero a la pestaña
                 // en la que estás; recién desde la barra va a Inicio (o pide confirmar para salir)
                 val wide = isWide()
-                val inBar = com.danilo.fluxiptv.ui.moderna.TopBarFocus.inBar
+                val inBar = com.danilo.fluxiptv.ui.moderna.RailFocus.inBar
                 val action = MainBack.decide(onHome = section == Section.HOME, inBar = inBar, exitArmed = exitArmed, wide = wide)
                 BackHandler(enabled = action != MainBack.Action.EXIT) {
-                    when (MainBack.decide(section == Section.HOME, com.danilo.fluxiptv.ui.moderna.TopBarFocus.inBar, exitArmed, wide)) {
-                        MainBack.Action.FOCUS_BAR -> if (!com.danilo.fluxiptv.ui.moderna.TopBarFocus.focusSelected()) {
+                    when (MainBack.decide(section == Section.HOME, com.danilo.fluxiptv.ui.moderna.RailFocus.inBar, exitArmed, wide)) {
+                        MainBack.Action.FOCUS_BAR -> if (!com.danilo.fluxiptv.ui.moderna.RailFocus.focusSelected()) {
                             if (section != Section.HOME) vm.section.value = Section.HOME
                         }
                         MainBack.Action.GO_HOME -> vm.section.value = Section.HOME

@@ -41,7 +41,7 @@ import com.danilo.fluxiptv.ui.hhmm
 private val Neutral = Color(0xFF26303A)
 
 /** Nombre corto del equipo ("U Católica"), salvo siglas de 3 letras ("ROS"): ahí el nombre completo */
-private fun shortName(names: List<String>): String = names.getOrNull(1)?.takeIf { it.length > 3 } ?: names.first()
+internal fun shortName(names: List<String>): String = names.getOrNull(1)?.takeIf { it.length > 3 } ?: names.first()
 
 /**
  * Tarjeta de partido: fondo con los colores de los dos equipos, escudos a los lados y al centro el
@@ -135,7 +135,7 @@ private fun Name(s: String, align: TextAlign, modifier: Modifier) =
         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align, modifier = modifier)
 
 @Composable
-private fun Crest(url: String?, name: String) {
+internal fun Crest(url: String?, name: String) {
     val m = Modifier.size(48.dp)
     if (url != null) Logo(url, m)
     else Box(m.clip(CircleShape).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
