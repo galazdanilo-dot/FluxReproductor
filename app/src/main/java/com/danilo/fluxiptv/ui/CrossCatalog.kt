@@ -80,12 +80,13 @@ object CrossCatalog {
 
     private fun qualityRank(q: String?) = when (q) { "4K" -> 0; "1080p" -> 1; "720p" -> 2; null -> 3; else -> 4 }
 
-    // nombre limpio → ids, por lista y tipo; se rehace solo si cambia la cantidad de títulos
-    private val index = HashMap<String, Pair<Int, Map<String, List<String>>>>()
+    // nombre limpio → ids, por lista y tipo; se rehace si cambia la cantidad de títulos o la lista se actualizó
+    // (entra un estreno y sale otro título: la cantidad queda igual)
+    private val index = HashMap<String, Pair<String, Map<String, List<String>>>>()
 
     private suspend fun indexOf(vm: MainViewModel, pid: Long, kind: String): Map<String, List<String>> {
         val k = "$pid:$kind"
-        val n = vm.repo.library.countOfKind(pid, kind)
+        val n = "${vm.repo.library.countOfKind(pid, kind)}:${vm.playlists.value?.find { it.id == pid }?.lastUpdated}"
         synchronized(index) { index[k]?.let { if (it.first == n) return it.second } }
         val m = HashMap<String, MutableList<String>>()
         for (st in vm.repo.library.namesOfKind(pid, kind)) {

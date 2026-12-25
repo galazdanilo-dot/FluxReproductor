@@ -57,8 +57,10 @@ class FluxApp : Application(), ImageLoaderFactory {
                 if (com.danilo.fluxiptv.data.RemoteServer.currentActivity === a) com.danilo.fluxiptv.data.RemoteServer.currentActivity = null
             }
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
-            override fun onActivityStarted(a: android.app.Activity) {}
-            override fun onActivityStopped(a: android.app.Activity) {}
+            private fun isVideo(a: android.app.Activity) =
+                a is com.danilo.fluxiptv.player.PlayerActivity || a is com.danilo.fluxiptv.player.MultiViewActivity
+            override fun onActivityStarted(a: android.app.Activity) { if (isVideo(a)) com.danilo.fluxiptv.data.Watching.screens.started() }
+            override fun onActivityStopped(a: android.app.Activity) { if (isVideo(a)) com.danilo.fluxiptv.data.Watching.screens.stopped() }
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: android.app.Activity) {}
         })

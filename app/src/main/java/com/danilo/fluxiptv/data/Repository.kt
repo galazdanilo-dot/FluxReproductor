@@ -36,7 +36,8 @@ class Repository(
     /** Cada cuánto se ponen al día las listas que no están en uso (canales-evento del día) */
     private val OTHERS_MAX_AGE = 6 * 3_600_000L
     private var epgJob: Job? = null
-    private val seriesCache = ConcurrentHashMap<String, XtreamApi.SeriesInfo>()
+    // una hora: en las series semanales el capítulo nuevo no salía hasta cerrar la app
+    private val seriesCache = AgedCache<XtreamApi.SeriesInfo>(3_600_000L)
     private val vodCache = ConcurrentHashMap<String, XtreamApi.VodInfo>()
 
     val playlists = db.playlists().observeAll()
@@ -195,6 +196,8 @@ class Repository(
     fun refreshIfNeeded(playlistId: Long, force: Boolean = false) {
         if (listJob?.isActive == true) return
         listJob = scope.launch {
+            // la misma lista no se actualiza dos veces a la vez: una borraría lo que trae la otra
+            if (catalogOf == playlistId) othersJob?.cancel()
             val p = db.playlists().get(playlistId) ?: return@launch
             val stale = System.currentTimeMillis() - p.lastUpdated > prefs.current.refreshHours * 3_600_000L
             val empty = db.library().countStreams(p.id) == 0
@@ -206,13 +209,17 @@ class Repository(
         }
     }
 
-    private var othersJob: Job? = null
+    @Volatile private var othersJob: Job? = null
+    /** Lista que está actualizando sus películas y series en segundo plano */
+    @Volatile private var catalogOf: Long? = null
+    private val catalogTriedAt = ConcurrentHashMap<Long, Long>()
     private val othersAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     /** Avisa cuando otra lista quedó al día (Tu equipo y Deportes vuelven a buscar sus partidos) */
     val othersVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     /**
-     * Las listas que NO están en uso: solo sus canales en vivo, en segundo plano y sin avisos en pantalla.
+     * Las listas que NO están en uso: sus canales en vivo, en segundo plano y sin avisos en pantalla
+     * (después, una vez al día, sus películas y series: [refreshCatalogs]).
      * Sus canales-evento cambian cada día («29/11 19:15 | A. Italiano vs Palestino») y Tu equipo y
      * Deportes los buscan en todas las listas; antes solo se actualizaba la lista en uso y las otras
      * quedaban con los partidos del último día en que se usaron.
@@ -245,6 +252,44 @@ class Repository(
                 }
             }
             if (changed) othersVersion.value++
+            refreshCatalogs(activeId)
+        }
+    }
+
+    /** Películas y series de las otras listas, de a una ([OtherLists]). Al abrir un video se deja para después. */
+    private suspend fun refreshCatalogs(activeId: Long) {
+        fun due(p: Playlist) = OtherLists.catalogDue(System.currentTimeMillis(), p.lastUpdated, catalogTriedAt[p.id] ?: 0L,
+            android.os.Environment.getDataDirectory().usableSpace)
+        // las M3U ya llegan completas arriba y los portales solo tienen canales
+        val pending = db.playlists().all().filter { it.id != activeId && it.type == PlaylistType.XTREAM && due(it) }
+        if (pending.isEmpty()) return
+        kotlinx.coroutines.delay(60_000)   // que no compita con el arranque
+        for (p0 in pending) {
+            if (Watching.screens.now) return
+            listJob?.join()
+            // mientras tanto pudo pasar a ser la lista en uso, actualizarse o borrarse
+            val p = db.playlists().get(p0.id) ?: continue
+            if (p.id == prefs.current.activePlaylistId || !due(p)) continue
+            catalogTriedAt[p.id] = System.currentTimeMillis()
+            catalogOf = p.id
+            try {
+                val failed = refreshXtream(p, System.currentTimeMillis(), report = false)
+                if (failed.isEmpty()) {
+                    db.playlists().setUpdated(p.id, System.currentTimeMillis())
+                    othersAt[p.id] = System.currentTimeMillis()
+                }
+                android.util.Log.i("FluxSync", "otra lista ${p.name.trim()}: películas y series " +
+                    if (failed.isEmpty()) "al día" else "a medias (falló ${failed.joinToString(" y ")})")
+            } catch (e: PausedForVideo) {
+                catalogTriedAt.remove(p.id)
+                android.util.Log.i("FluxSync", "otra lista ${p.name.trim()}: se abrió un video, sigue después")
+                return
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) { catalogTriedAt.remove(p.id); throw e }
+                android.util.Log.i("FluxSync", "otra lista ${p.name.trim()}: películas y series sin actualizar (${e.javaClass.simpleName})")
+            } finally {
+                catalogOf = null
+            }
         }
     }
 
@@ -341,7 +386,10 @@ class Repository(
             listOf(Kind.SERIES, "get_series_categories", "get_series", "Series"),
         ).let { if (liveOnly) it.take(1) else it }
         val failed = ArrayList<String>()
+        // en segundo plano (otra lista), un video abierto manda
+        fun yieldToVideo() { if (!report && !liveOnly && Watching.screens.now) throw PausedForVideo() }
         for ((kind, catAction, streamAction, label) in sections) {
+            yieldToVideo()
             try {
                 if (report) _sync.value = _sync.value.copy(message = "Cargando $label…")
                 val cats = withRetry(label, report) {
@@ -350,14 +398,17 @@ class Repository(
                     }
                 }
                 db.library().insertCategories(cats.mapIndexed { i, c -> Category(p.id, kind, c.id, c.name, i, gen) })
+                val saved = db.library().countOfKind(p.id, kind)
                 withRetry(label, report) {
                     Net.get(XtreamApi.apiUrl(p, streamAction), ua(p)).use { r ->
                         var n = 0
                         XtreamApi.readStreams(XtreamApi.reader(r.body!!.byteStream()), p.id, kind, gen) { batch ->
+                            yieldToVideo()
                             db.library().insertStreams(batch)
                             n += batch.size
                             if (report) _sync.value = _sync.value.copy(message = "Cargando $label… $n")
                         }
+                        if (!report && OtherLists.suspicious(n, saved)) throw java.io.IOException("respuesta vacía")
                     }
                 }
                 // solo se borra lo viejo de ESTA sección, y solo si llegó completa
@@ -523,10 +574,10 @@ class Repository(
         val seriesId = if (p0.type == PlaylistType.MASTER) splitMasterId(seriesId0)?.second ?: seriesId0 else seriesId0
         val key = "${p.id}:$seriesId"
         // serie armada desde una lista M3U: los episodios están guardados en la tele
-        if (seriesId.startsWith("m3us:")) return@withContext seriesCache[key] ?: m3uSeries(p0.id, seriesId0).also { seriesCache[key] = it }
-        seriesCache[key] ?: Net.get(XtreamApi.apiUrl(p, "get_series_info", "&series_id=$seriesId"), ua(p)).use { r ->
+        if (seriesId.startsWith("m3us:")) return@withContext seriesCache.get(key) ?: m3uSeries(p0.id, seriesId0).also { seriesCache.put(key, it) }
+        seriesCache.get(key) ?: Net.get(XtreamApi.apiUrl(p, "get_series_info", "&series_id=$seriesId"), ua(p)).use { r ->
             XtreamApi.readSeriesInfo(XtreamApi.reader(r.body!!.byteStream()))
-        }.also { seriesCache[key] = it }
+        }.also { seriesCache.put(key, it) }
     }
 
     private suspend fun m3uSeries(pid: Long, seriesId: String): XtreamApi.SeriesInfo {
