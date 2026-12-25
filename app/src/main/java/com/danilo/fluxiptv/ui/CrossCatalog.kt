@@ -99,24 +99,47 @@ object CrossCatalog {
 
     /** Lo más visto de la semana (TMDB) que esté en alguna lista, en el orden de TMDB */
     suspend fun trending(vm: MainViewModel, kind: String): List<TitleGroup> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
-        val trend = Tmdb.trending(vm.getApplication<android.app.Application>(), vm.settings.value.tmdbKey, kind == Kind.SERIES)
-        if (trend.isEmpty()) return@withContext emptyList()
+        inLists(vm, kind, Tmdb.trending(vm.getApplication<android.app.Application>(), vm.settings.value.tmdbKey, kind == Kind.SERIES))
+    }
+
+    /** Series estrenadas en los últimos 90 días (TMDB) que estén en alguna lista: la más reciente primero */
+    suspend fun newSeries(vm: MainViewModel): List<TitleGroup> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
+        val shows = Tmdb.premieres(vm.getApplication<android.app.Application>(), vm.settings.value.tmdbKey).sortedByDescending { it.air }
+        inLists(vm, Kind.SERIES, shows.map { it.names }) { i, s -> isPremiere(s.name, s.added, shows[i].air) }
+    }
+
+    private val YEAR_TAG = Regex("[(\\[]((?:19|20)\\d{2})[)\\]]")
+
+    /**
+     * ¿Es la serie que se estrenó el día [air] y no una antigua que se llama igual? No, si el nombre trae otro
+     * año o si la lista no la toca desde antes del estreno. [added] = 0: la lista no lo informa.
+     */
+    fun isPremiere(name: String, added: Long, air: Long): Boolean {
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = air * 1000 }
+        val year = YEAR_TAG.find(name)?.groupValues?.get(1)?.toInt()
+        if (year != null && kotlin.math.abs(year - cal.get(java.util.Calendar.YEAR)) > 1) return false
+        return added <= 0 || added >= air - 30 * 86_400L
+    }
+
+    /** Los títulos (cada uno con sus nombres posibles) que están en alguna lista, en el mismo orden; máximo 30 */
+    private suspend fun inLists(vm: MainViewModel, kind: String, titles: List<List<String>>, keep: (Int, Stream) -> Boolean = { _, _ -> true }): List<TitleGroup> {
+        if (titles.isEmpty()) return emptyList()
         val pls = lists(vm)
         val order = pls.withIndex().associate { (i, p) -> p.id to i }
         val idx = pls.map { it.id to indexOf(vm, it.id, kind) }
         val out = ArrayList<TitleGroup>()
         val used = HashSet<String>()      // dos títulos de TMDB que calzan con los mismos videos: uno solo
-        for (names in trend) {
+        for ((i, names) in titles.withIndex()) {
             val keys = names.map { matchKey(it) }.filter { it.isNotEmpty() }.distinct()
             val streams = idx.flatMap { (pid, m) ->
                 val ids = keys.flatMap { m[it].orEmpty() }.distinct()
                 if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(pid, kind, ids)
-            }.filter { visible(vm, it) }
+            }.filter { visible(vm, it) && keep(i, it) }
             if (streams.isEmpty() || !used.addAll(streams.map { "${it.playlistId}:${it.streamId}" })) continue
             out += TitleGroup(kind, names.first(), sortSources(streams, order))
             if (out.size >= 30) break
         }
-        out
+        return out
     }
 
     /** "Latino", "Subtitulada"… según lo que diga el nombre de esa versión */

@@ -1164,14 +1164,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Tendencias de TMDB que están en alguna de las listas: películas y series */
     val crossTrending = MutableStateFlow<Pair<List<TitleGroup>, List<TitleGroup>>>(emptyList<TitleGroup>() to emptyList())
 
+    /** Series recién estrenadas que están en alguna de las listas */
+    val crossNewSeries = MutableStateFlow<List<TitleGroup>>(emptyList())
+
     init {
         viewModelScope.launch {
             combine(playlists.filterNotNull(), settings.map { it.tmdbKey }.distinctUntilChanged()) { pl, k -> pl to k }
                 .debounce(1500)
                 .collectLatest { (pl, k) ->
-                    if (k.isBlank() || pl.isEmpty()) { crossTrending.value = emptyList<TitleGroup>() to emptyList(); return@collectLatest }
+                    if (k.isBlank() || pl.isEmpty()) { crossTrending.value = emptyList<TitleGroup>() to emptyList(); crossNewSeries.value = emptyList(); return@collectLatest }
                     // tras el arranque (que no compita con la actualización de la lista y el video)
                     kotlinx.coroutines.delay(6_000)
+                    try {
+                        crossNewSeries.value = CrossCatalog.newSeries(this@MainViewModel)
+                        android.util.Log.i("FluxHome", "series nuevas: " + crossNewSeries.value.joinToString(" | ") { "${it.title} (${it.listCount})" })
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
                     try {
                         val movies = CrossCatalog.trending(this@MainViewModel, Kind.MOVIE)
                         val series = CrossCatalog.trending(this@MainViewModel, Kind.SERIES)

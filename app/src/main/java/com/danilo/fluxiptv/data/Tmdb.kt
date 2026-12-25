@@ -143,6 +143,62 @@ object Tmdb {
         } catch (_: Exception) { saved?.second ?: emptyList() }   // sin internet: las últimas que se tenían
     }
 
+    /** Una serie recién estrenada: su nombre en español y el original, y el día del estreno (segundos, UTC) */
+    data class Premiere(val names: List<String>, val air: Long)
+
+    // noticieros y programas de conversación: no son «series nuevas»
+    private val NOT_SERIES = setOf(10763, 10767)
+
+    private fun dayFormat() = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC"); isLenient = false }
+
+    fun parsePremieres(json: String): List<Premiere> {
+        val res = JSONObject(json).optJSONArray("results") ?: return emptyList()
+        val f = dayFormat()
+        return (0 until res.length()).mapNotNull { i ->
+            val o = res.getJSONObject(i)
+            val genres = o.optJSONArray("genre_ids")
+            if (genres != null && (0 until genres.length()).any { genres.optInt(it) in NOT_SERIES }) return@mapNotNull null
+            val air = try { f.parse(o.optString("first_air_date"))?.time } catch (_: Exception) { null } ?: return@mapNotNull null
+            val names = listOf(o.optString("name"), o.optString("original_name")).filter { it.isNotBlank() }.distinct()
+            if (names.isEmpty()) null else Premiere(names, air / 1000)
+        }
+    }
+
+    @Volatile private var premieresMem: Pair<Long, List<Premiere>>? = null
+
+    /** Las series más vistas entre las estrenadas en los últimos [days] días (unas 200). Se piden cada 6 h como máximo. */
+    suspend fun premieres(ctx: Context, apiKey: String, days: Int = 90): List<Premiere> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        fun fresh(at: Long) = now - at in 0 until 6 * 3_600_000L
+        premieresMem?.let { if (fresh(it.first)) return@withContext it.second }
+        val sp = ctx.getSharedPreferences("tmdbtrend", Context.MODE_PRIVATE)
+        val saved = sp.getString("premieres", null)?.let { j ->
+            try {
+                val o = JSONObject(j); val l = o.getJSONArray("l")
+                o.getLong("at") to (0 until l.length()).map { i ->
+                    val e = l.getJSONObject(i); val n = e.getJSONArray("n")
+                    Premiere((0 until n.length()).map { n.getString(it) }, e.getLong("a"))
+                }
+            } catch (_: Exception) { null }
+        }
+        if (saved != null && fresh(saved.first)) { premieresMem = saved; return@withContext saved.second }
+        try {
+            val f = dayFormat()
+            val from = f.format(java.util.Date(now - days * 86_400_000L)); val to = f.format(java.util.Date(now))
+            val out = (1..10).flatMap { page ->
+                parsePremieres(get(apiKey, "discover/tv?language=es-ES&sort_by=popularity.desc&first_air_date.gte=$from&first_air_date.lte=$to&page=$page").toString())
+            }.distinct()
+            premieresMem = now to out
+            sp.edit().putString("premieres", JSONObject().put("at", now).put("l", org.json.JSONArray(out.map {
+                JSONObject().put("n", org.json.JSONArray(it.names)).put("a", it.air)
+            })).toString()).apply()
+            out
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { saved?.second ?: emptyList() }   // sin internet: las últimas que se tenían
+    }
+
     private fun get(apiKey: String, path: String): JSONObject {
         // acepta la "API Key" (v3) o el "token de lectura" largo (v4)
         val v4 = apiKey.length > 60

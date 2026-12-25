@@ -65,6 +65,7 @@ fun HomeScreen(vm: MainViewModel) {
     val trend by vm.crossTrending.collectAsState()
     val trendMovies = trend.first
     val trendSeries = trend.second
+    val newSeries by vm.crossNewSeries.collectAsState()
     val todayMatches by produceState<List<com.danilo.fluxiptv.data.AgendaItem>>(emptyList(), active?.id, sync.epgRunning) {
         // primero se quitan los que ya terminaron (si no, los de la tarde ocupaban la fila y los de la noche no salían)
         // se rehace cada 20 min para que entren los que van empezando. Primero se deja dibujar Inicio (la
@@ -240,7 +241,7 @@ fun HomeScreen(vm: MainViewModel) {
     // principio, la lista vuelve arriba para mostrarlas (si no, quedaban fuera de la vista)
     // «Tu equipo» (el próximo partido llega ~10 s después: 6 s de espera + calendarios) también va arriba:
     // sin esto quedaba sobre «Visto recientemente», fuera de la vista (09/12/2026, Colo Colo–O'Higgins)
-    androidx.compose.runtime.LaunchedEffect(forYou.isNotEmpty(), trendMovies.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
+    androidx.compose.runtime.LaunchedEffect(forYou.isNotEmpty(), trendMovies.isNotEmpty(), newSeries.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
         if (listState.firstVisibleItemIndex <= 2 && !listState.isScrollInProgress) listState.scrollToItem(0)
     }
     androidx.compose.runtime.LaunchedEffect(hasHero) {
@@ -456,6 +457,14 @@ fun HomeScreen(vm: MainViewModel) {
             if (trendSeries.isNotEmpty()) item(key = "trs") {
                 HomeRow("Series en tendencia", "en todas tus listas · OK: elige dónde verla") {
                     items(trendSeries.size, key = { "trs_${it}_" + trendSeries[it].title }) { i -> val g = trendSeries[i]; val k = "trs_$i"
+                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; CrossCatalog.openTitle(vm, g) } }
+                }
+            }
+        }
+        blocks["news"] = {
+            if (newSeries.isNotEmpty()) item(key = "news") {
+                HomeRow("Series nuevas", "estrenadas en los últimos 3 meses · en todas tus listas") {
+                    items(newSeries.size, key = { "news_${it}_" + newSeries[it].title }) { i -> val g = newSeries[i]; val k = "news_$i"
                         TitlePoster(vm, g, back(k)) { vm.homeReturn = k; CrossCatalog.openTitle(vm, g) } }
                 }
             }

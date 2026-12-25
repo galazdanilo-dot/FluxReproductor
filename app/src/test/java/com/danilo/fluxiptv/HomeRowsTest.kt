@@ -19,7 +19,7 @@ class HomeRowsTest {
     @Test fun teamAlwaysFirstEvenWithOldSavedOrder() {
         // orden guardado antes, con «Tu equipo» más abajo: igual va primero
         assertEquals("team", HomeRows.visible("rec,cont,team,matches").first())
-        assertEquals(listOf("team", "rec", "cont", "matches"), HomeRows.parse("rec,cont,team,matches").take(4).map { it.first })
+        assertEquals(listOf("team", "rec", "cont", "news", "matches"), HomeRows.parse("rec,cont,team,matches").take(5).map { it.first })
         // si se ocultó, sigue oculta
         assertFalse("team" in HomeRows.visible("rec,-team"))
     }
