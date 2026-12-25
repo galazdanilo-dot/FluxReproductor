@@ -42,6 +42,23 @@ class HomePanelTest {
         assertNull(HomePanel.pick(emptyList(), emptyList(), now, live))
     }
 
+    @Test fun justStartedStaysUntilTheScoreArrives() {
+        // 25/12, onn: Bears vs Packers a las 15:00; a las 15:03 el marcador aún decía «por empezar» y salía el de las 16:00
+        val started = m("Bears vs Packers", -3 * 60_000L); val later = m("Celtics vs Heat", hour)
+        assertEquals(started, HomePanel.pick(emptyList(), listOf(later, started), now) { false })
+        assertEquals(started, HomePanel.pick(listOf(started), listOf(later), now) { false })
+        // si pasa media hora y nadie lo da en vivo, ya no se destaca
+        assertEquals(later, HomePanel.pick(emptyList(), listOf(m("X", -31 * 60_000L), later), now) { false })
+    }
+
+    @Test fun askMoreOftenAroundKickoff() {
+        fun g(state: String, startsIn: Long) = com.danilo.fluxiptv.data.Leagues.Game("1", listOf("A"), listOf("B"), now + startsIn, state, "", null, null)
+        assertEquals(true, HomePanel.watchClosely(listOf(g("in", -hour)), now))
+        assertEquals(true, HomePanel.watchClosely(listOf(g("pre", -5 * 60_000L)), now))
+        assertEquals(true, HomePanel.watchClosely(listOf(g("pre", 5 * 60_000L)), now))
+        assertEquals(false, HomePanel.watchClosely(listOf(g("pre", hour), g("post", -hour), g("pre", -2 * hour)), now))
+    }
+
     @Test fun guideAloneDoesNotConfirmAMatch() {
         fun g(state: String) = com.danilo.fluxiptv.data.Leagues.Game("1", listOf("A"), listOf("B"), now, state, "", null, null)
         val guide = m("Morelia vs Venados", -hour)

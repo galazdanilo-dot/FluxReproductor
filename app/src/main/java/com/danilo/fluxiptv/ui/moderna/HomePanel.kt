@@ -45,22 +45,29 @@ import com.danilo.fluxiptv.ui.hhmm
 object HomePanel {
     fun greeting(hour: Int): String = when (hour) { in 5..11 -> "Buenos días"; in 12..19 -> "Buenas tardes"; else -> "Buenas noches" }
 
+    // recién empezado: el marcador tarda unos minutos en decir que está en juego
+    private const val LATE = 30 * 60_000L
+
+    /** Hay un partido en juego, o alguno a punto de empezar o que debía haber empezado: se pregunta más seguido */
+    fun watchClosely(games: List<Leagues.Game>, now: Long): Boolean =
+        games.any { it.live || (!it.done && it.start - now in -LATE..10 * 60_000L) }
+
     /**
      * El partido destacado: tu equipo si juega ahora o en las próximas 12 h; si no, uno de hoy en vivo, el
      * próximo de hoy y, al final, el de tu equipo aunque falten días.
      */
     fun pick(team: List<AgendaItem>, today: List<AgendaItem>, now: Long, live: (AgendaItem) -> Boolean): AgendaItem? =
         team.firstOrNull(live)
-            ?: team.filter { it.start > now && it.start - now < 12 * 3_600_000L }.minByOrNull { it.start }
+            ?: team.filter { it.start > now - LATE && it.start - now < 12 * 3_600_000L }.minByOrNull { it.start }
             ?: today.firstOrNull(live)
-            ?: today.filter { it.start > now }.minByOrNull { it.start }
+            ?: today.filter { it.start > now - LATE }.minByOrNull { it.start }
             ?: team.minByOrNull { it.start }
 
     /**
-     * ¿Se puede destacar como partido de hoy? Solo si lo confirma ESPN/365 (y no terminó) o la agenda de la página.
+     * ¿Se puede destacar como partido de hoy? Solo si lo confirma ESPN/365 (y no terminó), la agenda de la página o un canal-evento.
      * La guía sola no basta: pasa repeticiones como si fueran en vivo (25/12/2026, onn: «Morelia – Venados»).
      */
-    fun confirmed(m: AgendaItem, game: Leagues.Game?): Boolean = if (game != null) !game.done else m.isWeb
+    fun confirmed(m: AgendaItem, game: Leagues.Game?): Boolean = com.danilo.fluxiptv.data.SportsBoard.confirmed(m, game) && game?.done != true
 
     /** «T1 E2» en vez de «Temporada 1 · Episodio 2»: en la tarjeta no cabía y se cortaba lo que queda */
     fun shortEpisode(detail: String): String = LONG_EPISODE.replace(detail) { "T${it.groupValues[1]} E${it.groupValues[2]}" }
@@ -109,6 +116,7 @@ fun MatchPanel(m: AgendaItem, game: Leagues.Game?, live: Boolean, dateLabel: Str
             Tag(when {
                 live -> listOfNotNull("En vivo", status).joinToString(" · ")
                 game?.done == true -> status ?: "Finalizado"
+                m.start <= now -> "Por empezar"
                 else -> "Próximo partido" + (dateLabel?.let { " · $it" } ?: " · hoy")
             })
             Spacer(Modifier.weight(1f))

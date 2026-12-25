@@ -15,6 +15,13 @@ object SportsBoard {
 
     data class Row(val key: String, val title: String, val logo: String?, val cards: List<Card>)
 
+    /** ¿Dice alguien confiable que este partido es de verdad a esa hora? La guía sola no: pasa repeticiones sin avisar */
+    fun confirmed(i: AgendaItem?, game: Leagues.Game?): Boolean = game != null || i?.isWeb == true || i?.isEvent == true
+
+    /** «EN DIRECTO»: manda ESPN/365; si no lo traen, la agenda de la página o un canal-evento, a su hora */
+    fun liveNow(i: AgendaItem?, game: Leagues.Game?, now: Long): Boolean =
+        game?.live ?: (i != null && confirmed(i, null) && i.start <= now && i.stop > now)
+
     private val yearRx = Regex("^\\d{4}(-\\d{2,4})?-")
     private val spacesRx = Regex("\\s+")
     private fun plain(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()

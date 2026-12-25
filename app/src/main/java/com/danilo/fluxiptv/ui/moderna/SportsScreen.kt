@@ -262,12 +262,14 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                             items(r.cards, key = { r.key + "|" + it.key }) { c ->
                                 val m = c.item
                                 val now = System.currentTimeMillis()
-                                val live = c.replayOf == null && (c.game?.live ?: (m != null && m.start <= now && m.stop > now))
+                                val live = c.replayOf == null && SportsBoard.liveNow(m, c.game, now)
+                                // lo están dando según la guía, confirmado o no: se puede poner en el mosaico
+                                val onAir = c.replayOf == null && (c.game?.live ?: (m != null && m.start <= now && m.stop > now))
                                 val best = m?.let { bestChannel(it) }
                                 val mark = when {
                                     mosaic && best != null && best.sStreamId in picked -> "✓"
-                                    mosaic && live && m != null -> "+"
-                                    !live && best != null && "${best.sStreamId}|${m.start}" in remKeys -> "🔔"
+                                    mosaic && onAir && m != null -> "+"
+                                    !onAir && best != null && "${best.sStreamId}|${m.start}" in remKeys -> "🔔"
                                     else -> null
                                 }
                                 MatchCard(

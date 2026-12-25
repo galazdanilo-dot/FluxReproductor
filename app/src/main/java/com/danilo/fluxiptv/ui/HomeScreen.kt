@@ -94,7 +94,7 @@ fun HomeScreen(vm: MainViewModel) {
             val got = try { com.danilo.fluxiptv.data.Leagues.allGames(day - 6 * 3_600_000L, day + 30 * 3_600_000L) } catch (_: Exception) { emptyList() } +
                 chileExtra(day - 6 * 3_600_000L, day + 30 * 3_600_000L)
             if (got.isNotEmpty()) value = got
-            kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 10 * 60_000L)
+            kotlinx.coroutines.delay(if (com.danilo.fluxiptv.ui.moderna.HomePanel.watchClosely(value, System.currentTimeMillis())) 2 * 60_000L else 10 * 60_000L)
         }
     }
     val homeRowsPref = vm.settings.collectAsState().value.homeRows
@@ -146,7 +146,7 @@ fun HomeScreen(vm: MainViewModel) {
             val got = teamDays.flatMap { d -> try { com.danilo.fluxiptv.data.Leagues.allGames(d, d + 86_400_000L) } catch (_: Exception) { emptyList() } +
                 chileExtra(d, d + 86_400_000L) }
             if (got.isNotEmpty()) value = got
-            kotlinx.coroutines.delay(if (value.any { it.live }) 2 * 60_000L else 15 * 60_000L)
+            kotlinx.coroutines.delay(if (com.danilo.fluxiptv.ui.moderna.HomePanel.watchClosely(value, System.currentTimeMillis())) 2 * 60_000L else 15 * 60_000L)
         }
     }
     // hoy no juega (o la guía todavía no lo trae): el próximo partido de los calendarios, sin canal todavía
@@ -228,7 +228,7 @@ fun HomeScreen(vm: MainViewModel) {
     }
     fun gameOf(m: com.danilo.fluxiptv.data.AgendaItem) = if (m === nextItem) nextTeam
         else com.danilo.fluxiptv.data.MatchArt.find(espnTeam, m.title, m.start) ?: com.danilo.fluxiptv.data.MatchArt.find(espnToday, m.title, m.start)
-    fun isLive(m: com.danilo.fluxiptv.data.AgendaItem, g: com.danilo.fluxiptv.data.Leagues.Game?) = g?.live ?: (m.start <= minute && m.stop > minute)
+    fun isLive(m: com.danilo.fluxiptv.data.AgendaItem, g: com.danilo.fluxiptv.data.Leagues.Game?) = com.danilo.fluxiptv.data.SportsBoard.liveNow(m, g, minute)
     val panelMatch = androidx.compose.runtime.remember(team, nextItem, todayMatches, espnTeam, espnToday, minute, shownRows) {
         val mine = if ("team" in shownRows) team.ifEmpty { listOfNotNull(nextItem) } else emptyList()
         val today = if ("matches" in shownRows) todayMatches.filter { it.stop > minute } else emptyList()
@@ -339,7 +339,7 @@ fun HomeScreen(vm: MainViewModel) {
                         val t = System.currentTimeMillis()
                         val game = androidx.compose.runtime.remember(m0, espnTeam) { com.danilo.fluxiptv.data.MatchArt.find(espnTeam, m0.title, m0.start) }
                         val m = withGuide(m0, game)
-                        val live = game?.live ?: (m.start <= t && m.stop > t)
+                        val live = com.danilo.fluxiptv.data.SportsBoard.liveNow(m, game, t)
                         val day = dayLabel(m.start)
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
                             title = m.title, start = m.start, live = live, game = game,
@@ -405,7 +405,7 @@ fun HomeScreen(vm: MainViewModel) {
                         val t = System.currentTimeMillis()
                         val game = androidx.compose.runtime.remember(m0, espnToday) { com.danilo.fluxiptv.data.MatchArt.find(espnToday, m0.title, m0.start) }
                         val m = withGuide(m0, game)
-                        val live = game?.live ?: (m.start <= t && m.stop > t)
+                        val live = com.danilo.fluxiptv.data.SportsBoard.liveNow(m, game, t)
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
                             title = m.title, start = m.start, live = live, game = game,
                             channel = bestChannel(m).sName,
