@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.danilo.fluxiptv.ui.Perf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -57,7 +58,18 @@ fun TopPillBar(selected: ModernTab, onSelect: (ModernTab) -> Unit, modifier: Mod
     val scope = rememberCoroutineScope()
     var dwell by remember { mutableStateOf<Job?>(null) }
     // al abrir, el foco parte en la pestaña activa; si la sección cambia desde una pantalla, el foco la sigue
-    LaunchedEffect(selected) { runCatching { focus.getValue(selected).requestFocus() } }
+    val tv = com.danilo.fluxiptv.ui.isTv()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    LaunchedEffect(selected) {
+        // si la TV quedó en modo táctil no se puede enfocar nada, y la primera flecha caía en la lupa (y abría el
+        // buscador): se sale de ese modo, que solo se puede con la ventana ya al frente
+        if (tv && view.isInTouchMode) {
+            androidx.compose.runtime.snapshotFlow { window.isWindowFocused }.first { it }
+            view.requestFocusFromTouch()
+        }
+        runCatching { focus.getValue(selected).requestFocus() }
+    }
     // Atrás desde el contenido sube a la pestaña activa (ver MainBack en AppRoot)
     androidx.compose.runtime.SideEffect { TopBarFocus.selected = focus.getValue(selected) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { TopBarFocus.selected = null; TopBarFocus.inBar = false } }
@@ -65,8 +77,11 @@ fun TopPillBar(selected: ModernTab, onSelect: (ModernTab) -> Unit, modifier: Mod
         modifier
             .clip(RoundedCornerShape(28.dp))
             .background(ModernColors.surface(Perf.lite, backdrop))
-            // al subir desde el contenido el foco cae en la pestaña activa, no en la que quede encima
-            .focusProperties { enter = { dir -> if (dir == FocusDirection.Up) focus.getValue(selected) else FocusRequester.Default } }
+            // al subir desde el contenido, o con la primera flecha si no había nada enfocado, el foco cae en la
+            // pestaña activa y no en la que quede más cerca
+            .focusProperties {
+                enter = { dir -> if (dir == FocusDirection.Left || dir == FocusDirection.Right) FocusRequester.Default else focus.getValue(selected) }
+            }
             .onFocusChanged { TopBarFocus.inBar = it.hasFocus }
             .focusGroup()
             .height(56.dp)
