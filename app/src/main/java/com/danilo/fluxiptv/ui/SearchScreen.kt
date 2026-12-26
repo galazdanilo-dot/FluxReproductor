@@ -1,5 +1,8 @@
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.type
@@ -54,7 +57,7 @@ internal fun ProgramHitDialog(vm: MainViewModel, h: ProgramHit, active: com.dani
             Column {
                 Text("${h.sName} · ${dayLabel(p.start)} ${hhmm(p.start)} - ${hhmm(p.stop)}", color = FluxColors.Accent, fontSize = 13.sp)
                 if (live) Text(minutesLeft(p.stop), color = FluxColors.TextDim, fontSize = 12.sp)
-                if (hasRem) Text("🔔 Te avisaremos ${Reminders.LEAD_MIN} min antes", color = FluxColors.Good, fontSize = 12.sp)
+                if (hasRem) Text("Te avisaremos ${Reminders.LEAD_MIN} min antes", color = FluxColors.Good, fontSize = 12.sp)
                 p.desc?.let { Spacer(Modifier.height(10.dp)); Text(it, color = FluxColors.Text, fontSize = 14.sp) }
             }
         },
@@ -64,7 +67,7 @@ internal fun ProgramHitDialog(vm: MainViewModel, h: ProgramHit, active: com.dani
                 if (future) TvButton(onClick = {
                     askNotif()
                     Reminders.toggle(ctx, Reminder(p.playlistId, h.sStreamId, h.sCategoryId, p.start, p.title, h.sName))
-                }) { Text(if (hasRem) "Quitar aviso" else "🔔 Recordarme") }
+                }) { com.danilo.fluxiptv.ui.moderna.IconText(if (hasRem) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsNone, if (hasRem) "Quitar aviso" else "Recordarme") }
                 if (canReplay) TvButton(onClick = {
                     val pl = active
                     if (pl != null) withStream { s ->

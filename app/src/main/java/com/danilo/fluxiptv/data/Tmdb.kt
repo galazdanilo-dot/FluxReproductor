@@ -254,6 +254,30 @@ object Tmdb {
         }
     }
 
+    /** Alguien del reparto; [role] = personaje */
+    data class Person(val name: String, val role: String?, val photo: String?)
+
+    private val castMem = ConcurrentHashMap<String, List<Person>>()
+
+    fun parseCast(json: String): List<Person> {
+        val arr = JSONObject(json).optJSONArray("cast") ?: return emptyList()
+        fun JSONObject.str(k: String) = if (isNull(k)) null else optString(k).ifBlank { null }
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.getJSONObject(i)
+            o.str("name")?.let { Person(it, o.str("character"), o.str("profile_path")?.let { p -> IMG + "w185" + p }) }
+        }.take(8)
+    }
+
+    /** Reparto con fotos (una consulta por título, guardada mientras la app está abierta); vacío si no se pudo */
+    suspend fun cast(id: Long, series: Boolean): List<Person> = withContext(Dispatchers.IO) {
+        val k = "${if (series) "tv" else "movie"}/$id"
+        castMem[k]?.let { return@withContext it }
+        if (key.isBlank()) return@withContext emptyList()
+        try { parseCast(get(key, "$k/credits?language=es-ES").toString()).also { castMem[k] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { emptyList() }
+    }
+
     data class EpMeta(val name: String?, val overview: String?, val still: String?)
 
     private val tvIds = ConcurrentHashMap<String, Long>()

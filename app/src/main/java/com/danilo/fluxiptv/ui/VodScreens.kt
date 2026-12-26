@@ -97,7 +97,7 @@ fun PosterGrid(
     val tv = isTv()
     Box(modifier.fillMaxHeight()) {
         when {
-            streams == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = FluxColors.Accent)
+            streams == null -> com.danilo.fluxiptv.ui.moderna.SkeletonRow(150.dp, 225.dp, gap = 10.dp, modifier = Modifier.padding(start = 14.dp, top = 4.dp))
             streams.isEmpty() -> Text("Nada por aquí", color = FluxColors.TextDim, modifier = Modifier.align(Alignment.Center))
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(if (tv) 150.dp else 108.dp),

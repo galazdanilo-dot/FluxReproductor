@@ -105,6 +105,7 @@ fun MatchPanel(m: AgendaItem, game: Leagues.Game?, live: Boolean, dateLabel: Str
     val sides = com.danilo.fluxiptv.data.Agenda.matchSides(m.title)
     val home = game?.home?.let { shortName(it) } ?: sides?.getOrNull(0)?.trim() ?: m.title
     val away = game?.away?.let { shortName(it) } ?: sides?.getOrNull(1)?.trim().orEmpty()
+    val (hc, ac) = rememberCrests(game, home, away)
     val now by produceState(System.currentTimeMillis(), live, game?.at) {
         value = System.currentTimeMillis()
         while (live) { kotlinx.coroutines.delay(20_000); value = System.currentTimeMillis() }
@@ -121,12 +122,12 @@ fun MatchPanel(m: AgendaItem, game: Leagues.Game?, live: Boolean, dateLabel: Str
             })
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Crest(game?.homeLogo, home)
+                Crest(game?.homeLogo ?: hc?.logo, home)
                 PanelName(home, TextAlign.Start, Modifier.weight(1f))
                 Text(score ?: hhmm(m.start), color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
                     fontSize = 26.sp, maxLines = 1, softWrap = false)
                 PanelName(away, TextAlign.End, Modifier.weight(1f))
-                Crest(game?.awayLogo, away)
+                Crest(game?.awayLogo ?: ac?.logo, away)
             }
             Spacer(Modifier.weight(1f))
             Text(channel, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

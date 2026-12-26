@@ -1,5 +1,9 @@
 package com.danilo.fluxiptv.ui.moderna
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -185,7 +189,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                                 vm.section.value = Section.SEARCH
                                 onClose()
                             }, modifier = Modifier.focusRequester(firstFocus).onFocusChanged { searchFocused = it.isFocused }) { Text("Buscar") }
-                            if (canPick) TvButton(onClick = { picking = true }) { Text("📺 Elegir canal") }
+                            if (canPick) TvButton(onClick = { picking = true }) { IconText(Icons.Outlined.Tv, "Elegir canal") }
                         }
                         var firstSet = false
                         rows.forEach { (pid, groups) ->
@@ -236,11 +240,11 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 RecordButton(best.program.playlistId, best.sStreamId, best.sName, title, start, stop)
-                                if (canPick) TvButton(onClick = { picking = true }) { Text("📺 Elegir canal") }
+                                if (canPick) TvButton(onClick = { picking = true }) { IconText(Icons.Outlined.Tv, "Elegir canal") }
                                 if (!live && game?.done != true) TvButton(onClick = {
                                     askNotif()
                                     Reminders.toggle(ctx, Reminder(best.program.playlistId, best.sStreamId, best.sCategoryId, start, title, best.sName))
-                                }) { Text(if (hasRem) "Quitar aviso" else "🔔 Recordarme") }
+                                }) { IconText(if (hasRem) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsNone, if (hasRem) "Quitar aviso" else "Recordarme") }
                             }
                         }
                     }

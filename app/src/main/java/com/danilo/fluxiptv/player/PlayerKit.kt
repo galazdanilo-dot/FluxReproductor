@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -161,7 +165,7 @@ internal fun PNote(text: String) = Text(
 /** Fila de panel: ícono, texto, valor gris y ✓. Con el foco se pinta blanca con texto oscuro. */
 @Composable
 internal fun PRow(
-    text: String, modifier: Modifier = Modifier, icon: String? = null, value: String? = null, check: Boolean = false,
+    text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, value: String? = null, check: Boolean = false,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -173,7 +177,10 @@ internal fun PRow(
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Box(Modifier.width(34.dp)) { Text(icon, color = fg, fontSize = 17.sp) }
+            if (icon != null) {
+                Icon(icon, null, tint = if (f) fg else ModernColors.Accent, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+            }
             Text(text, color = fg, fontFamily = ModernFonts.Inter, fontSize = 16.sp, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (value != null) Text(value, color = dim, fontFamily = ModernFonts.Inter, fontSize = 15.sp, maxLines = 1,
@@ -188,7 +195,7 @@ internal fun PRow(
 @Composable
 internal fun PPill(
     text: String, modifier: Modifier = Modifier, selected: Boolean = false, primary: Boolean = false, enabled: Boolean = true,
-    big: Boolean = false, onClick: () -> Unit,
+    big: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(50)
     FocusBox(onClick = { if (enabled) onClick() }, shape = shape, modifier = modifier) { f ->
@@ -203,12 +210,14 @@ internal fun PPill(
             !enabled -> ModernColors.TextDim
             else -> Color.White
         }
-        Text(
-            text, color = fg, fontFamily = ModernFonts.Inter, fontSize = if (big) 16.sp else 14.sp,
-            fontWeight = if (f || selected || primary) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
-            modifier = Modifier.clip(shape).background(bg)
-                .padding(horizontal = if (big) 20.dp else 14.dp, vertical = if (big) 11.dp else 8.dp),
-        )
+        Row(
+            Modifier.clip(shape).background(bg).padding(horizontal = if (big) 20.dp else 14.dp, vertical = if (big) 11.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+            Text(text, color = fg, fontFamily = ModernFonts.Inter, fontSize = if (big) 16.sp else 14.sp,
+                fontWeight = if (f || selected || primary) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        }
     }
 }
 

@@ -135,6 +135,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else repo.library.observeFavorites(p.id, kind, prof).map { store.arrangeFavorites(p.id, it) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+        /**
+         * Canales por categoría para el menú de TV en directo. Con el control parental activo no se muestran:
+         * también esconde canales por su nombre y el número no calzaría con la lista.
+         */
+        val counts: StateFlow<Map<String, Int>> = combine(active, store.changes) { p, _ -> p }.flatMapLatest { p ->
+            if (p == null || store.parentalOn()) flowOf(emptyMap())
+            else combine(repo.library.observeCategoryCounts(p.id, kind), favorites) { rows, favs ->
+                val out = store.hiddenChannels(p.id).toList().chunked(500)
+                    .flatMap { repo.library.categoryIdsOf(p.id, kind, it) }.groupingBy { it }.eachCount()
+                com.danilo.fluxiptv.ui.moderna.LiveTv.counts(
+                    rows.associate { it.categoryId to it.n }, out, store.hidden(p.id, kind) + store.blocked(p.id, kind), favs.size)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
         val favIds: StateFlow<Set<String>> = combine(active, store.profileFlow) { p, prof -> p to prof }.flatMapLatest { (p, prof) ->
             if (p == null) flowOf(emptyList()) else repo.library.observeFavoriteIds(p.id, kind, prof)
         }.map { it.toHashSet() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())

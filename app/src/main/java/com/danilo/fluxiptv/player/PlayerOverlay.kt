@@ -1,5 +1,32 @@
 package com.danilo.fluxiptv.player
 
+import androidx.compose.material.icons.Icons.Outlined as Ic
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.FastRewind
+import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SignalCellularAlt
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -110,7 +137,7 @@ fun PlayerOverlay(a: PlayerActivity) {
                 Text(item?.title ?: "", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (a.techInfo.isNotEmpty()) Text(a.techInfo, color = FluxColors.TextDim, fontSize = 12.sp)
-                if (a.sleepEndAt > 0) Text("  🌙 ${a.sleepLeftMin} min", color = FluxColors.Accent, fontSize = 12.sp)
+                if (a.sleepEndAt > 0) Text("  Se apaga en ${a.sleepLeftMin} min", color = FluxColors.Accent, fontSize = 12.sp)
                 TvIconButton(onClick = { a.openOptions() }, modifier = Modifier.focusRequester(topFocus)) {
                     Icon(Icons.Default.MoreVert, "Opciones", tint = Color.White)
                 }
@@ -144,7 +171,7 @@ fun PlayerOverlay(a: PlayerActivity) {
         // ---- series: saltar intro / siguiente episodio
         if (a.introVisible && a.nextEpSec < 0 && !a.showList) {
             Text(
-                "⏭ Saltar intro (OK)", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                "Saltar intro (OK)", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(28.dp)
                     .background(Color(0xCC000000), RoundedCornerShape(12.dp))
                     .clickable { a.skipIntro() }
@@ -338,46 +365,46 @@ private fun OptionsPanel(a: PlayerActivity) {
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     PlayerPanel("Opciones", onDismiss = { a.closeOptions() }, maxWidth = 500) {
         // la app cambió sola a otra versión del canal: ofrecer volver a la que estabas viendo
-        a.variantFrom?.let { o -> PRow("Volver a ${o.name}", icon = "↩") { a.closeOptions(); a.backToOriginal() } }
+        a.variantFrom?.let { o -> PRow("Volver a ${o.name}", icon = Ic.Replay) { a.closeOptions(); a.backToOriginal() } }
         if (a.items.getOrNull(a.index)?.stream != null)
             PRow(if (a.currentIsFav) "Quitar de favoritos" else "Agregar a favoritos", Modifier.focusRequester(focus),
-                icon = if (a.currentIsFav) "★" else "☆") {
+                icon = if (a.currentIsFav) Ic.Star else Ic.StarBorder) {
                 a.toggleFavoriteCurrent(); a.closeOptions()
             }
-        PRow("Enviar a la TV", if (a.items.getOrNull(a.index)?.stream == null) Modifier.focusRequester(focus) else Modifier, icon = "📺") {
+        PRow("Enviar a la TV", if (a.items.getOrNull(a.index)?.stream == null) Modifier.focusRequester(focus) else Modifier, icon = Ic.Cast) {
             a.closeOptions(); a.openCast()
         }
         val sc by com.danilo.fluxiptv.data.ChannelScanner.state.collectAsState()
         if (live && a.items.count { it.stream != null } > 1) {
             val s = sc
             when {
-                s?.running == true -> PRow("Detener revisión de canales", icon = "⏹", value = "${s.done} de ${s.total}") { com.danilo.fluxiptv.data.ChannelScanner.cancel() }
-                s != null && s.dead.isNotEmpty() -> PRow("Ocultar los ${s.dead.size} canales caídos", icon = "🚫") { a.closeOptions(); a.hideDeadChannels() }
-                else -> PRow("Revisar canales caídos de esta categoría", icon = "🔎") { a.closeOptions(); a.scanCategory() }
+                s?.running == true -> PRow("Detener revisión de canales", icon = Ic.StopCircle, value = "${s.done} de ${s.total}") { com.danilo.fluxiptv.data.ChannelScanner.cancel() }
+                s != null && s.dead.isNotEmpty() -> PRow("Ocultar los ${s.dead.size} canales caídos", icon = Ic.VisibilityOff) { a.closeOptions(); a.hideDeadChannels() }
+                else -> PRow("Revisar canales caídos de esta categoría", icon = Ic.Search) { a.closeOptions(); a.scanCategory() }
             }
         }
         if (live) {
             PSection("En directo")
-            PRow("Multi-vista", icon = "🔲") { a.closeOptions(); a.openMultiView() }
-            PRow("Pausar / retroceder el vivo", icon = "⏸") { a.closeOptions(); a.openTsBar(togglePause = !a.isPausedNow) }
-            a.lastChannelName?.let { n -> PRow("Canal anterior", icon = "↩", value = n) { a.closeOptions(); a.lastChannel() } }
-            PRow("Ir al vivo", icon = "⏩") { a.closeOptions(); a.goLive() }
-            PRow("Grabar este programa", icon = "⏺") { a.closeOptions(); a.recordCurrent() }
+            PRow("Multi-vista", icon = Ic.GridView) { a.closeOptions(); a.openMultiView() }
+            PRow("Pausar / retroceder el vivo", icon = Ic.PauseCircle) { a.closeOptions(); a.openTsBar(togglePause = !a.isPausedNow) }
+            a.lastChannelName?.let { n -> PRow("Canal anterior", icon = Ic.Replay, value = n) { a.closeOptions(); a.lastChannel() } }
+            PRow("Ir al vivo", icon = Ic.SkipNext) { a.closeOptions(); a.goLive() }
+            PRow("Grabar este programa", icon = Ic.FiberManualRecord) { a.closeOptions(); a.recordCurrent() }
         }
         PSection("Imagen y sonido")
         a.channelFormat?.let { f ->
             val other = if (f == "HLS") "MPEG-TS" else "HLS"
-            PRow("Formato de este canal", icon = "🔁", value = "$f → $other") { a.closeOptions(); a.toggleChannelFormat() }
+            PRow("Formato de este canal", icon = Ic.SwapHoriz, value = "$f → $other") { a.closeOptions(); a.toggleChannelFormat() }
         }
-        PRow("Formato de imagen", icon = "🖼") { a.cycleResize() }
-        PRow("Audio y subtítulos", icon = "🔊") { a.closeOptions(); a.openTracks() }
-        if (!live) PRow("Velocidad", icon = "⏩", value = a.fmtSpeed(a.speed)) { a.cycleSpeed() }
-        PRow("Estadísticas de conexión", icon = "📶", check = a.statsOn) { a.statsOn = !a.statsOn; a.closeOptions() }
+        PRow("Formato de imagen", icon = Ic.AspectRatio) { a.cycleResize() }
+        PRow("Audio y subtítulos", icon = Ic.VolumeUp) { a.closeOptions(); a.openTracks() }
+        if (!live) PRow("Velocidad", icon = Ic.Speed, value = a.fmtSpeed(a.speed)) { a.cycleSpeed() }
+        PRow("Estadísticas de conexión", icon = Ic.SignalCellularAlt, check = a.statsOn) { a.statsOn = !a.statsOn; a.closeOptions() }
         if (a.items.getOrNull(a.index)?.stream != null) {
             PSection("Canal")
-            PRow("Editar canal (nombre, logo, número)", icon = "✏️") { a.closeOptions(); a.openEdit() }
-            if (live) PRow("Ocultar este canal", icon = "🚫") { a.closeOptions(); a.hideCurrentChannel() }
-            if (live && a.reserveLearned) PRow("Reserva ampliada para este canal", icon = "🛟", value = "Volver a normal") {
+            PRow("Editar canal (nombre, logo, número)", icon = Ic.Edit) { a.closeOptions(); a.openEdit() }
+            if (live) PRow("Ocultar este canal", icon = Ic.VisibilityOff) { a.closeOptions(); a.hideCurrentChannel() }
+            if (live && a.reserveLearned) PRow("Reserva ampliada para este canal", icon = Ic.Shield, value = "Volver a normal") {
                 a.forgetReserve(); a.closeOptions()
             }
         }
@@ -385,11 +412,11 @@ private fun OptionsPanel(a: PlayerActivity) {
             PSection("Otro reproductor")
             val xtreamLive = live && a.items.getOrNull(a.index)?.let { it.stream != null && it.directUrl == null } == true
             if (xtreamLive) {
-                PRow("Abrir en VLC", icon = "🔶", value = "TS") { a.closeOptions(); a.openInVlc(com.danilo.fluxiptv.data.LiveFormat.TS) }
-                PRow("Abrir en VLC", icon = "🔶", value = "HLS") { a.closeOptions(); a.openInVlc(com.danilo.fluxiptv.data.LiveFormat.HLS) }
-            } else PRow("Abrir en VLC", icon = "🔶") { a.closeOptions(); a.openInVlc() }
+                PRow("Abrir en VLC", icon = Ic.OpenInNew, value = "TS") { a.closeOptions(); a.openInVlc(com.danilo.fluxiptv.data.LiveFormat.TS) }
+                PRow("Abrir en VLC", icon = Ic.OpenInNew, value = "HLS") { a.closeOptions(); a.openInVlc(com.danilo.fluxiptv.data.LiveFormat.HLS) }
+            } else PRow("Abrir en VLC", icon = Ic.OpenInNew) { a.closeOptions(); a.openInVlc() }
         }
-        PRow("Ajustes de la app", icon = "⚙") { a.closeOptions(); a.openAppSettings() }
+        PRow("Ajustes de la app", icon = Ic.Settings) { a.closeOptions(); a.openAppSettings() }
         PSection(if (a.sleepEndAt > 0) "Temporizador: se apaga en ${a.sleepLeftMin} min" else "Temporizador para dormir")
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0 to "No", 15 to "15", 30 to "30", 60 to "60", 90 to "90").forEach { (m, label) ->
@@ -418,7 +445,7 @@ private fun CastPanel(a: PlayerActivity) {
             )
         }
         a.castDevices.forEachIndexed { i, d ->
-            PRow(d.name, if (i == 0) Modifier.focusRequester(focus) else Modifier, icon = "📺") { a.castTo(d) }
+            PRow(d.name, if (i == 0) Modifier.focusRequester(focus) else Modifier, icon = Ic.Tv) { a.castTo(d) }
         }
         LaunchedEffect(a.castDevices) { if (a.castDevices.isNotEmpty()) runCatching { focus.requestFocus() } }
         Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -572,9 +599,10 @@ private fun TimeshiftBar(a: PlayerActivity, modifier: Modifier) {
             Spacer(Modifier.height(14.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PPill("−5 min", big = true) { a.tsSeek(-300_000L) }
-                PPill("⏪  30 s", big = true) { a.tsSeek(-30_000L) }
-                PPill(if (a.isPausedNow) "▶  Seguir" else "⏸  Pausa", Modifier.focusRequester(focus), big = true) { a.tsTogglePause() }
-                PPill("30 s  ⏩", big = true) { a.tsSeek(30_000L) }
+                PPill("30 s", big = true, icon = Ic.FastRewind) { a.tsSeek(-30_000L) }
+                PPill(if (a.isPausedNow) "Seguir" else "Pausa", Modifier.focusRequester(focus), big = true,
+                    icon = if (a.isPausedNow) Ic.PlayArrow else Ic.Pause) { a.tsTogglePause() }
+                PPill("30 s", big = true, icon = Ic.FastForward) { a.tsSeek(30_000L) }
                 PPill("●  En vivo", big = true) { a.goLive(); a.closeTsBar() }
             }
             Spacer(Modifier.height(10.dp))
@@ -621,7 +649,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
                             .then(if (sel) Modifier.focusRequester(selReq) else Modifier)
                             .fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.dp),
                     ) { f ->
-                        Text(com.danilo.fluxiptv.ui.cleanCategoryName(c.name),
+                        Text(com.danilo.fluxiptv.ui.displayCategoryName(c.name),
                             color = if (f) ModernColors.OnFocused else if (sel) Color.White else ModernColors.TextDim, fontSize = 15.sp,
                             fontWeight = if (sel || f) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -632,7 +660,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
         }
         // canales de la categoría elegida
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Text(a.listCats.firstOrNull { it.categoryId == a.listCat }?.name?.let { com.danilo.fluxiptv.ui.cleanCategoryName(it) } ?: "Canales",
+            Text(a.listCats.firstOrNull { it.categoryId == a.listCat }?.name?.let { com.danilo.fluxiptv.ui.displayCategoryName(it) } ?: "Canales",
                 color = Color.White, fontSize = 22.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
@@ -640,7 +668,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
                 if (scan != null) "${a.listStreams.size} canales · " + when {
                     scan.paused -> "revisión en pausa (${scan.done} de ${scan.total})"
                     scan.running -> "revisando ${scan.done} de ${scan.total}" + if (scan.dead.isNotEmpty()) ", ${scan.dead.size} caídos" else ""
-                    scan.dead.isEmpty() -> "revisados: todos funcionan 👍"
+                    scan.dead.isEmpty() -> "revisados: todos funcionan"
                     else -> "${scan.dead.size} caídos (Opciones → ocultarlos)"
                 } else "${a.listStreams.size} canales. Flecha izquierda: categorías. Atrás: cerrar",
                 color = if (scan?.running == true) ModernColors.Accent else ModernColors.TextDim, fontSize = 13.sp,
@@ -765,10 +793,10 @@ private fun TracksPanel(a: PlayerActivity) {
         PRow("Automáticos con audio en inglés", check = auto) { a.setAutoSubs(!auto) }
         // películas y series: buscar subtítulos en internet
         if (a.items.getOrNull(a.index)?.isLive == false) {
-            PRow("Buscar subtítulos en español (internet)", icon = "🔎") { a.searchSubs() }
+            PRow("Buscar subtítulos en español (internet)", icon = Ic.Search) { a.searchSubs() }
             a.subsMsg?.let { PNote(it) }
             a.subsResults?.forEach { r ->
-                PRow(r.release.take(60), icon = "⬇", value = "${r.downloads} descargas") { a.useSub(r) }
+                PRow(r.release.take(60), icon = Ic.Download, value = "${r.downloads} descargas") { a.useSub(r) }
             }
         }
         PSection("Tamaño de subtítulos")

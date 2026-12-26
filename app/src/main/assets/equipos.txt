@@ -1,0 +1,2164 @@
+fifa.world;~countries/500/ger.png;FFFFFF;00CED1;Alemania
+fifa.world;~countries/500/ksa.png;FFFFFF;125B34;Arabia Saudita
+fifa.world;~countries/500/alg.png;4F9A44;FFFFFF;Argelia
+fifa.world;~countries/500/arg.png;74acdf;173E69;Argentina
+fifa.world;~countries/500/aus.png;FFCD00;FFCD00;Australia
+fifa.world;~countries/500/aut.png;d72b2c;000000;Austria
+fifa.world;~countries/500/bih.png;112855;ffffff;Bosnia y Herzegovina|Bosnia-Herz
+fifa.world;~countries/500/bra.png;fee000;193375;Brasil
+fifa.world;~countries/500/bel.png;E30613;6ECFF6;Bélgica
+fifa.world;~countries/500/cpv.png;000080;EF3340;Cabo Verde
+fifa.world;~countries/500/can.png;000000;ed2224;Canadá
+fifa.world;~countries/500/cze.png;d7141a;ffffff;Chequia
+fifa.world;~countries/500/col.png;fbd632;21418c;Colombia
+fifa.world;~countries/500/kors.png;ce2028;9E82C8;Corea del Sur
+fifa.world;~countries/500/civ.png;FF8200;FF8200;Costa de Marfil
+fifa.world;~countries/500/cro.png;ff0000;0c2fff;Croacia
+fifa.world;~soccer/500/11678.png;0537e4;0537e4;Curacao
+fifa.world;~countries/500/ecu.png;ffdd00;034ea2;Ecuador
+fifa.world;~countries/500/egy.png;D20300;FFFFFF;Egipto
+fifa.world;~countries/500/sco.png;1a2d69;de4e44;Escocia
+fifa.world;~countries/500/esp.png;c60b1e;FFFFFF;España
+fifa.world;~countries/500/usa.png;213065;d42339;Estados Unidos
+fifa.world;~countries/500/fra.png;000080;C8E6D8;Francia
+fifa.world;~countries/500/gha.png;fbd632;000000;Ghana
+fifa.world;~countries/500/hai.png;0033a0;FFFFFF;Haití
+fifa.world;~countries/500/eng.png;FFFFFF;EA1F29;Inglaterra
+fifa.world;~countries/500/irq.png;FFFFFF;0A4D2E;Irak
+fifa.world;~countries/500/irn.png;FFFFFF;da0000;Irán
+fifa.world;~countries/500/jpn.png;000555;000555;Japón
+fifa.world;~countries/500/jor.png;E70000;ffffff;Jordania
+fifa.world;~countries/500/mar.png;df2027;ffffff;Marruecos
+fifa.world;~countries/500/mex.png;006847;000000;México
+fifa.world;~countries/500/nor.png;C8102E;C8102E;Noruega
+fifa.world;~countries/500/nzl.png;000000;ffffff;Nueva Zelanda
+fifa.world;~countries/500/pan.png;d21034;005293;Panamá
+fifa.world;~countries/500/par.png;ea2300;21418c;Paraguay
+fifa.world;~countries/500/ned.png;fb5d00;fb5d00;Países Bajos
+fifa.world;~countries/500/por.png;da291c;0D6938;Portugal
+fifa.world;~countries/500/qat.png;691a40;FFFFFF;Qatar
+fifa.world;~countries/500/rdc.png;418fde;C60000;República Democrática del Congo|RD del Congo
+fifa.world;~countries/500/sen.png;FFFFFF;006436;Senegal
+fifa.world;~countries/500/rsa.png;FFB81C;0C562E;Sudáfrica
+fifa.world;~countries/500/swe.png;fecb00;006aa7;Suecia
+fifa.world;~countries/500/sui.png;FF0000;BCECAC;Suiza
+fifa.world;~countries/500/tur.png;ffffff;ef3340;Turquía
+fifa.world;~countries/500/tun.png;D20300;ffffff;Túnez
+fifa.world;~countries/500/uru.png;55B5E5;000080;Uruguay
+fifa.world;~countries/500/uzb.png;ffffff;0072CE;Uzbekistán
+fifa.friendly;~countries/500/afg.png;000000;D32011;Afghanistan
+fifa.friendly;~countries/500/alb.png;E70000;ffffff;Albania
+fifa.friendly;~countries/500/ger.png;FFFFFF;00CED1;Alemania
+fifa.friendly;~countries/500/asa.png;000066;BD1021;American Samoa
+fifa.friendly;~countries/500/and.png;E70000;0000cd;Andorra
+fifa.friendly;~countries/500/ang.png;BE0027;C60000;Angola
+fifa.friendly;~countries/500/aia.png;012169;FF9900;Anguilla
+fifa.friendly;~countries/500/ksa.png;FFFFFF;125B34;Arabia Saudita
+fifa.friendly;~countries/500/alg.png;4F9A44;FFFFFF;Argelia
+fifa.friendly;~countries/500/arg.png;74acdf;173E69;Argentina
+fifa.friendly;~countries/500/fifa.armenia.png;DE2400;ffffff;Armenia
+fifa.friendly;~countries/500/aru.png;418FDE;FBE122;Aruba
+fifa.friendly;~countries/500/aus.png;FFCD00;FFCD00;Australia
+fifa.friendly;~countries/500/aut.png;d72b2c;000000;Austria
+fifa.friendly;~countries/500/aze.png;2D4AB0;ffffff;Azerbaiyán
+fifa.friendly;~countries/500/bah.png;00A9CE;FDDA25;Bahamas
+fifa.friendly;~countries/500/ban.png;006747;DA291C;Bangladesh
+fifa.friendly;~countries/500/brb.png;00267F;FFC726;Barbados
+fifa.friendly;~countries/500/bhr.png;d50032;FFFFFF;Baréin
+fifa.friendly;~countries/500/blz.png;D90F19;171696;Belize
+fifa.friendly;~countries/500/ben.png;008751;FCD116;Benin
+fifa.friendly;~countries/500/ber.png;c8102e;0033a0;Bermuda
+fifa.friendly;~countries/500/blr.png;ffffff;E70000;Bielorrusia|Belarus
+fifa.friendly;~countries/500/mya.png;E70000;34B233;Birmania|Myanmar
+fifa.friendly;~countries/500/bol.png;00843d;ffffff;Bolívia|Bolivia
+fifa.friendly;~countries/500/boe.png;000000;C60000;Bonaire
+fifa.friendly;~countries/500/bih.png;112855;ffffff;Bosnia y Herzegovina|Bosnia-Herz
+fifa.friendly;~countries/500/bot.png;0099ff;000000;Botswana
+fifa.friendly;~countries/500/bra.png;fee000;193375;Brasil
+fifa.friendly;~countries/500/bvr.png;0033a0;c8102e;British Virgin Islands|Br Virgin Isl
+fifa.friendly;~countries/500/bul.png;d62612;ffffff;Bulgaria
+fifa.friendly;~countries/500/bka.png;008000;EF2B2D;Burkina Faso
+fifa.friendly;~countries/500/bdi.png;D20300;1EB53A;Burundi
+fifa.friendly;~soccer/500/5784.png;000000;000000;Bután|Bhutan
+fifa.friendly;~countries/500/bel.png;E30613;6ECFF6;Bélgica
+fifa.friendly;~countries/500/cpv.png;000080;EF3340;Cabo Verde
+fifa.friendly;~countries/500/cam.png;d50032;032EA1;Camboya|Cambodia
+fifa.friendly;~countries/500/crm.png;197b63;fbd632;Camerún
+fifa.friendly;~countries/500/can.png;000000;ed2224;Canadá
+fifa.friendly;~countries/500/cay.png;ff0000;0033a0;Cayman Islands|Cayman Isl
+fifa.friendly;~countries/500/cze.png;d7141a;ffffff;Chequia
+fifa.friendly;~countries/500/chi.png;d3362a;23449c;Chile
+fifa.friendly;~countries/500/chn.png;dd342c;ffe533;China
+fifa.friendly;~soccer/500/14561.png;FFFFFF;C60000;China Taipéi|China Taip
+fifa.friendly;~countries/500/cyp.png;195ccd;ffffff;Chipre|Cyprus
+fifa.friendly;~countries/500/col.png;fbd632;21418c;Colombia
+fifa.friendly;~countries/500/com.png;3d8e33;ffc61E;Comoros
+fifa.friendly;~countries/500/kors.png;ce2028;9E82C8;Corea del Sur
+fifa.friendly;~countries/500/crc.png;ce1126;ffffff;Costa Rica
+fifa.friendly;~countries/500/civ.png;FF8200;FF8200;Costa de Marfil
+fifa.friendly;~countries/500/cro.png;ff0000;0c2fff;Croacia
+fifa.friendly;~countries/500/cub.png;cb1515;002a8f;Cuba
+fifa.friendly;~soccer/500/11678.png;0537e4;0537e4;Curazao
+fifa.friendly;~countries/500/den.png;d02a3e;ffffff;Dinamarca
+fifa.friendly;~countries/500/dji.png;6AB2E7;12AD2B;Djibouti
+fifa.friendly;~countries/500/dma.png;32ad42;C60000;Dominica
+fifa.friendly;~countries/500/ecu.png;ffdd00;034ea2;Ecuador
+fifa.friendly;~countries/500/egy.png;D20300;FFFFFF;Egipto
+fifa.friendly;~countries/500/slv.png;0537e4;000000;El Salvador
+fifa.friendly;~countries/500/uae.png;E70000;00732F;Emiratos Árabes Unidos|UAE
+fifa.friendly;~countries/500/eqg.png;d50032;ffd700;Equatorial Guinea|Eq. Guinea
+fifa.friendly;~countries/500/sco.png;1a2d69;de4e44;Escocia
+fifa.friendly;~countries/500/svk.png;0c2fff;ffffff;Eslovaquia|Slovakia
+fifa.friendly;~countries/500/svn.png;ffffff;0c2fff;Eslovenia
+fifa.friendly;~countries/500/esp.png;c60b1e;FFFFFF;España
+fifa.friendly;~countries/500/usa.png;213065;d42339;Estados Unidos
+fifa.friendly;~countries/500/est.png;195ccd;ffffff;Estonia
+fifa.friendly;~countries/500/swz.png;000000;E70000;Eswatini
+fifa.friendly;~countries/500/eth.png;078930;da121a;Ethiopia
+fifa.friendly;~countries/500/fij.png;ffffff;000000;Fiji
+fifa.friendly;~countries/500/phi.png;1f449b;ce2931;Filipinas
+fifa.friendly;~countries/500/fin.png;003580;ffffff;Finlandia
+fifa.friendly;~countries/500/fra.png;000080;C8E6D8;Francia
+fifa.friendly;~countries/500/gab.png;00843d;4664B2;Gabon
+fifa.friendly;~countries/500/wal.png;E70000;174A3F;Gales
+fifa.friendly;~countries/500/gam.png;c8102e;0C1C8C;Gambia
+fifa.friendly;~countries/500/geo.png;ffffff;4a2942;Georgia
+fifa.friendly;~countries/500/gha.png;fbd632;000000;Ghana
+fifa.friendly;~countries/500/gib.png;DE2918;ffffff;Gibraltar
+fifa.friendly;~countries/500/gre.png;295da8;ffffff;Grecia
+fifa.friendly;~countries/500/grn.png;EF3340;009739;Grenada
+fifa.friendly;~soccer/500/10529.png;C71B36;00257C;Guam
+fifa.friendly;~countries/500/gua.png;4997d0;ffffff;Guatemala
+fifa.friendly;~countries/500/gui.png;D20300;FCD116;Guinea
+fifa.friendly;~countries/500/guy.png;fff200;22b14c;Guyana
+fifa.friendly;~countries/500/hai.png;0033a0;FFFFFF;Haití
+fifa.friendly;~countries/500/hon.png;333ebd;000000;Honduras
+fifa.friendly;~countries/500/hkg.png;E70000;FFFFFF;Hong Kong
+fifa.friendly;~countries/500/hun.png;ce2029;ffffff;Hungría|Hungary
+fifa.friendly;~countries/500/ind.png;1e8943;f89939;India
+fifa.friendly;~countries/500/idn.png;E70000;FFFFFF;Indonesia
+fifa.friendly;~countries/500/eng.png;FFFFFF;EA1F29;Inglaterra
+fifa.friendly;~countries/500/irq.png;FFFFFF;0A4D2E;Irak
+fifa.friendly;~countries/500/irl.png;049a64;f58241;Irlanda|Irl
+fifa.friendly;~countries/500/nir.png;cc0000;ffffff;Irlanda del Norte|Irlanda N|Northern Ireland|Irlanda Del Norte
+fifa.friendly;~countries/500/irn.png;FFFFFF;da0000;Irán
+fifa.friendly;~countries/500/isl.png;0c2fff;ffffff;Islandia
+fifa.friendly;~countries/500/cok.png;00205B;EF3340;Islas Cook|Cook Islands
+fifa.friendly;~countries/500/fro.png;ffffff;195ccd;Islas Feroe|Faroe Islands
+fifa.friendly;~countries/500/sol.png;0051BA;215B33;Islas Salomón|Is. Salomón|Solomon Islands
+fifa.friendly;~countries/500/isr.png;2f4fa2;ffffff;Israel
+fifa.friendly;~countries/500/ita.png;103cd6;ffffff;Italia
+fifa.friendly;~countries/500/jam.png;348b42;f9e032;Jamaica
+fifa.friendly;~countries/500/jpn.png;000555;000555;Japón
+fifa.friendly;~countries/500/jor.png;E70000;ffffff;Jordania
+fifa.friendly;~countries/500/kaz.png;00abc2;ffec2d;Kazajistán
+fifa.friendly;~countries/500/ken.png;bb0000;006600;Kenya
+fifa.friendly;~countries/500/kgz.png;E70000;E70000;Kirguistán
+fifa.friendly;~countries/500/kosovo.png;0000cd;ffec00;Kosovo
+fifa.friendly;~countries/500/kuw.png;000000;CE1126;Kuwait
+fifa.friendly;~countries/500/les.png;0000cd;009543;Lesoto|Lesotho
+fifa.friendly;~countries/500/lbr.png;00205B;EF3340;Liberia
+fifa.friendly;~countries/500/lby.png;E70000;239e46;Libia|Libya
+fifa.friendly;~countries/500/lie.png;0000cd;E70000;Liechtenstein
+fifa.friendly;~countries/500/ltu.png;ffe400;DE2918;Lituania
+fifa.friendly;~countries/500/lux.png;E70000;ffffff;Luxemburgo|Luxembourg
+fifa.friendly;~countries/500/lib.png;E70000;FFFFFF;Líbano
+fifa.friendly;~countries/500/mac.png;00795E;FBD20E;Macau
+fifa.friendly;~countries/500/mad.png;F9423A;00843D;Madagascar
+fifa.friendly;~countries/500/mas.png;ffd933;23449c;Malasia|Malaysia
+fifa.friendly;~countries/500/mwi.png;D20300;000000;Malawi
+fifa.friendly;~countries/500/mdv.png;D21034;007E3A;Maldives
+fifa.friendly;~countries/500/mli.png;14b53a;fcd116;Mali
+fifa.friendly;~countries/500/mlt.png;DE2400;ffffff;Malta
+fifa.friendly;~countries/500/mar.png;df2027;ffffff;Marruecos
+fifa.friendly;~countries/500/marq.png;0537e4;000000;Martinique
+fifa.friendly;~countries/500/mri.png;EA2839;00A551;Mauricio|Mauritius
+fifa.friendly;~countries/500/mtn.png;00843d;D01C1F;Mauritania
+fifa.friendly;~countries/500/mda.png;0046ae;ffd200;Moldavia|Moldova
+fifa.friendly;~countries/500/mgl.png;c4272F;F9CF02;Mongolia
+fifa.friendly;~countries/500/mtg.png;E70000;ffffff;Montenegro
+fifa.friendly;~countries/500/moz.png;D20300;FFD100;Mozambique
+fifa.friendly;~countries/500/mex.png;006847;000000;México
+fifa.friendly;~countries/500/nam.png;D20300;FFCE00;Namibia
+fifa.friendly;~countries/500/nca.png;333ebd;000000;Nicaragua
+fifa.friendly;~countries/500/nig.png;E05206;0DB02B;Niger
+fifa.friendly;~countries/500/nga.png;008751;ffffff;Nigeria
+fifa.friendly;~countries/500/mkd.png;E70000;ddddea;North Macedonia
+fifa.friendly;~countries/500/nor.png;C8102E;C8102E;Noruega
+fifa.friendly;~countries/500/ncd.png;000000;000000;Nueva Caledonia|New Caledonia
+fifa.friendly;~countries/500/nzl.png;000000;ffffff;Nueva Zelanda
+fifa.friendly;~countries/500/oma.png;E70000;FFFFFF;Omán
+fifa.friendly;~countries/500/pak.png;01411c;ffffff;Pakistan
+fifa.friendly;~countries/500/pal.png;CE1126;007A3D;Palestina
+fifa.friendly;~countries/500/pan.png;d21034;005293;Panamá
+fifa.friendly;~countries/500/png.png;000000;000000;Papúa Nueva Guinea|Papua New Guinea
+fifa.friendly;~countries/500/par.png;ea2300;21418c;Paraguay
+fifa.friendly;~countries/500/ned.png;fb5d00;fb5d00;Países Bajos
+fifa.friendly;~countries/500/per.png;cb292e;ffffff;Perú
+fifa.friendly;~countries/500/pol.png;ffffff;dc143c;Polonia
+fifa.friendly;~countries/500/por.png;da291c;0D6938;Portugal
+fifa.friendly;~soccer/500/11766.png;0537e4;C60000;Puerto Rico
+fifa.friendly;~countries/500/qat.png;691a40;FFFFFF;Qatar|Catar
+fifa.friendly;~soccer/500/10528.png;071d49;ea2300;República Centroafricana|Rep. Centroafricana
+fifa.friendly;~countries/500/rdc.png;418fde;C60000;República Democrática del Congo|RD del Congo
+fifa.friendly;~countries/500/dom.png;002d62;ce1127;República Dominicana
+fifa.friendly;~countries/500/rom.png;fcd116;ce1126;Rumania
+fifa.friendly;~countries/500/rus.png;e4181c;0036a7;Rusia
+fifa.friendly;~countries/500/rwa.png;e2e201;00A1DE;Rwanda
+fifa.friendly;~countries/500/smr.png;00bfff;ffffff;San Marino
+fifa.friendly;~soccer/500/11808.png;009739;FFD100;Sao Tome and Principe|Sao Tome & P
+fifa.friendly;~countries/500/sen.png;FFFFFF;006436;Senegal
+fifa.friendly;~countries/500/sba.png;E70000;ffffff;Serbia
+fifa.friendly;~countries/500/sey.png;002F6C;D92323;Seychelles
+fifa.friendly;~countries/500/sle.png;1EB53A;0072C6;Sierra Leone
+fifa.friendly;~countries/500/sin.png;ed2939;ffffff;Singapur|Singapore
+fifa.friendly;~countries/500/sma.png;000000;C60000;Sint Maarten
+fifa.friendly;~countries/500/syr.png;E70000;000000;Siria
+fifa.friendly;~countries/500/sri.png;EB7400;00534E;Sri Lanka
+fifa.friendly;~countries/500/skn.png;228B22;000000;St. Kitts and Nevis|St Kitts & Nevis
+fifa.friendly;~countries/500/lca.png;0077C8;FFD100;St. Lucia|St Lucia
+fifa.friendly;~countries/500/stm.png;0033a0;000000;St. Martin
+fifa.friendly;~countries/500/vin.png;32ad42;C60000;St. Vincent and the Grenadines|St. Vincent
+fifa.friendly;~countries/500/sud.png;D20300;000000;Sudan
+fifa.friendly;~countries/500/rsa.png;FFB81C;0C562E;Sudáfrica
+fifa.friendly;~countries/500/swe.png;fecb00;006aa7;Suecia
+fifa.friendly;~countries/500/sui.png;FF0000;BCECAC;Suiza
+fifa.friendly;~countries/500/sur.png;007A33;C8102E;Suriname
+fifa.friendly;~countries/500/tah.png;;;Tahiti
+fifa.friendly;~countries/500/tha.png;273476;dd2c33;Tailandia
+fifa.friendly;~countries/500/tan.png;0033a0;1EB53A;Tanzania
+fifa.friendly;~countries/500/tjk.png;E70000;006600;Tayikistán|Tajikistan
+fifa.friendly;~countries/500/tog.png;179354;C60000;Togo
+fifa.friendly;~countries/500/tri.png;c8102e;000000;Trinidad y Tobago|Trin & Tob|Trinidad and Tobago
+fifa.friendly;~countries/500/tkm.png;009f4d;FFFFFF;Turkmenistán
+fifa.friendly;~countries/500/tur.png;ffffff;ef3340;Turquía
+fifa.friendly;~countries/500/tun.png;D20300;ffffff;Túnez
+fifa.friendly;~countries/500/vir.png;FFFFFF;0033a0;US Virgin Islands|US Virgin Isl
+fifa.friendly;~countries/500/ukr.png;fede00;0c2fff;Ucrania
+fifa.friendly;~countries/500/uga.png;FCDC04;D90000;Uganda
+fifa.friendly;~countries/500/uru.png;55B5E5;000080;Uruguay
+fifa.friendly;~countries/500/uzb.png;ffffff;0072CE;Uzbekistán
+fifa.friendly;~countries/500/van.png;C0102E;FFCD00;Vanuatu
+fifa.friendly;~countries/500/ven.png;d02a36;f7d531;Venezuela
+fifa.friendly;~countries/500/vie.png;E70000;FFCD00;Vietnam
+fifa.friendly;~countries/500/yem.png;CE1126;000000;Yemen
+fifa.friendly;~countries/500/zam.png;00843d;EF7D00;Zambia
+fifa.friendly;~soccer/500/4214.png;FFFF00;1D8348;Zimbabwe
+chi.1;~soccer/500/4138.png;046904;000000;Audax Italiano
+chi.1;~soccer/500/4133.png;fd0000;fd0000;Cobresal
+chi.1;~soccer/500/2688.png;050505;000000;Colo Colo
+chi.1;~soccer/500/8186.png;000000;FBE805;Coquimbo Unido|Coquimbo
+chi.1;~soccer/500/8110.png;800080;FFFFFF;Deportes Concepcion|Concepcion
+chi.1;~soccer/500/19195.png;000000;C60000;Deportes Limache|Limache
+chi.1;~soccer/500/4129.png;212121;000000;Everton CD
+chi.1;~soccer/500/4134.png;023396;000000;Huachipato
+chi.1;~soccer/500/4137.png;C22222;C22222;La Serena
+chi.1;~soccer/500/6072.png;517ab7;000000;O'Higgins
+chi.1;~soccer/500/4422.png;2a1b07;000000;Palestino
+chi.1;~soccer/500/885.png;0a4f8d;000000;Universidad Católica|U Católica
+chi.1;~soccer/500/4139.png;0232cc;000000;Universidad de Chile|U de Chile
+chi.1;~soccer/500/5362.png;0C4DA2;FBE805;Universidad de Concepción|U Concepción
+chi.1;~soccer/500/10144.png;fd0000;000000;Unión La Calera
+chi.1;~soccer/500/7427.png;C22222;C22222;Ñublense
+arg.1;~soccer/500/9739.png;288A00;ffff00;Aldosivi
+arg.1;~soccer/500/3.png;C60000;0060f0;Argentinos Juniors|Argentinos
+arg.1;~soccer/500/9785.png;0093EC;C60000;Atlético Tucumán|Atl Tucumán
+arg.1;~soccer/500/235.png;288A00;1a1a1a;Banfield
+arg.1;~soccer/500/10060.png;000000;000000;Barracas Central|Barracas
+arg.1;~soccer/500/4.png;0060f0;1a1a1a;Belgrano (Córdoba)|Belgrano
+arg.1;~soccer/500/5.png;fcb000;0060f0;Boca Juniors|Boca
+arg.1;~soccer/500/11989.png;000000;C60000;Central Córdoba (Santiago del Estero)|C. Córdoba (SE)
+arg.1;~soccer/500/8950.png;ffff00;288A00;Defensa y Justicia|Def. y Jus.
+arg.1;~soccer/500/17702.png;212121;C60000;Deportivo Riestra|Riestra
+arg.1;~soccer/500/8.png;C60000;288A00;Estudiantes de La Plata|Estudiantes
+arg.1;~soccer/500/19685.png;008bd0;000000;Estudiantes de Río Cuarto|Estudiantes RC
+arg.1;~soccer/500/11972.png;000000;C60000;Gimnasia (Mendoza)|Gimnasia (M)
+arg.1;~soccer/500/9.png;288A00;0060f0;Gimnasia La Plata|Gimnasia LP
+arg.1;~soccer/500/10.png;C60000;000000;Huracán
+arg.1;~soccer/500/11.png;C60000;000000;Independiente
+arg.1;~soccer/500/9744.png;000061;000000;Independiente Rivadavia|Ind. Rivadavia
+arg.1;~soccer/500/2975.png;C60000;000000;Instituto (Córdoba)|Instituto
+arg.1;~soccer/500/12.png;9f0000;1a1a1a;Lanús
+arg.1;~soccer/500/14.png;000000;C60000;Newell's Old Boys|Newell's
+arg.1;~soccer/500/7764.png;000000;000000;Platense
+arg.1;~soccer/500/15.png;409fff;000000;Racing Club|Racing
+arg.1;~soccer/500/16.png;C60000;792DCD;River Plate
+arg.1;~soccer/500/17.png;ffff00;792DCD;Rosario Central|ROS
+arg.1;~soccer/500/18.png;0060f0;C60000;San Lorenzo
+arg.1;~soccer/500/10158.png;288A00;000000;Sarmiento (Junín)|Sarmiento (J)
+arg.1;~soccer/500/19.png;000000;000000;Talleres (Córdoba)|Talleres
+arg.1;~soccer/500/7767.png;C60000;792DCD;Tigre
+arg.1;~soccer/500/20.png;C60000;000000;Unión (Santa Fe)|Unión (SF)
+arg.1;~soccer/500/21.png;0070b0;C60000;Vélez Sarsfield|Vélez
+bra.1;~soccer/500/3458.png;D80518;C60000;Athletico-PR|Athletico Paranaense
+bra.1;~soccer/500/7632.png;000000;fafafc;Atlético-MG
+bra.1;~soccer/500/9967.png;C60000;0093EC;Bahia
+bra.1;~soccer/500/6086.png;000000;fafafc;Botafogo
+bra.1;~soccer/500/9318.png;417505;fafafc;Chapecoense
+bra.1;~soccer/500/874.png;000000;fafafc;Corinthians
+bra.1;~soccer/500/3456.png;417505;fafafc;Coritiba
+bra.1;~soccer/500/2022.png;0093EC;fafafc;Cruzeiro
+bra.1;~soccer/500/819.png;C60000;000000;Flamengo
+bra.1;~soccer/500/3445.png;7E0202;417505;Fluminense
+bra.1;~soccer/500/6273.png;0093EC;000000;Grêmio
+bra.1;~soccer/500/1936.png;C60000;000000;Internacional
+bra.1;~soccer/500/9169.png;FEDC00;417505;Mirassol
+bra.1;~soccer/500/2029.png;417505;fafafc;Palmeiras
+bra.1;~soccer/500/6079.png;000000;fafafc;Red Bull Bragantino|Bragantino
+bra.1;~soccer/500/4936.png;265891;fafafa;Remo
+bra.1;~soccer/500/2674.png;000000;fafafc;Santos
+bra.1;~soccer/500/2026.png;C60000;000000;São Paulo
+bra.1;~soccer/500/3454.png;000000;fafafc;Vasco da Gama|Vasco
+bra.1;~soccer/500/3457.png;C6101C;C60000;Vitória
+mex.1;~soccer/500/227.png;ffff91;001C58;América
+mex.1;~soccer/500/226.png;022789;022789;Atlante
+mex.1;~soccer/500/216.png;EF0107;e1e1e1;Atlas
+mex.1;~soccer/500/15720.png;EF0107;dfa829;Atlético de San Luis|Atl. San Luis
+mex.1;~soccer/500/218.png;0000ff;ffffff;Cruz Azul
+mex.1;~soccer/500/17851.png;89f442;ffffff;FC Juárez|Juárez
+mex.1;~soccer/500/219.png;EF0107;104e8a;Guadalajara
+mex.1;~soccer/500/228.png;008000;FFF61B;León
+mex.1;~soccer/500/220.png;001C58;ffffff;Monterrey
+mex.1;~soccer/500/229.png;EF0107;000000;Necaxa
+mex.1;~soccer/500/234.png;001C58;02b0d0;Pachuca
+mex.1;~soccer/500/231.png;ffffff;0032a8;Puebla
+mex.1;~soccer/500/233.png;ffffff;060040;Pumas UNAM|UNAM
+mex.1;~soccer/500/222.png;212121;02b0d0;Querétaro|Queretaro
+mex.1;~soccer/500/225.png;15926d;00331b;Santos
+mex.1;~soccer/500/232.png;ffd011;0000ff;Tigres UANL|Tigres
+mex.1;~soccer/500/10125.png;EF0107;e1e1e1;Tijuana
+mex.1;~soccer/500/223.png;EF0107;ffffff;Toluca
+col.1;~soccer/500/9761.png;000000;ffff00;Alianza FC
+col.1;~soccer/500/8109.png;ff0000;000000;América de Cali|América Cali
+col.1;~soccer/500/6137.png;212121;000000;Atlético Bucaramanga|Bucaramanga
+col.1;~soccer/500/4815.png;C60000;000055;Atlético Junior|Atl. Junior
+col.1;~soccer/500/5264.png;06933c;000000;Atlético Nacional|Atl. Nacional
+col.1;~soccer/500/5480.png;0202db;000000;Boyacá Chicó FC|Chicó FC
+col.1;~soccer/500/6101.png;320101;ff0000;Cúcuta Deportivo|Cúcuta
+col.1;~soccer/500/5489.png;5b0528;000000;Deportes Tolima|Tolima
+col.1;~soccer/500/2672.png;046d04;000000;Deportivo Cali|Cali
+col.1;~soccer/500/5485.png;fc0100;000000;Deportivo Pasto|Pasto
+col.1;~soccer/500/5486.png;ffff00;ff0000;Deportivo Pereira|Pereira
+col.1;~soccer/500/4928.png;DC0000;265891;Fortaleza CEIF|Fortaleza
+col.1;~soccer/500/2690.png;d70000;000000;Independiente Medellín|Ind. Medellín
+col.1;~soccer/500/5488.png;E33439;fafafc;Independiente Santa Fe|Santa Fe
+col.1;~soccer/500/7445.png;C5A065;000000;Internacional de Bogotá|Inter Bogotá
+col.1;~soccer/500/10309.png;329BD4;C60000;Jaguares de Córdoba|Jaguares
+col.1;~soccer/500/7915.png;000000;000000;Llaneros FC
+col.1;~soccer/500/5484.png;0202db;000000;Millonarios
+col.1;~soccer/500/2919.png;000000;fafafc;Once Caldas
+col.1;~soccer/500/9762.png;ffff00;000000;Águilas Doradas
+per.1;~soccer/500/21314.png;000000;C60000;ADT
+per.1;~soccer/500/5267.png;000000;000000;Alianza Atlético|Alianza Atl
+per.1;~soccer/500/2680.png;0000ff;000000;Alianza Lima
+per.1;~soccer/500/20293.png;000000;C60000;Atlético Grau
+per.1;~soccer/500/3372.png;C60000;000000;Cienciano del Cusco|Cienciano
+per.1;~soccer/500/18153.png;000000;C60000;Comerciantes Unidos|Comer Unid
+per.1;~soccer/500/11995.png;000000;C60000;Cusco FC|Cusco
+per.1;~soccer/500/21819.png;000000;C60000;Deportivo Garcilaso|Garcilaso
+per.1;~soccer/500/131654.png;000000;C60000;Deportivo Moquegua|Moquegua
+per.1;~soccer/500/131655.png;000000;C60000;FC Cajamarca|Cajamarca
+per.1;~soccer/500/22534.png;000000;C60000;Juan Pablo II
+per.1;~soccer/500/22168.png;000000;fafafc;Los Chankas
+per.1;~soccer/500/7312.png;000000;C60000;Melgar
+per.1;~soccer/500/5570.png;ffadcc;000000;Sport Boys
+per.1;~soccer/500/10318.png;fd0032;C60000;Sport Huancayo|Huancayo
+per.1;~soccer/500/2673.png;3bb8e2;000000;Sporting Cristal
+per.1;~soccer/500/10122.png;8D0019;C60000;UTC
+per.1;~soccer/500/2685.png;ffffbf;000000;Universitario
+ecu.1;~soccer/500/6017.png;CA1524;000000;Aucas
+ecu.1;~soccer/500/2686.png;ffff00;000000;Barcelona SC|Barcelona
+ecu.1;~soccer/500/1011.png;212121;000000;Delfín
+ecu.1;~soccer/500/4812.png;fd0000;000000;Deportivo Cuenca|Cuenca
+ecu.1;~soccer/500/2668.png;0505d2;000000;Emelec
+ecu.1;~soccer/500/11124.png;0505d2;C60000;Guayaquil City FC|Guayaquil
+ecu.1;~soccer/500/17086.png;000D5D;000000;Independiente del Valle|Ind. del Valle
+ecu.1;~soccer/500/131702.png;000000;C60000;Leones
+ecu.1;~soccer/500/21843.png;FFA500;000000;Libertad (Ecuador)|Libertad
+ecu.1;~soccer/500/4816.png;1c1d5c;000000;Liga de Quito|LDU
+ecu.1;~soccer/500/18439.png;0195DD;fafafc;Macará
+ecu.1;~soccer/500/10307.png;000000;C60000;Manta F.C.
+ecu.1;~soccer/500/17176.png;000000;C60000;Mushuc Runa
+ecu.1;~soccer/500/20695.png;008f39;000000;Orense
+ecu.1;~soccer/500/9292.png;212121;000000;Técnico Universitario|Tecnico U.
+ecu.1;~soccer/500/9283.png;0a4f8d;000000;Universidad Católica (Quito)|U. Católica
+uru.1;~soccer/500/21403.png;000000;C60000;Albion FC|Albion
+uru.1;~soccer/500/9999.png;212121;000000;Boston River
+uru.1;~soccer/500/131688.png;000000;C60000;Central Español Fútbol Club|Central Español
+uru.1;~soccer/500/5490.png;6bc7f5;000000;Cerro
+uru.1;~soccer/500/9902.png;000000;C60000;Cerro Largo
+uru.1;~soccer/500/4817.png;0a0a0a;000000;Danubio
+uru.1;~soccer/500/1007.png;3e188b;000000;Defensor Sporting|Defensor
+uru.1;~soccer/500/10000.png;000000;000000;Deportivo Maldonado|Maldonado
+uru.1;~soccer/500/8416.png;023396;023396;Juventud
+uru.1;~soccer/500/5492.png;C60000;C60000;Liverpool
+uru.1;~soccer/500/19002.png;6bc7f5;000000;Montevideo City Torque|MC Torque
+uru.1;~soccer/500/5501.png;1a1a1a;fafafc;Montevideo Wanderers|Wanderers
+uru.1;~soccer/500/2684.png;345BBC;C60000;Nacional
+uru.1;~soccer/500/2683.png;000000;000000;Peñarol
+uru.1;~soccer/500/6866.png;212121;000000;Progreso
+uru.1;~soccer/500/9903.png;107436;C60000;Racing (Montevideo)|Racing (M)
+par.1;~soccer/500/6097.png;000000;000000;2 de Mayo
+par.1;~soccer/500/2671.png;EF2D24;000000;Cerro Porteño
+par.1;~soccer/500/2675.png;1a1a1a;fafafc;Club Olimpia|Olimpia
+par.1;~soccer/500/22517.png;000000;C60000;Deportivo Recoleta|Dep. Recoleta
+par.1;~soccer/500/7385.png;C60000;000000;Guaraní
+par.1;~soccer/500/2670.png;212121;000000;Libertad
+par.1;~soccer/500/5584.png;7CBDE7;000000;Nacional Asunción|Nacional
+par.1;~soccer/500/10080.png;32CD32;000000;Rubio Ñú
+par.1;~soccer/500/21313.png;000000;C60000;Sportivo Ameliano|Ameliano
+par.1;~soccer/500/5583.png;212121;000000;Sportivo Luqueño|Luqueño
+par.1;~soccer/500/17671.png;000000;C60000;Sportivo San Lorenzo|San Lorenzo
+par.1;~soccer/500/7466.png;000000;fafafc;Sportivo Trinidense|Trinidense
+bol.1;~soccer/500/130875.png;000000;C60000;ABB
+bol.1;~soccer/500/19425.png;ff0000;fafafc;Always Ready
+bol.1;~soccer/500/6046.png;00aae4;fafafc;Aurora
+bol.1;~soccer/500/6047.png;212121;000000;Blooming
+bol.1;~soccer/500/2681.png;3c96c4;000000;Bolívar
+bol.1;~soccer/500/22174.png;000000;fafafc;GV San José
+bol.1;~soccer/500/9497.png;212121;C60000;Guabirá
+bol.1;~soccer/500/20889.png;000000;C60000;Independiente Petrolero|CI Petrolero
+bol.1;~soccer/500/10311.png;212121;C60000;Nacional Potosí|N Potosí
+bol.1;~soccer/500/2682.png;288A00;fafafc;Oriente Petrolero|Oriente
+bol.1;~soccer/500/22523.png;000000;C60000;Real Oruro
+bol.1;~soccer/500/6051.png;0000ff;000000;Real Potosí
+bol.1;~soccer/500/20890.png;000000;C60000;Real Tomayapo|Tomayapo
+bol.1;~soccer/500/22137.png;000000;C60000;San Antonio Bulo Bulo|Bulo Bulo
+bol.1;~soccer/500/2687.png;000000;000000;The Strongest|Strongest
+bol.1;~soccer/500/21379.png;000000;C60000;Universitario de Vinto|Univ. de Vinto
+ven.1;~soccer/500/18995.png;212121;C60000;Academia Puerto Cabello|Puerto Cabello
+ven.1;~soccer/500/13783.png;000000;C60000;Anzoátegui FC
+ven.1;~soccer/500/6037.png;000169;753000;Carabobo
+ven.1;~soccer/500/4811.png;E22B2D;fafafc;Caracas FC|Caracas
+ven.1;~soccer/500/17090.png;fc4401;C60000;Deportivo La Guaira|Deportivo La
+ven.1;~soccer/500/4818.png;1a1a1a;F8DD00;Deportivo Táchira|Táchira
+ven.1;~soccer/500/13481.png;000000;C60000;Metropolitanos
+ven.1;~soccer/500/6041.png;212121;000000;Monagas SC|Monagas
+ven.1;~soccer/500/6762.png;010101;000000;Portuguesa
+ven.1;~soccer/500/21850.png;0000ff;fafafc;Rayo Zuliano
+ven.1;~soccer/500/5268.png;B1381D;000000;Trujillanos
+ven.1;~soccer/500/6763.png;010101;000000;Zamora FC
+conmebol.libertadores;~soccer/500/6097.png;000000;000000;2 de Mayo
+conmebol.libertadores;~soccer/500/19425.png;ff0000;fafafc;Always Ready
+conmebol.libertadores;~soccer/500/3.png;C60000;0060f0;Argentinos Juniors|Argentinos
+conmebol.libertadores;~soccer/500/4815.png;C60000;000055;Atlético Junior|Atl. Junior
+conmebol.libertadores;~soccer/500/9967.png;C60000;0093EC;Bahia
+conmebol.libertadores;~soccer/500/2686.png;ffff00;000000;Barcelona SC|Barcelona
+conmebol.libertadores;~soccer/500/5.png;fcb000;0060f0;Boca Juniors|Boca
+conmebol.libertadores;~soccer/500/2681.png;3c96c4;000000;Bolívar
+conmebol.libertadores;~soccer/500/6086.png;000000;fafafc;Botafogo
+conmebol.libertadores;~soccer/500/6037.png;000169;753000;Carabobo
+conmebol.libertadores;~soccer/500/2671.png;EF2D24;000000;Cerro Porteño
+conmebol.libertadores;~soccer/500/8186.png;000000;FBE805;Coquimbo Unido|Coquimbo
+conmebol.libertadores;~soccer/500/874.png;000000;fafafc;Corinthians
+conmebol.libertadores;~soccer/500/2022.png;0093EC;fafafc;Cruzeiro
+conmebol.libertadores;~soccer/500/11995.png;000000;C60000;Cusco FC|Cusco
+conmebol.libertadores;~soccer/500/5489.png;5b0528;000000;Deportes Tolima|Tolima
+conmebol.libertadores;~soccer/500/17090.png;fc4401;C60000;Deportivo La Guaira|Deportivo La
+conmebol.libertadores;~soccer/500/4818.png;1a1a1a;F8DD00;Deportivo Táchira|Táchira
+conmebol.libertadores;~soccer/500/8.png;C60000;288A00;Estudiantes de La Plata|Estudiantes
+conmebol.libertadores;~soccer/500/819.png;C60000;000000;Flamengo
+conmebol.libertadores;~soccer/500/3445.png;7E0202;417505;Fluminense
+conmebol.libertadores;~soccer/500/7385.png;C60000;000000;Guaraní
+conmebol.libertadores;~soccer/500/4134.png;023396;000000;Huachipato
+conmebol.libertadores;~soccer/500/2690.png;d70000;000000;Independiente Medellín|Ind. Medellín
+conmebol.libertadores;~soccer/500/9744.png;000061;000000;Independiente Rivadavia|Ind. Rivadavia
+conmebol.libertadores;~soccer/500/5488.png;E33439;fafafc;Independiente Santa Fe|Santa Fe
+conmebol.libertadores;~soccer/500/17086.png;000D5D;000000;Independiente del Valle|Ind. del Valle
+conmebol.libertadores;~soccer/500/8416.png;023396;023396;Juventud
+conmebol.libertadores;~soccer/500/12.png;9f0000;1a1a1a;Lanús
+conmebol.libertadores;~soccer/500/2670.png;212121;000000;Libertad
+conmebol.libertadores;~soccer/500/4816.png;1c1d5c;000000;Liga de Quito|LDU
+conmebol.libertadores;~soccer/500/5492.png;C60000;C60000;Liverpool
+conmebol.libertadores;~soccer/500/9169.png;FEDC00;417505;Mirassol
+conmebol.libertadores;~soccer/500/2684.png;345BBC;C60000;Nacional
+conmebol.libertadores;~soccer/500/10311.png;212121;C60000;Nacional Potosí|N Potosí
+conmebol.libertadores;~soccer/500/6072.png;517ab7;000000;O'Higgins
+conmebol.libertadores;~soccer/500/2029.png;417505;fafafc;Palmeiras
+conmebol.libertadores;~soccer/500/2683.png;000000;000000;Peñarol
+conmebol.libertadores;~soccer/500/7764.png;000000;000000;Platense
+conmebol.libertadores;~soccer/500/17.png;ffff00;792DCD;Rosario Central|ROS
+conmebol.libertadores;~soccer/500/2673.png;3bb8e2;000000;Sporting Cristal
+conmebol.libertadores;~soccer/500/10094.png;000000;C60000;UCV FC
+conmebol.libertadores;~soccer/500/885.png;0a4f8d;000000;Universidad Católica|U Católica
+conmebol.libertadores;~soccer/500/2685.png;ffffbf;000000;Universitario
+conmebol.sudamericana;~soccer/500/18995.png;212121;C60000;Academia Puerto Cabello|Puerto Cabello
+conmebol.sudamericana;~soccer/500/5267.png;000000;000000;Alianza Atlético|Alianza Atl
+conmebol.sudamericana;~soccer/500/8109.png;ff0000;000000;América de Cali|América Cali
+conmebol.sudamericana;~soccer/500/6137.png;212121;000000;Atlético Bucaramanga|Bucaramanga
+conmebol.sudamericana;~soccer/500/5264.png;06933c;000000;Atlético Nacional|Atl. Nacional
+conmebol.sudamericana;~soccer/500/7632.png;000000;fafafc;Atlético-MG
+conmebol.sudamericana;~soccer/500/4138.png;046904;000000;Audax Italiano
+conmebol.sudamericana;~soccer/500/10060.png;000000;000000;Barracas Central|Barracas
+conmebol.sudamericana;~soccer/500/6047.png;212121;000000;Blooming
+conmebol.sudamericana;~soccer/500/5.png;fcb000;0060f0;Boca Juniors|Boca
+conmebol.sudamericana;~soccer/500/2681.png;3c96c4;000000;Bolívar
+conmebol.sudamericana;~soccer/500/9999.png;212121;000000;Boston River
+conmebol.sudamericana;~soccer/500/6086.png;000000;fafafc;Botafogo
+conmebol.sudamericana;~soccer/500/6037.png;000169;753000;Carabobo
+conmebol.sudamericana;~soccer/500/4811.png;E22B2D;fafafc;Caracas FC|Caracas
+conmebol.sudamericana;~soccer/500/3372.png;C60000;000000;Cienciano del Cusco|Cienciano
+conmebol.sudamericana;~soccer/500/2675.png;1a1a1a;fafafc;Club Olimpia|Olimpia
+conmebol.sudamericana;~soccer/500/4133.png;fd0000;fd0000;Cobresal
+conmebol.sudamericana;~soccer/500/1007.png;3e188b;000000;Defensor Sporting|Defensor
+conmebol.sudamericana;~soccer/500/4812.png;fd0000;000000;Deportivo Cuenca|Cuenca
+conmebol.sudamericana;~soccer/500/21819.png;000000;C60000;Deportivo Garcilaso|Garcilaso
+conmebol.sudamericana;~soccer/500/22517.png;000000;C60000;Deportivo Recoleta|Dep. Recoleta
+conmebol.sudamericana;~soccer/500/17702.png;212121;C60000;Deportivo Riestra|Riestra
+conmebol.sudamericana;~soccer/500/6273.png;0093EC;000000;Grêmio
+conmebol.sudamericana;~soccer/500/9497.png;212121;C60000;Guabirá
+conmebol.sudamericana;~soccer/500/2690.png;d70000;000000;Independiente Medellín|Ind. Medellín
+conmebol.sudamericana;~soccer/500/20889.png;000000;C60000;Independiente Petrolero|CI Petrolero
+conmebol.sudamericana;~soccer/500/5488.png;E33439;fafafc;Independiente Santa Fe|Santa Fe
+conmebol.sudamericana;~soccer/500/8416.png;023396;023396;Juventud
+conmebol.sudamericana;~soccer/500/12.png;9f0000;1a1a1a;Lanús
+conmebol.sudamericana;~soccer/500/21843.png;FFA500;000000;Libertad (Ecuador)|Libertad
+conmebol.sudamericana;~soccer/500/18439.png;0195DD;fafafc;Macará
+conmebol.sudamericana;~soccer/500/7312.png;000000;C60000;Melgar
+conmebol.sudamericana;~soccer/500/13481.png;000000;C60000;Metropolitanos
+conmebol.sudamericana;~soccer/500/5484.png;0202db;000000;Millonarios
+conmebol.sudamericana;~soccer/500/6041.png;212121;000000;Monagas SC|Monagas
+conmebol.sudamericana;~soccer/500/19002.png;6bc7f5;000000;Montevideo City Torque|MC Torque
+conmebol.sudamericana;~soccer/500/2684.png;345BBC;C60000;Nacional
+conmebol.sudamericana;~soccer/500/5584.png;7CBDE7;000000;Nacional Asunción|Nacional
+conmebol.sudamericana;~soccer/500/6072.png;517ab7;000000;O'Higgins
+conmebol.sudamericana;~soccer/500/20695.png;008f39;000000;Orense
+conmebol.sudamericana;~soccer/500/4422.png;2a1b07;000000;Palestino
+conmebol.sudamericana;~soccer/500/9903.png;107436;C60000;Racing (Montevideo)|Racing (M)
+conmebol.sudamericana;~soccer/500/15.png;409fff;000000;Racing Club|Racing
+conmebol.sudamericana;~soccer/500/6079.png;000000;fafafc;Red Bull Bragantino|Bragantino
+conmebol.sudamericana;~soccer/500/16.png;C60000;792DCD;River Plate
+conmebol.sudamericana;~soccer/500/22137.png;000000;C60000;San Antonio Bulo Bulo|Bulo Bulo
+conmebol.sudamericana;~soccer/500/18.png;0060f0;C60000;San Lorenzo
+conmebol.sudamericana;~soccer/500/2674.png;000000;fafafc;Santos
+conmebol.sudamericana;~soccer/500/2673.png;3bb8e2;000000;Sporting Cristal
+conmebol.sudamericana;~soccer/500/7466.png;000000;fafafc;Sportivo Trinidense|Trinidense
+conmebol.sudamericana;~soccer/500/2026.png;C60000;000000;São Paulo
+conmebol.sudamericana;~soccer/500/7767.png;C60000;792DCD;Tigre
+conmebol.sudamericana;~soccer/500/10094.png;000000;C60000;UCV FC
+conmebol.sudamericana;~soccer/500/4139.png;0232cc;000000;Universidad de Chile|U de Chile
+conmebol.sudamericana;~soccer/500/3454.png;000000;fafafc;Vasco da Gama|Vasco
+esp.1;~soccer/500/96.png;0000ff;FFC0CB;Alavés
+esp.1;~soccer/500/93.png;C8142F;000000;Athletic Club|Athletic
+esp.1;~soccer/500/1068.png;ca3624;000000;Atlético de Madrid|Atlético|Atlético Madrid
+esp.1;~soccer/500/83.png;990000;FCE38A;Barcelona
+esp.1;~soccer/500/85.png;6cace4;004996;Celta Vigo
+esp.1;~soccer/500/90.png;3366CC;000000;Deportivo La Coruña|Deportivo
+esp.1;~soccer/500/3751.png;288A00;4B2B67;Elche
+esp.1;~soccer/500/88.png;3366CC;C8142F;Espanyol
+esp.1;~soccer/500/2922.png;0000ff;7F1734;Getafe
+esp.1;~soccer/500/1538.png;C8142F;000000;Levante
+esp.1;~soccer/500/99.png;b9e8f0;D19CA4;Málaga
+esp.1;~soccer/500/97.png;cd0000;ffffff;Osasuna
+esp.1;~soccer/500/87.png;ffffff;3B6C1A;Racing Santander|Racing
+esp.1;~soccer/500/101.png;ffffff;cd0000;Rayo Vallecano|Rayo
+esp.1;~soccer/500/244.png;288A00;0A422D;Real Betis|Betis
+esp.1;~soccer/500/86.png;ffffff;1B4D3E;Real Madrid
+esp.1;~soccer/500/89.png;3366CC;000000;Real Sociedad|R Sociedad
+esp.1;~soccer/500/243.png;ffffff;d81022;Sevilla FC|Sevilla
+esp.1;~soccer/500/94.png;ffffff;FF6F00;Valencia
+esp.1;~soccer/500/102.png;ffff00;6cace4;Villarreal
+eng.1;~soccer/500/349.png;f42727;B57EDC;AFC Bournemouth|Bournemouth
+eng.1;~soccer/500/359.png;e20520;003399;Arsenal
+eng.1;~soccer/500/362.png;660e36;000000;Aston Villa
+eng.1;~soccer/500/337.png;f42727;0f1c3f;Brentford
+eng.1;~soccer/500/331.png;0606fa;005F60;Brighton & Hove Albion|Brighton
+eng.1;~soccer/500/363.png;144992;FFFFFF;Chelsea
+eng.1;~soccer/500/388.png;87cced;ffffff;Coventry City|Coventry
+eng.1;~soccer/500/384.png;0202fb;000000;Crystal Palace|C Palace
+eng.1;~soccer/500/368.png;0606fa;ffffff;Everton
+eng.1;~soccer/500/370.png;ffffff;CC0000;Fulham
+eng.1;~soccer/500/306.png;f28800;ffffff;Hull City|Hull
+eng.1;~soccer/500/373.png;0000fa;F5F2DC;Ipswich Town|Ipswich
+eng.1;~soccer/500/357.png;ffffff;FFCD00;Leeds United|Leeds
+eng.1;~soccer/500/364.png;d11317;FFFFFF;Liverpool
+eng.1;~soccer/500/382.png;99c5ea;000000;Manchester City|Man City
+eng.1;~soccer/500/360.png;da020e;4169E1;Manchester United|Man Utd
+eng.1;~soccer/500/361.png;000000;0B1B3D;Newcastle United|Newcastle
+eng.1;~soccer/500/393.png;c8102e;1B3624;Nottingham Forest|Nottm Forest
+eng.1;~soccer/500/366.png;EB172B;FFB6C1;Sunderland
+eng.1;~soccer/500/367.png;ffffff;0B1426;Tottenham Hotspur|Tottenham
+ita.1;~soccer/500/103.png;e4002b;ffffff;AC Milan|Milan
+ita.1;~soccer/500/104.png;990a2c;F5F3E5;AS Roma
+ita.1;~soccer/500/105.png;1157bf;ffffff;Atalanta
+ita.1;~soccer/500/107.png;04043d;ffffff;Bolonia|Bologna
+ita.1;~soccer/500/2925.png;282846;ffffff;Cagliari
+ita.1;~soccer/500/2572.png;4169E1;FFFFFF;Como
+ita.1;~soccer/500/109.png;4c1d84;ffffff;Fiorentina
+ita.1;~soccer/500/4057.png;FACF08;ffffff;Frosinone
+ita.1;~soccer/500/3263.png;08305d;ffffff;Génova|Genoa
+ita.1;~soccer/500/110.png;00239c;ffffff;Internazionale|Inter
+ita.1;~soccer/500/111.png;000000;E8A2B0;Juventus
+ita.1;~soccer/500/112.png;74bde7;FFFFFF;Lazio
+ita.1;~soccer/500/113.png;FCED0B;08305d;Lecce
+ita.1;~soccer/500/4007.png;C8142F;ffffff;Monza
+ita.1;~soccer/500/114.png;0677d2;ffffff;Napoli
+ita.1;~soccer/500/115.png;19161D;ffdd30;Parma
+ita.1;~soccer/500/3997.png;0fa653;ADAEB0;Sassuolo
+ita.1;~soccer/500/239.png;9f0000;ffffff;Torino
+ita.1;~soccer/500/118.png;19161D;0F1C3F;Udinese
+ita.1;~soccer/500/17530.png;000000;ffffff;Venezia
+ger.1;~soccer/500/598.png;DA0308;d4d4d4;1. FC Union Berlin|Union Berlin
+ger.1;~soccer/500/131.png;DA0308;f9fbfc;Bayer Leverkusen|Leverkusen
+ger.1;~soccer/500/132.png;dc052d;1a1a1a;Bayern Munich|Bayern
+ger.1;~soccer/500/124.png;ffee00;272726;Borussia Dortmund|Dortmund
+ger.1;~soccer/500/268.png;ffffff;03915c;Borussia Monchengladbach|Gladbach|Borussia Mönchengladbach
+ger.1;~soccer/500/125.png;ffffff;272726;Eintracht Frankfurt|Frankfurt
+ger.1;~soccer/500/3841.png;ffffff;03915c;F. C. Augsburgo|Augsburgo|FC Augsburg
+ger.1;~soccer/500/122.png;ffffff;DA0308;FC Cologne|Cologne
+ger.1;~soccer/500/127.png;1a26af;1a1a1a;Hamburg SV|Hamburg
+ger.1;~soccer/500/2950.png;DA0308;000055;Mainz
+ger.1;~soccer/500/11420.png;ffffff;740c14;RB Leipzig
+ger.1;~soccer/500/126.png;DA0308;ffffff;SC Freiburg|Freiburg
+ger.1;~soccer/500/3307.png;0000dd;ffffff;SC Paderborn 07|Paderborn
+ger.1;~soccer/500/10388.png;000000;FFFFFF;SV Elversberg|Elversberg
+ger.1;~soccer/500/133.png;0000dd;ffffff;Schalke 04|Schalke
+ger.1;~soccer/500/7911.png;003399;000055;TSG Hoffenheim|Hoffenheim
+ger.1;~soccer/500/134.png;ffffff;DA0308;VfB Stuttgart|Stuttgart
+ger.1;~soccer/500/137.png;03915c;ffffff;Werder Bremen|Bremen
+fra.1;~soccer/500/172.png;ffffff;1a1a1a;AJ Auxerre|Auxerre
+fra.1;~soccer/500/174.png;E91514;004c37;AS Mónaco|Mónaco|AS Monaco
+fra.1;~soccer/500/7868.png;1a1a1a;ffffff;Angers
+fra.1;~soccer/500/6997.png;ef2f24;ffffff;Brest
+fra.1;~soccer/500/3236.png;011F68;ededed;Le Havre AC
+fra.1;~soccer/500/2697.png;d62b11;d62b11;Le Mans
+fra.1;~soccer/500/175.png;E91514;004c37;Lens
+fra.1;~soccer/500/166.png;c2051b;e2d3d7;Lille
+fra.1;~soccer/500/273.png;f46100;1a1a1a;Lorient
+fra.1;~soccer/500/167.png;ffffff;1a1a1a;Lyon
+fra.1;~soccer/500/176.png;ffffff;011F68;Marseille
+fra.1;~soccer/500/2502.png;ef2f24;e2d3d7;Nice
+fra.1;~soccer/500/6851.png;000000;000000;Paris FC
+fra.1;~soccer/500/160.png;011F68;ffffff;Paris Saint-Germain|PSG
+fra.1;~soccer/500/169.png;ef2f24;ffffff;Stade Rennais|Rennes
+fra.1;~soccer/500/180.png;0000bf;ffffff;Strasbourg
+fra.1;~soccer/500/179.png;560080;ffff00;Toulouse
+fra.1;~soccer/500/170.png;0000bf;fafafc;Troyes
+por.1;~soccer/500/21607.png;000000;C60000;Académico de Viseu|Académico
+por.1;~soccer/500/21613.png;0047AB;C60000;Alverca
+por.1;~soccer/500/15784.png;ffea01;293dc2;Arouca
+por.1;~soccer/500/1929.png;ca281d;1a1a1a;Benfica
+por.1;~soccer/500/2994.png;de1f26;2b6a36;Braga
+por.1;~soccer/500/3472.png;000000;000099;C.D. Nacional|Nacional
+por.1;~soccer/500/21581.png;000000;C60000;Casa Pia
+por.1;~soccer/500/12216.png;ffea01;293dc2;Estoril
+por.1;~soccer/500/21610.png;3B8132;DE0A26;Estrela
+por.1;~soccer/500/12698.png;FFFFFF;183760;FC Famalicao
+por.1;~soccer/500/437.png;0000dd;ffa000;FC Porto
+por.1;~soccer/500/3699.png;de1f26;FFFFFF;Gil Vicente
+por.1;~soccer/500/552.png;008222;01e5db;Maritimo
+por.1;~soccer/500/3696.png;288A00;000000;Moreirense
+por.1;~soccer/500/3822.png;3b8649;FF621A;Rio Ave
+por.1;~soccer/500/12215.png;C60000;ddbf64;Santa Clara
+por.1;~soccer/500/2250.png;008127;ffffff;Sporting CP|Sporting
+por.1;~soccer/500/5309.png;ffffff;000000;Vitória de Guimaraes|Vitória
+ned.1;~soccer/500/2726.png;307B64;a0ffe5;ADO Den Haag
+ned.1;~soccer/500/140.png;ef2f24;ffffff;AZ Alkmaar
+ned.1;~soccer/500/139.png;DF1B27;4d6286;Ajax Amsterdam|Ajax
+ned.1;~soccer/500/2566.png;000000;b41226;Excelsior
+ned.1;~soccer/500/145.png;ffffff;30565c;FC Groningen
+ned.1;~soccer/500/152.png;F31522;9df9f7;FC Twente
+ned.1;~soccer/500/153.png;F31522;1a316b;FC Utrecht
+ned.1;~soccer/500/142.png;ef2f24;000000;Feyenoord Rotterdam|Feyenoord
+ned.1;~soccer/500/143.png;FCEE33;ffffff;Fortuna Sittard|Fortuna
+ned.1;~soccer/500/3706.png;F80017;8f0058;Go Ahead Eagles|Go Ahead
+ned.1;~soccer/500/146.png;003eff;1a316b;Heerenveen
+ned.1;~soccer/500/147.png;ef2f24;84aee7;NEC Nijmegen|NEC
+ned.1;~soccer/500/2565.png;0000d4;000000;PEC Zwolle
+ned.1;~soccer/500/148.png;ef2f24;000000;PSV Eindhoven|PSV
+ned.1;~soccer/500/3736.png;FCEE33;98994e;SC Cambuur|Cambuur
+ned.1;~soccer/500/151.png;F31522;84aee7;Sparta Rotterdam|Sp Rotterdam
+ned.1;~soccer/500/3735.png;C60000;FCEE33;Telstar
+ned.1;~soccer/500/156.png;1a316b;96c0df;Willem II
+usa.1;~soccer/500/18418.png;9d2235;aa9767;Atlanta United FC|Atlanta
+usa.1;~soccer/500/20906.png;00b140;000000;Austin FC|Austin
+usa.1;~soccer/500/9720.png;003da6;c1c5c8;CF Montréal
+usa.1;~soccer/500/21300.png;0085ca;000000;Charlotte FC|Charlotte
+usa.1;~soccer/500/182.png;7ccdef;ff0000;Chicago Fire FC|Chicago
+usa.1;~soccer/500/184.png;8a2432;8ab7e9;Colorado Rapids|Colorado
+usa.1;~soccer/500/183.png;000000;fedd00;Columbus Crew|Columbus
+usa.1;~soccer/500/193.png;000000;d61018;D.C. United
+usa.1;~soccer/500/18267.png;003087;fe5000;FC Cincinnati|Cincinnati
+usa.1;~soccer/500/185.png;c6093b;001f5b;FC Dallas|Dallas
+usa.1;~soccer/500/6077.png;ff6b00;101820;Houston Dynamo FC|Houston
+usa.1;~soccer/500/20232.png;231f20;f7b5cd;Inter Miami CF|Miami
+usa.1;~soccer/500/187.png;00235d;ffffff;LA Galaxy
+usa.1;~soccer/500/18966.png;000000;c7a36f;LAFC
+usa.1;~soccer/500/17362.png;000000;9bcde4;Minnesota United FC|Minnesota
+usa.1;~soccer/500/18986.png;ece83a;1f1646;Nashville SC|Nashville
+usa.1;~soccer/500/189.png;022166;ce0e2d;New England Revolution|New England
+usa.1;~soccer/500/17606.png;9fd2ff;000229;New York City FC|NYCFC
+usa.1;~soccer/500/12011.png;60269e;f0d283;Orlando City SC|Orlando
+usa.1;~soccer/500/10739.png;051f31;e0d0a6;Philadelphia Union|Philadelphia
+usa.1;~soccer/500/9723.png;2c5234;c99700;Portland Timbers|Portland
+usa.1;~soccer/500/4771.png;a32035;daa900;Real Salt Lake|Salt Lake
+usa.1;~soccer/500/190.png;ba0c2f;ffc72c;Red Bull New York|Red Bull NY
+usa.1;~soccer/500/22529.png;697a7C;F89E1A;San Diego FC|San Diego
+usa.1;~soccer/500/191.png;003da6;ffffff;San Jose Earthquakes|San Jose
+usa.1;~soccer/500/9726.png;2dc84d;0033a0;Seattle Sounders FC|Seattle
+usa.1;~soccer/500/186.png;a7c6ed;0a2240;Sporting Kansas City|Kansas City
+usa.1;~soccer/500/21812.png;ec1458;001544;St. Louis CITY SC|St. Louis
+usa.1;~soccer/500/7318.png;aa182c;a2a9ad;Toronto FC|Toronto
+usa.1;~soccer/500/9727.png;ffffff;12284c;Vancouver Whitecaps|Vancouver
+uefa.champions;~soccer/500/887.png;ffff00;000000;AEK Athens
+uefa.champions;~soccer/500/104.png;990a2c;F5F3E5;AS Roma
+uefa.champions;~soccer/500/359.png;e20520;003399;Arsenal
+uefa.champions;~soccer/500/362.png;660e36;000000;Aston Villa
+uefa.champions;~soccer/500/1068.png;ca3624;000000;Atlético de Madrid|Atlético|Atlético Madrid
+uefa.champions;~soccer/500/83.png;990000;FCE38A;Barcelona
+uefa.champions;~soccer/500/132.png;dc052d;1a1a1a;Bayern Munich|Bayern
+uefa.champions;~soccer/500/2980.png;FCEE33;ffffff;Bodo/Glimt
+uefa.champions;~soccer/500/124.png;ffee00;272726;Borussia Dortmund|Dortmund
+uefa.champions;~soccer/500/570.png;0081ff;ffffff;Club Brujas|Club Brugge
+uefa.champions;~soccer/500/2572.png;4169E1;FFFFFF;Como
+uefa.champions;~soccer/500/437.png;0000dd;ffa000;FC Porto
+uefa.champions;~soccer/500/436.png;ffff00;ffffff;Fenerbahçe|Fenerbahce
+uefa.champions;~soccer/500/142.png;ef2f24;000000;Feyenoord Rotterdam|Feyenoord
+uefa.champions;~soccer/500/432.png;aa0031;ffffff;Galatasaray
+uefa.champions;~soccer/500/110.png;00239c;ffffff;Internazionale|Inter
+uefa.champions;~soccer/500/4411.png;ffffff;000000;LASK Linz
+uefa.champions;~soccer/500/175.png;E91514;004c37;Lens
+uefa.champions;~soccer/500/166.png;c2051b;e2d3d7;Lille
+uefa.champions;~soccer/500/364.png;d11317;FFFFFF;Liverpool
+uefa.champions;~soccer/500/382.png;99c5ea;000000;Manchester City|Man City
+uefa.champions;~soccer/500/360.png;da020e;4169E1;Manchester United|Man Utd
+uefa.champions;~soccer/500/114.png;0677d2;ffffff;Napoli
+uefa.champions;~soccer/500/148.png;ef2f24;000000;PSV Eindhoven|PSV
+uefa.champions;~soccer/500/160.png;011F68;ffffff;Paris Saint-Germain|PSG
+uefa.champions;~soccer/500/11420.png;ffffff;740c14;RB Leipzig
+uefa.champions;~soccer/500/244.png;288A00;0A422D;Real Betis|Betis
+uefa.champions;~soccer/500/86.png;ffffff;1B4D3E;Real Madrid
+uefa.champions;~soccer/500/21922.png;000000;FF1493;Sabah FK|Sabah
+uefa.champions;~soccer/500/493.png;ff5900;1a1a1a;Shakhtar Donetsk|Shakhtar
+uefa.champions;~soccer/500/494.png;dc1f26;81c0ff;Slavia Prague
+uefa.champions;~soccer/500/521.png;81c0ff;1a1a1a;Slovan Bratislava|S Bratislava
+uefa.champions;~soccer/500/2250.png;008127;ffffff;Sporting CP|Sporting
+uefa.champions;~soccer/500/134.png;ffffff;DA0308;VfB Stuttgart|Stuttgart
+uefa.champions;~soccer/500/510.png;000080;ffffff;Viking FK
+uefa.champions;~soccer/500/102.png;ffff00;6cace4;Villarreal
+uefa.europa;~soccer/500/103.png;e4002b;ffffff;AC Milan|Milan
+uefa.europa;~soccer/500/349.png;f42727;B57EDC;AFC Bournemouth|Bournemouth
+uefa.europa;~soccer/500/140.png;ef2f24;ffffff;AZ Alkmaar
+uefa.europa;~soccer/500/441.png;695196;fafafc;Anderlecht
+uefa.europa;~soccer/500/20024.png;000000;C60000;Ararat-Armenia
+uefa.europa;~soccer/500/131.png;DA0308;f9fbfc;Bayer Leverkusen|Leverkusen
+uefa.europa;~soccer/500/1929.png;ca281d;1a1a1a;Benfica
+uefa.europa;~soccer/500/1895.png;ffffff;1a1a1a;Besiktas
+uefa.europa;~soccer/500/85.png;6cace4;004996;Celta Vigo
+uefa.europa;~soccer/500/256.png;009921;f9e900;Celtic
+uefa.europa;~soccer/500/384.png;0202fb;000000;Crystal Palace|C Palace
+uefa.europa;~soccer/500/597.png;0000bb;ccff00;Dinamo Zagreb
+uefa.europa;~soccer/500/622.png;239B56;000000;Ferencvaros
+uefa.europa;~soccer/500/13083.png;fd0000;C60000;Hapoel Be'er
+uefa.europa;~soccer/500/11505.png;FFED00;D81921;Jagiellonia Bialystok|Jagiellonia
+uefa.europa;~soccer/500/111.png;000000;E8A2B0;Juventus
+uefa.europa;~soccer/500/2990.png;004B92;ffffff;Lech Poznan
+uefa.europa;~soccer/500/490.png;6182cf;fcfcfc;Levski Sofia
+uefa.europa;~soccer/500/987.png;e8e337;FF0000;Lillestrom
+uefa.europa;~soccer/500/167.png;ffffff;1a1a1a;Lyon
+uefa.europa;~soccer/500/176.png;ffffff;011F68;Marseille
+uefa.europa;~soccer/500/147.png;ef2f24;84aee7;NEC Nijmegen|NEC
+uefa.europa;~soccer/500/3362.png;000099;ff6600;NK Celje
+uefa.europa;~soccer/500/1010.png;FFFFFF;000000;OFI Crete
+uefa.europa;~soccer/500/435.png;d01729;0202fb;Olympiacos
+uefa.europa;~soccer/500/617.png;025719;ffffff;Omonia Nicosia|Omonia
+uefa.europa;~soccer/500/2790.png;d82c3a;052a87;RB Salzburg
+uefa.europa;~soccer/500/89.png;3366CC;000000;Real Sociedad|R Sociedad
+uefa.europa;~soccer/500/3746.png;ffffff;000000;SK Sturm Graz|Sturm Graz
+uefa.europa;~soccer/500/433.png;791b29;ffffff;Sparta Prague|Sparta
+uefa.europa;~soccer/500/169.png;ef2f24;ffffff;Stade Rennais|Rennes
+uefa.europa;~soccer/500/366.png;EB172B;FFB6C1;Sunderland
+uefa.europa;~soccer/500/7911.png;003399;000055;TSG Hoffenheim|Hoffenheim
+uefa.europa;~soccer/500/21615.png;950025;293D87;Torreense
+uefa.europa;~soccer/500/5807.png;FCEE33;ffffff;Union St.-Gilloise|Union SG
+uefa.europa;~soccer/500/11706.png;0000dd;000000;Viktoria Plzen
+uefa.europa.conf;~soccer/500/174.png;E91514;004c37;AS Mónaco|Mónaco|AS Monaco
+uefa.europa.conf;~soccer/500/7853.png;000000;000000;Aarhus GF|AGF
+uefa.europa.conf;~soccer/500/139.png;DF1B27;4d6286;Ajax Amsterdam|Ajax
+uefa.europa.conf;~soccer/500/105.png;1157bf;ffffff;Atalanta
+uefa.europa.conf;~soccer/500/20710.png;C60000;ffffff;Borac Banja Luka|Borac
+uefa.europa.conf;~soccer/500/2994.png;de1f26;2b6a36;Braga
+uefa.europa.conf;~soccer/500/331.png;0606fa;005F60;Brighton & Hove Albion|Brighton
+uefa.europa.conf;~soccer/500/10834.png;C60000;ffffff;CSKA Sofia
+uefa.europa.conf;~soccer/500/21943.png;000000;C60000;Egnatia
+uefa.europa.conf;~soccer/500/909.png;ffffff;1a1a1a;F.C. København|København
+uefa.europa.conf;~soccer/500/7672.png;000000;ffffff;FC Lugano
+uefa.europa.conf;~soccer/500/572.png;000000;ff0900;FC Midtjylland|Midtjylland
+uefa.europa.conf;~soccer/500/3101.png;CF010E;0093EC;FC Nordsjælland|Nordsjælland
+uefa.europa.conf;~soccer/500/3024.png;ff0900;FCD116;FC Thun
+uefa.europa.conf;~soccer/500/152.png;F31522;9df9f7;FC Twente
+uefa.europa.conf;~soccer/500/2922.png;0000ff;7F1734;Getafe
+uefa.europa.conf;~soccer/500/489.png;000000;000000;Hajduk Split
+uefa.europa.conf;~soccer/500/262.png;8E003B;ead6b7;Heart of Midlothian|Hearts
+uefa.europa.conf;~soccer/500/20025.png;000000;C60000;Iberia 1999
+uefa.europa.conf;~soccer/500/20703.png;000000;C60000;Inter D'Escaldes
+uefa.europa.conf;~soccer/500/7922.png;025719;000000;Jablonec
+uefa.europa.conf;~soccer/500/3611.png;0000ff;ffffff;KAA Gent
+uefa.europa.conf;~soccer/500/2528.png;FCEE33;81c0ff;Kairat Almaty
+uefa.europa.conf;~soccer/500/20028.png;000000;C60000;Kauno Zalgiris
+uefa.europa.conf;~soccer/500/8169.png;000000;000000;KuPS Kuopio
+uefa.europa.conf;~soccer/500/17856.png;C60000;ffffff;Lincoln Red Imps|Red Imps
+uefa.europa.conf;~soccer/500/20301.png;231f20;ffd400;Mjällby AIF|Mjällby
+uefa.europa.conf;~soccer/500/22281.png;82c0fe;003399;Pafos
+uefa.europa.conf;~soccer/500/443.png;2b6a36;ffffff;Panathinaikos
+uefa.europa.conf;~soccer/500/2290.png;FF0000;0000dd;Red Star Belgrade|Red Star
+uefa.europa.conf;~soccer/500/19246.png;00aae4;000000;Riga FC
+uefa.europa.conf;~soccer/500/126.png;DA0308;ffffff;SC Freiburg|Freiburg
+uefa.europa.conf;~soccer/500/620.png;FF0000;32CD32;SK Brann
+uefa.europa.conf;~soccer/500/936.png;f8ea2c;000000;Sint-Truidense
+uefa.europa.conf;~soccer/500/997.png;5699eb;8E003B;Trabzonspor
+uefa.europa.conf;~soccer/500/8089.png;000000;C60000;Universitatea Craiova|Craiova
+esp.2;~soccer/500/2737.png;BC0814;C60000;Albacete
+esp.2;~soccer/500/6832.png;C8142F;1a1a1a;Almería
+esp.2;~soccer/500/12597.png;000000;C60000;Burgos
+esp.2;~soccer/500/11487.png;000000;C60000;CD Sabadell
+esp.2;~soccer/500/4438.png;000000;000000;Castellón
+esp.2;~soccer/500/5404.png;000000;000000;Ceuta
+esp.2;~soccer/500/3842.png;ffff00;1a1a1a;Cádiz
+esp.2;~soccer/500/8447.png;288A00;1a1a1a;Córdoba
+esp.2;~soccer/500/3752.png;c00000;000099;Eibar
+esp.2;~soccer/500/7320.png;000000;C60000;Eldense
+esp.2;~soccer/500/20179.png;000000;C60000;FC Andorra
+esp.2;~soccer/500/9812.png;C60000;004996;Girona
+esp.2;~soccer/500/3747.png;C8142F;3366CC;Granada
+esp.2;~soccer/500/98.png;ffff00;3366CC;Las Palmas
+esp.2;~soccer/500/17534.png;6cace4;32cd32;Leganés
+esp.2;~soccer/500/84.png;C8142F;ccff00;Mallorca
+esp.2;~soccer/500/131858.png;6cace4;004996;RC Celta Fortuna|Celta Fortuna
+esp.2;~soccer/500/92.png;e23627;ffd200;Real Oviedo
+esp.2;~soccer/500/20983.png;000000;C60000;Real Sociedad II
+esp.2;~soccer/500/95.png;7a2d9d;ffffff;Real Valladolid|Valladolid
+esp.2;~soccer/500/3788.png;C8142F;1a1a1a;Sporting Gijón|Sporting
+esp.2;~soccer/500/245.png;008bc4;1a1a1a;Tenerife
+eng.2;~soccer/500/392.png;0000fa;fe5442;Birmingham City|Birmingham
+eng.2;~soccer/500/365.png;0000fa;1a1a1a;Blackburn Rovers|Blackburn
+eng.2;~soccer/500/358.png;ffffff;1a1a1a;Bolton Wanderers|Bolton
+eng.2;~soccer/500/333.png;f42727;ffffff;Bristol City
+eng.2;~soccer/500/379.png;6C1D45;00FFFF;Burnley
+eng.2;~soccer/500/347.png;0000fa;c6d4db;Cardiff City|Cardiff
+eng.2;~soccer/500/372.png;C8142F;020202;Charlton Athletic|Charlton
+eng.2;~soccer/500/374.png;ffffff;abebc5;Derby County|Derby
+eng.2;~soccer/500/314.png;C8142F;c6d4db;Lincoln City
+eng.2;~soccer/500/369.png;f42727;87cced;Middlesbrough|Middlesboro
+eng.2;~soccer/500/391.png;091453;007066;Millwall
+eng.2;~soccer/500/381.png;ffff00;1D428A;Norwich City|Norwich
+eng.2;~soccer/500/385.png;0000fa;1a1a1a;Portsmouth
+eng.2;~soccer/500/394.png;ffffff;87cced;Preston North End|Preston
+eng.2;~soccer/500/334.png;0000d4;1a1a1a;Queens Park Rangers|QPR
+eng.2;~soccer/500/398.png;f42727;1D428A;Sheffield United|Sheff Utd
+eng.2;~soccer/500/376.png;ED1A3B;f1ee13;Southampton
+eng.2;~soccer/500/336.png;f42727;1a1a1a;Stoke City|Stoke
+eng.2;~soccer/500/318.png;ffffff;1D428A;Swansea City|Swansea
+eng.2;~soccer/500/395.png;ffff00;1D428A;Watford
+eng.2;~soccer/500/383.png;091453;ffff00;West Bromwich Albion|West Brom
+eng.2;~soccer/500/371.png;7c2c3b;F1E7E0;West Ham United|West Ham
+eng.2;~soccer/500/380.png;fdb913;32A8DD;Wolverhampton Wanderers|Wolves
+eng.2;~soccer/500/352.png;C8142F;ffffff;Wrexham
+eng.3;~soccer/500/3802.png;0000d4;ffff00;AFC Wimbledon|Wimbledon
+eng.3;~soccer/500/397.png;f42727;065035;Barnsley
+eng.3;~soccer/500/346.png;F5A12D;ffffff;Blackpool
+eng.3;~soccer/500/387.png;890000;ffffff;Bradford City|Bradford
+eng.3;~soccer/500/3129.png;ffffff;C60000;Bromley
+eng.3;~soccer/500/2567.png;ffff00;ffffff;Burton Albion|Burton
+eng.3;~soccer/500/351.png;FECD32;82dbf5;Cambridge United|Cambridge
+eng.3;~soccer/500/279.png;C8142F;000099;Doncaster Rovers|Doncaster
+eng.3;~soccer/500/335.png;0074d0;f4e874;Huddersfield Town|Huddersfield
+eng.3;~soccer/500/375.png;0202fb;000000;Leicester City|Leicester
+eng.3;~soccer/500/309.png;C8142F;0e00f7;Leyton Orient
+eng.3;~soccer/500/301.png;ff4f00;1D428A;Luton Town|Luton
+eng.3;~soccer/500/304.png;FECD32;1a1a1a;Mansfield Town|Mansfield
+eng.3;~soccer/500/390.png;ffffff;ff4f00;Milton Keynes Dons|MK Dons
+eng.3;~soccer/500/340.png;1a1a1a;378464;Notts County
+eng.3;~soccer/500/311.png;ffff00;ffffff;Oxford United|Oxford Utd
+eng.3;~soccer/500/342.png;0000fa;ebebeb;Peterborough United|Peterborough
+eng.3;~soccer/500/307.png;003e00;ffffff;Plymouth Argyle|Plymouth
+eng.3;~soccer/500/338.png;0000fa;e4c8de;Reading
+eng.3;~soccer/500/399.png;0000ff;ff4f00;Sheffield Wednesday|Sheff Wed
+eng.3;~soccer/500/285.png;ffffff;091453;Stevenage
+eng.3;~soccer/500/400.png;0000FF;ffffff;Stockport County|Stockport
+eng.3;~soccer/500/350.png;0000fa;1a1a1a;Wigan Athletic|Wigan
+eng.3;~soccer/500/344.png;4cb8e5;ffff00;Wycombe Wanderers|Wycombe
+eng.4;~soccer/500/2731.png;C8142F;5CBFEB;Accrington Stanley|Accrington
+eng.4;~soccer/500/280.png;fe7a00;ffffff;Barnet
+eng.4;~soccer/500/308.png;000099;425679;Bristol Rovers|Bristol Rov
+eng.4;~soccer/500/320.png;C8142F;82dbf5;Cheltenham Town|Cheltenham
+eng.4;~soccer/500/343.png;000099;1a1a1a;Chesterfield
+eng.4;~soccer/500/339.png;0e00f7;1a1a1a;Colchester United|Colchester
+eng.4;~soccer/500/2594.png;C8142F;ffffff;Crawley Town|Crawley
+eng.4;~soccer/500/396.png;C8142F;FECD32;Crewe Alexandra|Crewe
+eng.4;~soccer/500/324.png;C8142F;87CEEB;Exeter City|Exeter
+eng.4;~soccer/500/3891.png;C8142F;ffff00;Fleetwood Town|Fleetwood To
+eng.4;~soccer/500/389.png;000099;C60000;Gillingham
+eng.4;~soccer/500/386.png;1a1a1a;0e00f7;Grimsby Town|Grimsby
+eng.4;~soccer/500/635.png;FECD32;cdcdcd;Newport County|Newport
+eng.4;~soccer/500/353.png;8E003B;1a1a1a;Northampton Town|Northampton
+eng.4;~soccer/500/332.png;0e00f7;F7AA25;Oldham Athletic|Oldham
+eng.4;~soccer/500/348.png;ffffff;FECD32;Port Vale
+eng.4;~soccer/500/303.png;101087;c6d4db;Rochdale
+eng.4;~soccer/500/402.png;f42727;1a1a1a;Rotherham United|Rotherham
+eng.4;~soccer/500/4703.png;FF6600;000000;Salford City
+eng.4;~soccer/500/302.png;0000fa;29088a;Shrewsbury Town|Shrewsbury
+eng.4;~soccer/500/341.png;C8142F;cdcdcd;Swindon Town|Swindon
+eng.4;~soccer/500/345.png;ffffff;4c00b3;Tranmere Rovers|Tranmere
+eng.4;~soccer/500/401.png;C8142F;74f544;Walsall
+eng.4;~soccer/500/315.png;C8142F;C60000;York City
+ita.2;~soccer/500/3345.png;000000;000000;Arezzo
+ita.2;~soccer/500/3346.png;aa0001;aa0001;Ascoli
+ita.2;~soccer/500/4059.png;C60000;FFFF00;Benevento
+ita.2;~soccer/500/3988.png;000000;000000;Carrarese
+ita.2;~soccer/500/3257.png;000000;000000;Catanzaro
+ita.2;~soccer/500/3337.png;1a1a1a;000099;Cesena
+ita.2;~soccer/500/4050.png;FF0000;ffffff;Cremonese
+ita.2;~soccer/500/2574.png;005bdd;ffffff;Empoli
+ita.2;~soccer/500/119.png;00239c;ffffff;Hellas Verona|Verona
+ita.2;~soccer/500/3975.png;000000;000000;Juve Stabia
+ita.2;~soccer/500/3991.png;FF0000;FF0000;Mantova
+ita.2;~soccer/500/2573.png;000000;000000;Modena
+ita.2;~soccer/500/3952.png;aa0001;1a1a1a;Padova
+ita.2;~soccer/500/2923.png;F9BED4;fafafc;Palermo
+ita.2;~soccer/500/3956.png;1a1a1a;1a1a1a;Pisa
+ita.2;~soccer/500/2734.png;2234a4;ffffff;Sampdoria
+ita.2;~soccer/500/11139.png;000000;C60000;Sudtirol
+ita.2;~soccer/500/4055.png;1a1a1a;1a1a1a;US Avellino|Avellino
+ita.2;~soccer/500/120.png;1a1a1a;1a1a1a;Vicenza
+ita.2;~soccer/500/11137.png;000000;C60000;Virtus Entella
+ger.2;~soccer/500/6418.png;DA0308;003399;1. FC Heidenheim 1846|Heidenheim
+ger.2;~soccer/500/10382.png;0068B2;ffffff;1. FC Magdeburg|Magdeburg
+ger.2;~soccer/500/269.png;9f0000;1a1a1a;1. FC Nürnberg
+ger.2;~soccer/500/2506.png;00599f;2c2d37;Arminia Bielefeld|Bielefeld
+ger.2;~soccer/500/7017.png;f2a71d;962807;Dynamo Dresden|D Dresden
+ger.2;~soccer/500/123.png;cc0000;ffff00;Energie Cottbus|Cottbus
+ger.2;~soccer/500/2428.png;179D33;1a1a1a;Hannover 96|Hannover
+ger.2;~soccer/500/129.png;0000dd;091453;Hertha Berlin|Hertha
+ger.2;~soccer/500/7884.png;0754ba;f9fbfc;Holstein Kiel
+ger.2;~soccer/500/130.png;8C273D;1a1a1a;Kaiserslautern|K'lautern
+ger.2;~soccer/500/4471.png;2563B8;2563B8;Karlsruher SC|Karlsruher
+ger.2;~soccer/500/3812.png;003399;fafafc;SV Darmstadt 98|Darmstadt
+ger.2;~soccer/500/3070.png;288A00;1a1a1a;SpVgg Greuther Fürth|Greuther Für
+ger.2;~soccer/500/270.png;442e23;ffffff;St Pauli|St. Pauli
+ger.2;~soccer/500/3067.png;ffde16;1a1a1a;TSV Eintracht Braunschweig|E Braunschweig
+ger.2;~soccer/500/121.png;000055;aac4f2;VfL Bochum
+ger.2;~soccer/500/7013.png;000000;000000;VfL Osnabruck|Osnabruck
+ger.2;~soccer/500/138.png;81f733;1a1a1a;VfL Wolfsburg|Wolfsburg
+fra.2;~soccer/500/3267.png;ef2f24;0000bf;AS Nancy Lorraine|Nancy
+fra.2;~soccer/500/18066.png;000000;C60000;Annecy
+fra.2;~soccer/500/7869.png;fb2e29;fb2e29;Boulogne
+fra.2;~soccer/500/3171.png;8C3140;ffffff;Clermont Foot|Clermont
+fra.2;~soccer/500/3170.png;ef2f24;ffffff;Dijon FCO
+fra.2;~soccer/500/7732.png;005a9c;000000;Dunkerque
+fra.2;~soccer/500/6994.png;005da3;000000;Grenoble
+fra.2;~soccer/500/171.png;ef2f24;1a1a1a;Guingamp
+fra.2;~soccer/500/177.png;8C3140;e6c168;Metz
+fra.2;~soccer/500/274.png;011F68;ffffff;Montpellier
+fra.2;~soccer/500/165.png;ffff00;011F68;Nantes
+fra.2;~soccer/500/10678.png;0070b1;f3cf56;Pau
+fra.2;~soccer/500/11884.png;000000;C60000;Red Star FC 93|Red Star FC
+fra.2;~soccer/500/7719.png;a5042b;a5042b;Rodez Aveyron
+fra.2;~soccer/500/178.png;51cc5f;ffffff;Saint-Étienne|St. Étienne
+fra.2;~soccer/500/272.png;ffff00;000040;Sochaux
+fra.2;~soccer/500/3266.png;1a1a1a;1a1a1a;Stade Laval
+fra.2;~soccer/500/3243.png;ef2f24;0000bf;Stade de Reims|Reims
+arg.2;~soccer/500/10145.png;000000;000000;Acassuso
+arg.2;~soccer/500/13913.png;212121;C60000;Agropecuario
+arg.2;~soccer/500/9786.png;000000;C60000;All Boys
+arg.2;~soccer/500/2.png;212121;000000;Almagro
+arg.2;~soccer/500/9740.png;000000;000000;Almirante Brown|Alte Brown
+arg.2;~soccer/500/10146.png;000000;000000;Atlanta
+arg.2;~soccer/500/9747.png;0a82ab;C60000;Atletico Rafaela|Rafaela
+arg.2;~soccer/500/11993.png;000000;C60000;Central Norte
+arg.2;~soccer/500/6.png;000000;000000;Chacarita Juniors|Chacarita
+arg.2;~soccer/500/11963.png;000000;C60000;Chaco For Ever|Chaco
+arg.2;~soccer/500/21799.png;000000;C60000;Ciudad de Bolívar|Ciudad Bolívar
+arg.2;~soccer/500/10149.png;000000;000000;Colegiales
+arg.2;~soccer/500/7.png;370000;C60000;Colón (Santa Fe)|Colón SF
+arg.2;~soccer/500/10151.png;000000;000000;Defensores de Belgrano|Defensores
+arg.2;~soccer/500/18260.png;000000;C60000;Deportivo Madryn|Dep. Madryn
+arg.2;~soccer/500/11978.png;000000;C60000;Deportivo Maipú|Maipú
+arg.2;~soccer/500/10154.png;212121;000000;Deportivo Morón|Morón
+arg.2;~soccer/500/17352.png;000000;C60000;Estudiantes (Buenos Aires)|Estudiantes
+arg.2;~soccer/500/9743.png;288A00;000000;Ferro Carril Oeste|Ferro
+arg.2;~soccer/500/5263.png;0e5196;000000;Gimnasia y Esgrima (Jujuy)|Gimnasia J.
+arg.2;~soccer/500/10743.png;000000;fafafc;Gimnasia y Tiro (Salta)|G y T (Salta)
+arg.2;~soccer/500/6756.png;0060f0;000000;Godoy Cruz Antonio Tomba|Godoy Cruz
+arg.2;~soccer/500/18284.png;000000;C60000;Güemes
+arg.2;~soccer/500/13.png;b50202;000000;Los Andes
+arg.2;~soccer/500/10109.png;000000;000000;Midland
+arg.2;~soccer/500/11990.png;000000;C60000;Mitre (Santiago del Estero)|Mitre (SE)
+arg.2;~soccer/500/236.png;C60000;000000;Nueva Chicago|N. Chicago
+arg.2;~soccer/500/10374.png;000000;C60000;Patronato
+arg.2;~soccer/500/2741.png;0060f0;000000;Quilmes
+arg.2;~soccer/500/19145.png;000000;C60000;Racing (Córdoba)
+arg.2;~soccer/500/7845.png;288A00;000000;San Martín (San Juan)|San Martín SJ
+arg.2;~soccer/500/17814.png;212121;C60000;San Martín (Tucumán)|San Martín (T)
+arg.2;~soccer/500/10058.png;000000;000000;San Miguel
+arg.2;~soccer/500/10157.png;000000;000000;San Telmo
+arg.2;~soccer/500/10162.png;409fff;000000;Temperley
+arg.2;~soccer/500/10163.png;000000;000000;Tristán Suárez|T. Suárez
+bra.2;~soccer/500/6154.png;417505;fafafc;América Mineiro|América-MG
+bra.2;~soccer/500/20851.png;000000;FFFFFF;Athletic
+bra.2;~soccer/500/10357.png;FF0000;C60000;Atlético Goianiense|Atlético-GO
+bra.2;~soccer/500/9966.png;0093EC;fafafc;Avaí
+bra.2;~soccer/500/10281.png;000000;C60000;Botafogo-SP
+bra.2;~soccer/500/9970.png;C60000;fafafc;CRB
+bra.2;~soccer/500/9969.png;010101;fafafc;Ceará
+bra.2;~soccer/500/9971.png;F8E71C;000000;Criciúma
+bra.2;~soccer/500/17313.png;004526;FFD65A;Cuiabá
+bra.2;~soccer/500/6272.png;;;Fortaleza
+bra.2;~soccer/500/3395.png;417505;fafafc;Goiás
+bra.2;~soccer/500/6270.png;417505;fafafc;Juventude
+bra.2;~soccer/500/17333.png;0093EC;fafafc;Londrina
+bra.2;~soccer/500/18127.png;000000;FFD704;Novorizontino
+bra.2;~soccer/500/7633.png;C60000;fafafc;Náutico
+bra.2;~soccer/500/18187.png;000000;C60000;Operário PR
+bra.2;~soccer/500/3459.png;000000;fafafc;Ponte Preta
+bra.2;~soccer/500/7635.png;C60000;000000;Sport
+bra.2;~soccer/500/11268.png;FFD700;000000;São Bernardo
+bra.2;~soccer/500/9973.png;C60000;fafafc;Vila Nova
+mex.2;~soccer/500/17233.png;050505;C60000;Alebrijes de Oaxaca|Oaxaca
+mex.2;~soccer/500/221.png;ffd011;212121;Club Atlético Morelia|Morelia
+mex.2;~soccer/500/10131.png;000000;C60000;Club Jaiba Brava|Jaiba Brava
+mex.2;~soccer/500/8931.png;e4370c;000000;Correcaminos UAT|Correcaminos
+mex.2;~soccer/500/9371.png;000000;C60000;Cruz Azul Hidalgo|CA Hidalgo
+mex.2;~soccer/500/3432.png;ffff00;001C58;Dorados de Sinaloa|Dorados
+mex.2;~soccer/500/10129.png;F7AA25;C60000;Leones Negros|U de G
+mex.2;~soccer/500/17514.png;c80404;C60000;Mineros de Zacatecas|CD Mineros
+mex.2;~soccer/500/10124.png;31B1CE;007550;Venados FC|Venados
+tur.1;~soccer/500/9078.png;000000;000000;Alanyaspor
+tur.1;~soccer/500/132335.png;000000;C60000;Amed SFK
+tur.1;~soccer/500/1895.png;ffffff;1a1a1a;Besiktas
+tur.1;~soccer/500/7656.png;000000;000000;Caykur Rizespor
+tur.1;~soccer/500/19267.png;000000;C60000;Erzurum BB|Erzurum
+tur.1;~soccer/500/20729.png;000000;C60000;Eyupspor
+tur.1;~soccer/500/436.png;ffff00;ffffff;Fenerbahçe|Fenerbahce
+tur.1;~soccer/500/432.png;aa0031;ffffff;Galatasaray
+tur.1;~soccer/500/20070.png;000000;C60000;Gaziantep FK|Gaziantep
+tur.1;~soccer/500/996.png;000000;e91b23;Genclerbirligi|Genclerbirli
+tur.1;~soccer/500/789.png;000000;000000;Goztepe
+tur.1;~soccer/500/7914.png;ff6600;091453;Istanbul Basaksehir|Istanbul BB
+tur.1;~soccer/500/6870.png;000000;000000;Kasimpasa
+tur.1;~soccer/500/995.png;000000;000000;Kocaelispor
+tur.1;~soccer/500/7648.png;288A00;000000;Konyaspor
+tur.1;~soccer/500/11429.png;000000;C60000;Samsunspor
+tur.1;~soccer/500/997.png;5699eb;8E003B;Trabzonspor
+tur.1;~soccer/500/132334.png;000000;C60000;Çorum FK
+bel.1;~soccer/500/441.png;695196;fafafc;Anderlecht
+bel.1;~soccer/500/17544.png;C60000;ffffff;Antwerp
+bel.1;~soccer/500/3610.png;048a28;cccccc;Cercle Brugge KSV|Cercle Brugge
+bel.1;~soccer/500/570.png;0081ff;ffffff;Club Brujas|Club Brugge
+bel.1;~soccer/500/3611.png;0000ff;ffffff;KAA Gent
+bel.1;~soccer/500/5786.png;ff0000;cccccc;KV Kortrijk
+bel.1;~soccer/500/7879.png;ff0000;cccccc;KV Mechelen
+bel.1;~soccer/500/606.png;005bd2;fffb00;KVC Westerlo|Westerlo
+bel.1;~soccer/500/22269.png;2d8322;FFFFFF;Lommel SK
+bel.1;~soccer/500/5579.png;048a28;000000;OH Leuven|Oud-Heverlee Leuven
+bel.1;~soccer/500/131235.png;287F45;F8F9FA;RAAL La Louvière|La Louvière
+bel.1;~soccer/500/938.png;0000ff;cccccc;Racing Genk|Genk
+bel.1;~soccer/500/3616.png;000000;fe2a9b;Royal Charleroi SC|Royal Charleroi
+bel.1;~soccer/500/936.png;f8ea2c;000000;Sint-Truidense
+bel.1;~soccer/500/559.png;cc272e;cccccc;Standard Liege
+bel.1;~soccer/500/5807.png;FCEE33;ffffff;Union St.-Gilloise|Union SG
+bel.1;~soccer/500/13450.png;f2ff00;ffd32e;Waasland-Beveren
+bel.1;~soccer/500/4691.png;ff0000;000000;Zulte-Waregem
+sco.1;~soccer/500/263.png;C8142F;f9e900;Aberdeen
+sco.1;~soccer/500/256.png;009921;f9e900;Celtic
+sco.1;~soccer/500/261.png;000040;ffffff;Dundee
+sco.1;~soccer/500/264.png;FF621A;009f00;Dundee United|Dundee Utd
+sco.1;~soccer/500/254.png;000099;C60000;Falkirk
+sco.1;~soccer/500/262.png;8E003B;ead6b7;Heart of Midlothian|Hearts
+sco.1;~soccer/500/258.png;009f00;ffffff;Hibernian
+sco.1;~soccer/500/260.png;0046ff;babbbf;Kilmarnock
+sco.1;~soccer/500/266.png;F7AA25;535e64;Motherwell
+sco.1;~soccer/500/257.png;0046ff;ffffff;Rangers
+sco.1;~soccer/500/267.png;0046ff;9e0000;St Johnstone
+sco.1;~soccer/500/250.png;000000;10d5f8;St Mirren
+gre.1;~soccer/500/887.png;ffff00;000000;AEK Athens
+gre.1;~soccer/500/11553.png;000000;C60000;Aris
+gre.1;~soccer/500/8354.png;000000;000000;Asteras Tripoli|Asteras Trip
+gre.1;~soccer/500/6790.png;000000;000000;Atromitos
+gre.1;~soccer/500/2575.png;000000;C60000;Iraklis
+gre.1;~soccer/500/132429.png;000000;C60000;Kalamata
+gre.1;~soccer/500/21969.png;000000;C60000;Kifisia
+gre.1;~soccer/500/5276.png;000000;000000;Levadiakos
+gre.1;~soccer/500/1010.png;FFFFFF;000000;OFI Crete
+gre.1;~soccer/500/435.png;d01729;0202fb;Olympiacos
+gre.1;~soccer/500/605.png;000000;ffffff;PAOK
+gre.1;~soccer/500/443.png;2b6a36;ffffff;Panathinaikos
+gre.1;~soccer/500/11431.png;000000;C60000;Panetolikos
+gre.1;~soccer/500/20043.png;000000;C60000;Volos NFC|Volos
+ksa.1;~soccer/500/21833.png;AED6F1;0D47A1;Abha
+ksa.1;~soccer/500/8346.png;078543;193b67;Al Ahli
+ksa.1;~soccer/500/131746.png;000000;000000;Al Diriyah
+ksa.1;~soccer/500/8363.png;00b32c;E40010;Al Ettifaq
+ksa.1;~soccer/500/21446.png;70111C;FFFFFF;Al Faisaly
+ksa.1;~soccer/500/13033.png;26ba09;0999ba;Al Fateh
+ksa.1;~soccer/500/21827.png;fa8228;0000FF;Al Fayha
+ksa.1;~soccer/500/21964.png;ffd700;cccccc;Al Hazem
+ksa.1;~soccer/500/929.png;1c31ce;e3e4ed;Al Hilal
+ksa.1;~soccer/500/2276.png;ffff00;000000;Al Ittihad
+ksa.1;~soccer/500/21829.png;196F3D;FFEE58;Al Khaleej
+ksa.1;~soccer/500/22028.png;008000;C60000;Al Kholood
+ksa.1;~soccer/500/817.png;f7f316;1c31ce;Al Nassr
+ksa.1;~soccer/500/22022.png;ffd700;C60000;Al Qadsiah
+ksa.1;~soccer/500/21965.png;000000;C60000;Al Riyadh
+ksa.1;~soccer/500/793.png;FFAC1C;ffffff;Al Shabab
+ksa.1;~soccer/500/18459.png;eef209;000000;Al Taawoun
+ksa.1;~soccer/500/130899.png;259EEE;FF9300;Neom SC
+aus.1;~soccer/500/5321.png;ea413c;ffffff;Adelaide United|Adelaide Utd|Adelaide United FC
+aus.1;~soccer/500/22344.png;000000;0900FF;Auckland FC|Auckland
+aus.1;~soccer/500/5326.png;F5A12D;d3d3d3;Brisbane Roar|Brisbane|Brisbane Roar FC
+aus.1;~soccer/500/5325.png;f5fe05;104C94;Central Coast Mariners|CC Mariners|Central Coast Mariners FC
+aus.1;~soccer/500/19340.png;dbc242;000000;Macarthur FC|Macarthur
+aus.1;~soccer/500/11143.png;87cefa;fafafc;Melbourne City FC|Melbourne C
+aus.1;~soccer/500/5328.png;104C94;d3d3d3;Melbourne Victory|Melbourne V
+aus.1;~soccer/500/5323.png;0000dd;ffffff;Newcastle Jets|N'castle Jet
+aus.1;~soccer/500/5322.png;562D84;ffffff;Perth Glory|Perth Glory FC
+aus.1;~soccer/500/5327.png;87cefa;fafafc;Sydney FC
+aus.1;~soccer/500/8352.png;f5fe05;000000;Wellington Phoenix FC|Wellington P|Wellington Phoenix
+aus.1;~soccer/500/13696.png;C60000;c9b177;Western Sydney Wanderers|Western Sydn|Western Sydney Wanderers FC
+den.1;~soccer/500/3585.png;000000;000000;AC Horsens
+den.1;~soccer/500/7853.png;000000;000000;Aarhus GF|AGF
+den.1;~soccer/500/575.png;ffff00;43473d;Brøndby IF|Brøndby
+den.1;~soccer/500/909.png;ffffff;1a1a1a;F.C. København|København
+den.1;~soccer/500/572.png;000000;ff0900;FC Midtjylland|Midtjylland
+den.1;~soccer/500/3101.png;CF010E;0093EC;FC Nordsjælland|Nordsjælland
+den.1;~soccer/500/7860.png;000000;000000;Lyngby Boldklub|Lyngby
+den.1;~soccer/500/11550.png;000000;C60000;Odense Boldklub|Odense
+den.1;~soccer/500/3132.png;81c0ff;ff6600;Randers FC|Randers
+den.1;~soccer/500/607.png;000000;000000;Silkeborg IF|Silkeborg
+den.1;~soccer/500/8118.png;000000;000000;Sonderjyske|Sønderjyske Fodbold
+den.1;~soccer/500/3153.png;000000;000000;Viborg FF|Viborg
+sui.1;~soccer/500/989.png;C8142F;ffffff;FC Basel
+sui.1;~soccer/500/7672.png;000000;ffffff;FC Lugano
+sui.1;~soccer/500/7640.png;0d3996;FCD116;FC Luzern|Luzern
+sui.1;~soccer/500/3076.png;ff0900;000000;FC Sion
+sui.1;~soccer/500/3024.png;ff0900;FCD116;FC Thun
+sui.1;~soccer/500/3019.png;5ba5e2;0B1433;FC Zürich
+sui.1;~soccer/500/492.png;5668d4;eae04b;Grasshoppers
+sui.1;~soccer/500/11551.png;000099;C60000;Lausanne Sports
+sui.1;~soccer/500/20032.png;B8273B;F7E8A6;Servette
+sui.1;~soccer/500/557.png;007c27;FCD116;St. Gallen
+sui.1;~soccer/500/20996.png;c23833;ffffff;Winterthur
+sui.1;~soccer/500/2722.png;ffdd00;FFFFFF;Young Boys
+aut.1;~soccer/500/21540.png;000000;C60000;Austria Lustenau
+aut.1;~soccer/500/1382.png;745692;1a1a1a;Austria Vienna|Vienna
+aut.1;~soccer/500/21846.png;000000;C60000;Grazer AK|Grazer
+aut.1;~soccer/500/4411.png;ffffff;000000;LASK Linz
+aut.1;~soccer/500/2790.png;d82c3a;052a87;RB Salzburg
+aut.1;~soccer/500/519.png;2b6a36;dc1f26;Rapid Vienna
+aut.1;~soccer/500/4405.png;000000;000000;SC Rheindorf Altach|SC Rheindorf
+aut.1;~soccer/500/3746.png;ffffff;000000;SK Sturm Graz|Sturm Graz
+aut.1;~soccer/500/3759.png;000000;000000;SV Josko Ried
+aut.1;~soccer/500/6907.png;000000;000000;TSV Hartberg
+aut.1;~soccer/500/18794.png;000000;C60000;WSG Swarovski Tirol|Swarovski Tirol
+aut.1;~soccer/500/13294.png;1a1a1a;ffffff;Wolfsberger
+jpn.1;~soccer/500/7107.png;000000;000000;Avispa Fukuoka|A Fukuoka
+jpn.1;~soccer/500/7109.png;FFC0CB;FFFFFF;Cerezo Osaka
+jpn.1;~soccer/500/3384.png;000000;000000;FC Tokyo|Tokyo
+jpn.1;~soccer/500/22522.png;000000;C60000;Fagiano Okayama|Okayama
+jpn.1;~soccer/500/7102.png;0105bc;ffffff;Gamba Osaka
+jpn.1;~soccer/500/7111.png;000000;C60000;JEF United Ichihara-Chiba|JEF Utd Chiba
+jpn.1;~soccer/500/7115.png;EF0107;060040;Kashima Antlers|Kashima
+jpn.1;~soccer/500/7476.png;000000;000000;Kashiwa Reysol|Kashiwa
+jpn.1;~soccer/500/7112.png;b0d5fc;a8a003;Kawasaki Frontale|Kawasaki
+jpn.1;~soccer/500/21361.png;000000;C60000;Kyoto Sanga
+jpn.1;~soccer/500/22167.png;000000;fafafc;Machida Zelvia
+jpn.1;~soccer/500/131701.png;000000;C60000;Mito Hollyhock
+jpn.1;~soccer/500/7108.png;000000;C60000;Nagoya Grampus|Nagoya
+jpn.1;~soccer/500/7114.png;69519F;F9BED4;Sanfrecce Hiroshima|Sanfreece
+jpn.1;~soccer/500/7104.png;ed561d;eebe21;Shimizu S-Pulse|Shimizu
+jpn.1;~soccer/500/3393.png;000000;000000;Tokyo Verdy 1969|Tokyo Verdy
+jpn.1;~soccer/500/3385.png;e5370b;000000;Urawa Red Diamonds|Urawa Reds
+jpn.1;~soccer/500/19001.png;000000;C60000;V-Varen Nagasaki|V-Varen
+jpn.1;~soccer/500/7477.png;000000;000000;Vissel Kobe
+jpn.1;~soccer/500/7116.png;000000;000000;Yokohama F. Marinos|Yokohama FM
+crc.1;~soccer/500/859.png;000000;000000;AD San Carlos|San Carlos
+crc.1;~soccer/500/2057.png;000000;000000;Alajuelense
+crc.1;~soccer/500/7239.png;000000;000000;Cartaginés
+crc.1;~soccer/500/132447.png;000000;C60000;Escorpiones Belén|Belén
+crc.1;~soccer/500/862.png;000000;000000;Herediano
+crc.1;~soccer/500/131790.png;000000;C60000;Inter de San Carlos|San Carlos
+crc.1;~soccer/500/7237.png;000000;C60000;Puntarenas FC|Puntarenas
+crc.1;~soccer/500/7234.png;000000;000000;Pérez Zeledón
+crc.1;~soccer/500/858.png;000000;000000;Saprissa
+crc.1;~soccer/500/20705.png;000000;C60000;Sporting San José|Spr. San José
+gua.1;~soccer/500/7253.png;000000;000000;Antigua GFC|Antigua
+gua.1;~soccer/500/131213.png;000000;C60000;Aurora FC|Aurora
+gua.1;~soccer/500/17516.png;000000;C60000;CD Guastatoya|Guastatoya
+gua.1;~soccer/500/7870.png;000000;000000;CD Malacateco|Malacateco
+gua.1;~soccer/500/7254.png;000000;000000;Cobán Imperial
+gua.1;~soccer/500/7257.png;000000;000000;Comunicaciones
+gua.1;~soccer/500/20036.png;0079d2;0079d2;Deportivo Mixco|Deportivo
+gua.1;~soccer/500/131835.png;000000;C60000;Deportivo San Pedro|San Pedro
+gua.1;~soccer/500/7252.png;000000;000000;Marquense
+gua.1;~soccer/500/7258.png;000000;C60000;Municipal
+gua.1;~soccer/500/7251.png;000000;000000;Suchitepequez|Suchitepeque
+gua.1;~soccer/500/7259.png;000000;000000;Xelajú MC
+hon.1;~soccer/500/132448.png;000000;C60000;CA Independiente Siguatepeque|CA Indep
+hon.1;~soccer/500/11677.png;000000;C60000;CD Choloma|Choloma
+hon.1;~soccer/500/132449.png;000000;C60000;CD Estrella Roja|Estrella Roja
+hon.1;~soccer/500/7249.png;000000;000000;Club Deportivo Marathón|Marathón
+hon.1;~soccer/500/884.png;000000;000000;Club Deportivo Olimpia|Olimpia
+hon.1;~soccer/500/7242.png;000000;000000;FC Motagua|Motagua
+hon.1;~soccer/500/131282.png;1264A3;FFDE21;Génesis PN|Génesis
+hon.1;~soccer/500/17939.png;000000;C60000;Juticalpa FC|Juticalpa
+hon.1;~soccer/500/21583.png;000000;C60000;Olancho FC
+hon.1;~soccer/500/7243.png;000000;000000;Platense
+hon.1;~soccer/500/7245.png;000000;000000;Real España
+hon.1;~soccer/500/18809.png;000000;C60000;UPNFM
+usa.nwsl;~soccer/500/21422.png;202121;898c8f;Angel City FC|Angel City
+usa.nwsl;~soccer/500/22187.png;ff5049;0d2032;Bay FC|Bay
+usa.nwsl;~soccer/500/131562.png;00FF00;000000;Boston Legacy FC|Boston
+usa.nwsl;~soccer/500/15360.png;c7102e;3AB5E8;Chicago Stars FC|Chicago
+usa.nwsl;~soccer/500/131563.png;20604E;E4B83E;Denver Summit FC|Denver
+usa.nwsl;~soccer/500/15364.png;a9f1fd;000000;Gotham FC|Gotham
+usa.nwsl;~soccer/500/17346.png;ff6900;8ab7e9;Houston Dash|Houston
+usa.nwsl;~soccer/500/20907.png;cf3339;62cbc9;Kansas City Current|Kansas City
+usa.nwsl;~soccer/500/15366.png;ab0033;00416b;North Carolina Courage|North Carolina
+usa.nwsl;~soccer/500/18206.png;c5b5f2;14002f;Orlando Pride|Orlando
+usa.nwsl;~soccer/500/15362.png;000000;99242B;Portland Thorns FC|Portland
+usa.nwsl;~soccer/500/20905.png;c5b5f2;14002f;Racing Louisville FC|Louisville
+usa.nwsl;~soccer/500/21423.png;032e62;21c6d9;San Diego Wave FC|San Diego
+usa.nwsl;~soccer/500/15363.png;292431;2e407a;Seattle Reign FC|Seattle
+usa.nwsl;~soccer/500/19141.png;ae122a;fdb71a;Utah Royals|Utah
+usa.nwsl;~soccer/500/15365.png;000000;ede939;Washington Spirit|Washington
+nba;~nba/500/atl.png;c8102e;fdb927;Atlanta Hawks|Hawks|Atlanta
+nba;~nba/500/bos.png;008348;ffffff;Boston Celtics|Celtics|Boston
+nba;~nba/500/bkn.png;000000;ffffff;Brooklyn Nets|Nets|Brooklyn
+nba;~nba/500/cha.png;008ca8;1d1060;Charlotte Hornets|Hornets|Charlotte
+nba;~nba/500/chi.png;ce1141;000000;Chicago Bulls|Bulls|Chicago
+nba;~nba/500/cle.png;860038;bc945c;Cleveland Cavaliers|Cavaliers|Cleveland
+nba;~nba/500/dal.png;0064b1;bbc4ca;Dallas Mavericks|Mavericks|Dallas
+nba;~nba/500/den.png;0e2240;fec524;Denver Nuggets|Nuggets|Denver
+nba;~nba/500/det.png;1d428a;c8102e;Detroit Pistons|Pistons|Detroit
+nba;~nba/500/gs.png;fdb927;1d428a;Golden State Warriors|Warriors|Golden State
+nba;~nba/500/hou.png;ce0e2d;000000;Houston Rockets|Rockets|Houston
+nba;~nba/500/ind.png;0c2340;ffd520;Indiana Pacers|Pacers|Indiana
+nba;~nba/500/lac.png;12173f;c8102e;LA Clippers|Clippers
+nba;~nba/500/lal.png;552583;fdb927;Los Angeles Lakers|Lakers|Los Angeles
+nba;~nba/500/mem.png;5d76a9;12173f;Memphis Grizzlies|Grizzlies|Memphis
+nba;~nba/500/mia.png;98002e;000000;Miami Heat|Heat|Miami
+nba;~nba/500/mil.png;00471b;eee1c6;Milwaukee Bucks|Bucks|Milwaukee
+nba;~nba/500/min.png;266092;79bc43;Minnesota Timberwolves|Timberwolves|Minnesota
+nba;~nba/500/no.png;0a2240;b4975a;New Orleans Pelicans|Pelicans|New Orleans
+nba;~nba/500/ny.png;1d428a;f58426;New York Knicks|Knicks|New York
+nba;~nba/500/okc.png;007ac1;ef3b24;Oklahoma City Thunder|Thunder|Oklahoma City
+nba;~nba/500/orl.png;0150b5;9ca0a3;Orlando Magic|Magic|Orlando
+nba;~nba/500/phi.png;1d428a;e01234;Philadelphia 76ers|76ers|Philadelphia
+nba;~nba/500/phx.png;29127a;e56020;Phoenix Suns|Suns|Phoenix
+nba;~nba/500/por.png;e03a3e;000000;Portland Trail Blazers|Trail Blazers|Portland
+nba;~nba/500/sac.png;5a2d81;6a7a82;Sacramento Kings|Kings|Sacramento
+nba;~nba/500/sa.png;000000;c4ced4;San Antonio Spurs|Spurs|San Antonio
+nba;~nba/500/tor.png;d91244;000000;Toronto Raptors|Raptors|Toronto
+nba;~nba/500/utah.png;4e008e;79a3dc;Utah Jazz|Jazz|Utah
+nba;~nba/500/wsh.png;e31837;002b5c;Washington Wizards|Wizards|Washington
+wnba;~wnba/500/atl.png;e31837;5091cc;Atlanta Dream|Dream|Atlanta
+wnba;~wnba/500/chi.png;5091cd;ffd520;Chicago Sky|Sky|Chicago
+wnba;~wnba/500/dal.png;002b5c;c4d600;Dallas Wings|Wings|Dallas
+wnba;~wnba/500/gs.png;b38fcf;000000;Golden State Valkyries|Valkyries|Golden State
+wnba;~wnba/500/hou.png;ce0e2d;0c2340;Houston Comets|Comets|Houston
+wnba;~wnba/500/ind.png;002d62;e03a3e;Indiana Fever|Fever|Indiana
+wnba;~wnba/500/lv.png;a7a8aa;000000;Las Vegas Aces|Aces|Las Vegas
+wnba;~wnba/500/la.png;552583;fdb927;Los Angeles Sparks|Sparks|Los Angeles
+wnba;~wnba/500/min.png;266092;79bc43;Minnesota Lynx|Lynx|Minnesota
+wnba;~wnba/500/ny.png;86cebc;000000;New York Liberty|Liberty|New York
+wnba;~wnba/500/phx.png;3c286e;fa4b0a;Phoenix Mercury|Mercury|Phoenix
+wnba;~wnba/500/por.png;cee5eb;000000;Portland Fire|Fire|Portland
+wnba;~wnba/500/sea.png;2c5235;fee11a;Seattle Storm|Storm|Seattle
+wnba;~wnba/500/tor.png;33476D;7B1B38;Toronto Tempo|Tempo|Toronto
+wnba;~wnba/500/wsh.png;e03a3e;002b5c;Washington Mystics|Mystics|Washington
+nba-development;~nba-development/500/aus.png;000000;C4CED4;Austin Spurs|Spurs|Austin
+nba-development;~nba-development/500/cap.png;002B5C;E31837;Capital City Go-Go|Go-Go|Capital City
+nba-development;~nba-development/500/clc.png;061642;fdbb30;Cleveland Charge|Charge|Cleveland
+nba-development;~nba-development/500/cps.png;000000;b3042a;College Park Skyhawks|Skyhawks|College Park
+nba-development;~nba-development/500/del.png;003DA6;DD0031;Delaware Blue Coats|Blue Coats|Delaware
+nba-development;~nba-development/500/gli.png;;;G League Ignite|Ignite|G League
+nba-development;~nba-development/500/grd.png;C8102E;1D428A;Grand Rapids Gold|Gold|Grand Rapids
+nba-development;~nba-development/500/gbo.png;007BBC;1D1160;Greensboro Swarm|Swarm|Greensboro
+nba-development;~nba-development/500/iwa.png;0C2340;236192;Iowa Wolves|Wolves|Iowa
+nba-development;~nba-development/500/lak.png;002A5C;b4975a;Laketown Squadron|Squadron|Laketown
+nba-development;~nba-development/500/lin.png;006BB6;ED174C;Long Island Nets|Nets|Long Island
+nba-development;~nba-development/500/mne.png;006532;f1f2f3;Maine Celtics|Celtics|Maine
+nba-development;~nba-development/500/mhu.png;E2231A;717271;Memphis Hustle|Hustle|Memphis
+nba-development;~nba-development/500/mxc.png;3A4C98;;Mexico City Capitanes|Capitanes|Mexico City
+nba-development;~nba-development/500/mcc.png;FA002C;006bb6;Motor City Cruise|Cruise|Motor City
+nba-development;~nba-development/500/okl.png;007AC1;EF3B24;Oklahoma City Blue|Blue|Oklahoma City
+nba-development;~nba-development/500/osc.png;000000;0077C0;Osceola Magic|Magic|Osceola
+nba-development;~nba-development/500/rap.png;CE1141;000000;Raptors 905|905|Raptors
+nba-development;~nba-development/500/rgv.png;CE1141;BEC0C2;Rio Grande Valley Vipers|Vipers|Rio Grande Valley
+nba-development;~nba-development/500/rcity.png;;;Rip City Remix|Remix|Rip City
+nba-development;~nba-development/500/slc.png;002B5C;F9A01B;Salt Lake City Stars|Stars|Salt Lake City
+nba-development;~nba-development/500/san.png;C8102E;1D428A;San Diego Clippers|Clippers|San Diego
+nba-development;~nba-development/500/scw.png;006BB6;FDB927;Santa Cruz Warriors|Warriors|Santa Cruz
+nba-development;~nba-development/500/sxf.png;000000;98002E;Sioux Falls Skyforce|Skyforce|Sioux Falls
+nba-development;~nba-development/500/sto.png;5A2D81;000000;Stockton Kings|Kings|Stockton
+nba-development;~nba-development/500/tex.png;0053BC;00285E;Texas Legends|Legends|Texas
+nba-development;~nba-development/500/valley.png;;;Valley Suns|Suns|Valley
+nba-development;~nba-development/500/wes.png;006BB6;F58426;Westchester Knicks|Knicks|Westchester
+nba-development;~nba-development/500/wcb.png;CE1141;000000;Windy City Bulls|Bulls|Windy City
+nba-development;~nba-development/500/wis.png;00471B;EEE1C6;Wisconsin Herd|Herd|Wisconsin
+nfl;~nfl/500/ari.png;a40227;ffffff;Arizona Cardinals|Cardinals|Arizona
+nfl;~nfl/500/atl.png;a71930;000000;Atlanta Falcons|Falcons|Atlanta
+nfl;~nfl/500/bal.png;29126f;000000;Baltimore Ravens|Ravens|Baltimore
+nfl;~nfl/500/buf.png;00338d;d50a0a;Buffalo Bills|Bills|Buffalo
+nfl;~nfl/500/car.png;0085ca;000000;Carolina Panthers|Panthers|Carolina
+nfl;~nfl/500/chi.png;0b1c3a;e64100;Chicago Bears|Bears|Chicago
+nfl;~nfl/500/cin.png;fb4f14;000000;Cincinnati Bengals|Bengals|Cincinnati
+nfl;~nfl/500/cle.png;472a08;ff3c00;Cleveland Browns|Browns|Cleveland
+nfl;~nfl/500/dal.png;002a5c;b0b7bc;Dallas Cowboys|Cowboys|Dallas
+nfl;~nfl/500/den.png;0a2343;fc4c02;Denver Broncos|Broncos|Denver
+nfl;~nfl/500/det.png;0076b6;bbbbbb;Detroit Lions|Lions|Detroit
+nfl;~nfl/500/gb.png;204e32;ffb612;Green Bay Packers|Packers|Green Bay
+nfl;~nfl/500/hou.png;021018;eb0028;Houston Texans|Texans|Houston
+nfl;~nfl/500/ind.png;003b75;ffffff;Indianapolis Colts|Colts|Indianapolis
+nfl;~nfl/500/jax.png;007487;d7a22a;Jacksonville Jaguars|Jaguars|Jacksonville
+nfl;~nfl/500/kc.png;e31837;ffb612;Kansas City Chiefs|Chiefs|Kansas City
+nfl;~nfl/500/lv.png;000000;a5acaf;Las Vegas Raiders|Raiders|Las Vegas
+nfl;~nfl/500/lac.png;0080c6;ffc20e;Los Angeles Chargers|Chargers|Los Angeles
+nfl;~nfl/500/lar.png;003594;ffd100;Los Angeles Rams|Rams|Los Angeles
+nfl;~nfl/500/mia.png;008e97;fc4c02;Miami Dolphins|Dolphins|Miami
+nfl;~nfl/500/min.png;4f2683;ffc62f;Minnesota Vikings|Vikings|Minnesota
+nfl;~nfl/500/ne.png;002a5c;c60c30;New England Patriots|Patriots|New England
+nfl;~nfl/500/no.png;d3bc8d;000000;New Orleans Saints|Saints|New Orleans
+nfl;~nfl/500/nyg.png;003c7f;c9243f;New York Giants|Giants|New York
+nfl;~nfl/500/nyj.png;115740;ffffff;New York Jets|Jets|New York
+nfl;~nfl/500/phi.png;06424d;000000;Philadelphia Eagles|Eagles|Philadelphia
+nfl;~nfl/500/pit.png;000000;ffb612;Pittsburgh Steelers|Steelers|Pittsburgh
+nfl;~nfl/500/sf.png;aa0000;b3995d;San Francisco 49ers|49ers|San Francisco
+nfl;~nfl/500/sea.png;002a5c;69be28;Seattle Seahawks|Seahawks|Seattle
+nfl;~nfl/500/tb.png;bd1c36;3e3a35;Tampa Bay Buccaneers|Buccaneers|Tampa Bay
+nfl;~nfl/500/ten.png;4495d2;001532;Tennessee Titans|Titans|Tennessee
+nfl;~nfl/500/wsh.png;5a1414;ffb612;Washington Commanders|Commanders|Washington
+nhl;~nhl/500/ana.png;fc4c02;000000;Anaheim Ducks|Ducks|Anaheim
+nhl;~nhl/500/bos.png;231f20;fdb71a;Boston Bruins|Bruins|Boston
+nhl;~nhl/500/buf.png;00468b;fdb71a;Buffalo Sabres|Sabres|Buffalo
+nhl;~nhl/500/cgy.png;dd1a32;000000;Calgary Flames|Flames|Calgary
+nhl;~nhl/500/car.png;e30426;000000;Carolina Hurricanes|Hurricanes|Carolina
+nhl;~nhl/500/chi.png;e31937;000000;Chicago Blackhawks|Blackhawks|Chicago
+nhl;~nhl/500/col.png;860038;005ea3;Colorado Avalanche|Avalanche|Colorado
+nhl;~nhl/500/cbj.png;002d62;e31937;Columbus Blue Jackets|Blue Jackets|Columbus
+nhl;~nhl/500/dal.png;20864c;000000;Dallas Stars|Stars|Dallas
+nhl;~nhl/500/det.png;e30526;ffffff;Detroit Red Wings|Red Wings|Detroit
+nhl;~nhl/500/edm.png;00205b;ff4c00;Edmonton Oilers|Oilers|Edmonton
+nhl;~nhl/500/fla.png;e51937;002d62;Florida Panthers|Panthers|Florida
+nhl;~nhl/500/la.png;121212;a2aaad;Los Angeles Kings|Kings|Los Angeles
+nhl;~nhl/500/min.png;124734;ae122a;Minnesota Wild|Wild|Minnesota
+nhl;~nhl/500/mtl.png;c41230;013a81;Montreal Canadiens|Canadiens|Montreal
+nhl;~nhl/500/nsh.png;fdba31;002d62;Nashville Predators|Predators|Nashville
+nhl;~nhl/500/nj.png;e30b2b;000000;New Jersey Devils|Devils|New Jersey
+nhl;~nhl/500/nyi.png;00529b;f47d31;New York Islanders|Islanders|New York
+nhl;~nhl/500/nyr.png;0056ae;e51937;New York Rangers|Rangers|New York
+nhl;~nhl/500/ott.png;dd1a32;b79257;Ottawa Senators|Senators|Ottawa
+nhl;~nhl/500/phi.png;fe5823;000000;Philadelphia Flyers|Flyers|Philadelphia
+nhl;~nhl/500/pit.png;000000;fdb71a;Pittsburgh Penguins|Penguins|Pittsburgh
+nhl;~nhl/500/sj.png;00788a;070707;San Jose Sharks|Sharks|San Jose
+nhl;~nhl/500/sea.png;000d33;a3dce4;Seattle Kraken|Kraken|Seattle
+nhl;~nhl/500/stl.png;0070b9;fdb71a;St. Louis Blues|Blues|St. Louis
+nhl;~nhl/500/tb.png;003e7e;ffffff;Tampa Bay Lightning|Lightning|Tampa Bay
+nhl;~nhl/500/tor.png;003e7e;ffffff;Toronto Maple Leafs|Maple Leafs|Toronto
+nhl;~nhl/500/utah.png;000000;7ab2e1;Utah Mammoth|Mammoth|Utah
+nhl;~nhl/500/van.png;003e7e;008752;Vancouver Canucks|Canucks|Vancouver
+nhl;~nhl/500/vgk.png;344043;b4975a;Vegas Golden Knights|Golden Knights|Vegas
+nhl;~nhl/500/wsh.png;d71830;0b1f41;Washington Capitals|Capitals|Washington
+nhl;~nhl/500/wpg.png;002d62;c41230;Winnipeg Jets|Jets|Winnipeg
+mlb;~mlb/500/ari.png;aa182c;000000;Arizona Diamondbacks|Diamondbacks|Arizona
+mlb;~mlb/500/ath.png;003831;efb21e;Athletics
+mlb;~mlb/500/atl.png;0c2340;ba0c2f;Atlanta Braves|Braves|Atlanta
+mlb;~mlb/500/bal.png;df4601;000000;Baltimore Orioles|Orioles|Baltimore
+mlb;~mlb/500/bos.png;0d2b56;bd3039;Boston Red Sox|Red Sox|Boston
+mlb;~mlb/500/chc.png;0e3386;cc3433;Chicago Cubs|Cubs|Chicago
+mlb;~mlb/500/chw.png;000000;c4ced4;Chicago White Sox|White Sox|Chicago
+mlb;~mlb/500/cin.png;c6011f;ffffff;Cincinnati Reds|Reds|Cincinnati
+mlb;~mlb/500/cle.png;002b5c;e31937;Cleveland Guardians|Guardians|Cleveland
+mlb;~mlb/500/col.png;33006f;000000;Colorado Rockies|Rockies|Colorado
+mlb;~mlb/500/det.png;0a2240;ff4713;Detroit Tigers|Tigers|Detroit
+mlb;~mlb/500/hou.png;002d62;eb6e1f;Houston Astros|Astros|Houston
+mlb;~mlb/500/kc.png;004687;7ab2dd;Kansas City Royals|Royals|Kansas City
+mlb;~mlb/500/laa.png;ba0021;c4ced4;Los Angeles Angels|Angels|Los Angeles
+mlb;~mlb/500/lad.png;005a9c;ffffff;Los Angeles Dodgers|Dodgers|Los Angeles
+mlb;~mlb/500/mia.png;00a3e0;000000;Miami Marlins|Marlins|Miami
+mlb;~mlb/500/mil.png;13294b;ffc72c;Milwaukee Brewers|Brewers|Milwaukee
+mlb;~mlb/500/min.png;031f40;e20e32;Minnesota Twins|Twins|Minnesota
+mlb;~mlb/500/nym.png;002d72;ff5910;New York Mets|Mets|New York
+mlb;~mlb/500/nyy.png;132448;c4ced4;New York Yankees|Yankees|New York
+mlb;~mlb/500/phi.png;e81828;003278;Philadelphia Phillies|Phillies|Philadelphia
+mlb;~mlb/500/pit.png;000000;fdb827;Pittsburgh Pirates|Pirates|Pittsburgh
+mlb;~mlb/500/sd.png;2f241d;ffc425;San Diego Padres|Padres|San Diego
+mlb;~mlb/500/sf.png;000000;fd5a1e;San Francisco Giants|Giants|San Francisco
+mlb;~mlb/500/sea.png;005c5c;0c2c56;Seattle Mariners|Mariners|Seattle
+mlb;~mlb/500/stl.png;be0a14;001541;St. Louis Cardinals|Cardinals|St. Louis
+mlb;~mlb/500/tb.png;092c5c;8fbce6;Tampa Bay Rays|Rays|Tampa Bay
+mlb;~mlb/500/tex.png;003278;c0111f;Texas Rangers|Rangers|Texas
+mlb;~mlb/500/tor.png;134a8e;6cace5;Toronto Blue Jays|Blue Jays|Toronto
+mlb;~mlb/500/wsh.png;ab0003;11225b;Washington Nationals|Nationals|Washington
+mens-college-basketball;~ncaa/500/2000.png;592d82;b1b3b3;Abilene Christian Wildcats|Abilene Chrstn|Abilene Christian
+mens-college-basketball;~ncaa/500/2005.png;003594;ffffff;Air Force Falcons|Air Force
+mens-college-basketball;~ncaa/500/2006.png;041e42;c5b783;Akron Zips|Akron
+mens-college-basketball;~ncaa/500/2010.png;790000;ffffff;Alabama A&M Bulldogs|Alabama A&M
+mens-college-basketball;~ncaa/500/333.png;9e1b32;ffffff;Alabama Crimson Tide|Alabama
+mens-college-basketball;~ncaa/500/2011.png;e9a900;0a0a0a;Alabama State Hornets|Alabama St|Alabama State
+mens-college-basketball;~ncaa/500/2016.png;4b0058;46166a;Alcorn State Braves|Alcorn St|Alcorn State
+mens-college-basketball;~ncaa/500/44.png;c41130;c8102e;American University Eagles|American|American University
+mens-college-basketball;~ncaa/500/2026.png;000000;ffcd00;App State Mountaineers|App State
+mens-college-basketball;~ncaa/500/9.png;ffc627;8c1d40;Arizona State Sun Devils|Arizona St|Arizona State
+mens-college-basketball;~ncaa/500/12.png;cc0033;003366;Arizona Wildcats|Arizona
+mens-college-basketball;~ncaa/500/8.png;a32136;ffffff;Arkansas Razorbacks|Arkansas
+mens-college-basketball;~ncaa/500/2032.png;cc092f;000000;Arkansas State Red Wolves|Arkansas St|Arkansas State
+mens-college-basketball;~ncaa/500/2029.png;e0aa0f;eaaa00;Arkansas-Pine Bluff Golden Lions|AR-Pine Bluff|Arkansas-Pine Bluff
+mens-college-basketball;~ncaa/500/349.png;000000;d3bc8d;Army Black Knights|Army
+mens-college-basketball;~ncaa/500/2.png;002b5c;f26522;Auburn Tigers|Auburn
+mens-college-basketball;~ncaa/500/2046.png;8e0b0b;;Austin Peay Governors|Austin Peay
+mens-college-basketball;~ncaa/500/252.png;0047ba;002e5d;BYU Cougars|BYU
+mens-college-basketball;~ncaa/500/2050.png;ba0c2f;ffffff;Ball State Cardinals|Ball State
+mens-college-basketball;~ncaa/500/239.png;154734;ffb81c;Baylor Bears|Baylor
+mens-college-basketball;~ncaa/500/91.png;000000;;Bellarmine Knights|Bellarmine
+mens-college-basketball;~ncaa/500/2057.png;182142;c9262d;Belmont Bruins|Belmont
+mens-college-basketball;~ncaa/500/2065.png;7b1831;e9aa12;Bethune-Cookman Wildcats|Bethune|Bethune-Cookman
+mens-college-basketball;~ncaa/500/2066.png;00614A;f0f0f0;Binghamton Bearcats|Binghamton
+mens-college-basketball;~ncaa/500/68.png;0033a0;d64309;Boise State Broncos|Boise St|Boise State
+mens-college-basketball;~ncaa/500/103.png;8c2232;dbcca6;Boston College Eagles|Boston College
+mens-college-basketball;~ncaa/500/104.png;cc0000;ffffff;Boston University Terriers|Boston U|Boston University
+mens-college-basketball;~ncaa/500/189.png;fd5000;4f2c1d;Bowling Green Falcons|Bowling Green
+mens-college-basketball;~ncaa/500/71.png;b70002;c0c0c0;Bradley Braves|Bradley
+mens-college-basketball;~ncaa/500/225.png;411e09;949300;Brown Bears|Brown
+mens-college-basketball;~ncaa/500/2803.png;000000;9f8343;Bryant Bulldogs|Bryant
+mens-college-basketball;~ncaa/500/2083.png;000060;00316e;Bucknell Bison|Bucknell
+mens-college-basketball;~ncaa/500/2084.png;005bbb;ffffff;Buffalo Bulls|Buffalo
+mens-college-basketball;~ncaa/500/2086.png;0d1361;00a3e0;Butler Bulldogs|Butler
+mens-college-basketball;~ncaa/500/13.png;1E4D2B;eed897;Cal Poly Mustangs|Cal Poly
+mens-college-basketball;~ncaa/500/2934.png;003BAB;;Cal State Bakersfield Roadrunners|Bakersfield|Cal State Bakersfield
+mens-college-basketball;~ncaa/500/2239.png;003767;ff8300;Cal State Fullerton Titans|Fullerton|Cal State Fullerton
+mens-college-basketball;~ncaa/500/2463.png;b50000;;Cal State Northridge Matadors|CSU Northridge|Cal State Northridge
+mens-college-basketball;~ncaa/500/2856.png;000080;;California Baptist Lancers|CA Baptist|California Baptist
+mens-college-basketball;~ncaa/500/25.png;041e42;ffc72c;California Golden Bears|California
+mens-college-basketball;~ncaa/500/2097.png;000000;;Campbell Fighting Camels|Campbell
+mens-college-basketball;~ncaa/500/2099.png;004a81;dda50f;Canisius Golden Griffins|Canisius
+mens-college-basketball;~ncaa/500/2110.png;a7a9ac;8e959a;Central Arkansas Bears|C Arkansas|Central Arkansas
+mens-college-basketball;~ncaa/500/2115.png;1B49A2;d1d5d8;Central Connecticut Blue Devils|C Connecticut|Central Connecticut
+mens-college-basketball;~ncaa/500/2117.png;4c0027;fbab18;Central Michigan Chippewas|C Michigan|Central Michigan
+mens-college-basketball;~ncaa/500/232.png;7a2531;9e8959;Charleston Cougars|Charleston
+mens-college-basketball;~ncaa/500/2127.png;2e3192;ded090;Charleston Southern Buccaneers|Charleston So|Charleston Southern
+mens-college-basketball;~ncaa/500/2429.png;005035;a49665;Charlotte 49ers|Charlotte
+mens-college-basketball;~ncaa/500/236.png;00386b;dca71d;Chattanooga Mocs|Chattanooga
+mens-college-basketball;~ncaa/500/2130.png;006700;;Chicago State Cougars|Chicago St|Chicago State
+mens-college-basketball;~ncaa/500/2132.png;000000;e00122;Cincinnati Bearcats|Cincinnati
+mens-college-basketball;~ncaa/500/228.png;f56600;ffffff;Clemson Tigers|Clemson
+mens-college-basketball;~ncaa/500/325.png;006633;231f20;Cleveland State Vikings|Cleveland St|Cleveland State
+mens-college-basketball;~ncaa/500/324.png;006f71;a27752;Coastal Carolina Chanticleers|Coastal|Coastal Carolina
+mens-college-basketball;~ncaa/500/2142.png;821019;ffffff;Colgate Raiders|Colgate
+mens-college-basketball;~ncaa/500/38.png;cfb87c;000000;Colorado Buffaloes|Colorado
+mens-college-basketball;~ncaa/500/36.png;004c23;c8c372;Colorado State Rams|Colorado St|Colorado State
+mens-college-basketball;~ncaa/500/171.png;7ba4db;183863;Columbia Lions|Columbia
+mens-college-basketball;~ncaa/500/2154.png;2e3192;ffd204;Coppin State Eagles|Coppin St|Coppin State
+mens-college-basketball;~ncaa/500/172.png;b31b1b;ffffff;Cornell Big Red|Cornell
+mens-college-basketball;~ncaa/500/156.png;005ca9;6cadde;Creighton Bluejays|Creighton
+mens-college-basketball;~ncaa/500/159.png;005730;000000;Dartmouth Big Green|Dartmouth
+mens-college-basketball;~ncaa/500/2166.png;000000;e51837;Davidson Wildcats|Davidson
+mens-college-basketball;~ncaa/500/2168.png;004B8D;ffffff;Dayton Flyers|Dayton
+mens-college-basketball;~ncaa/500/305.png;2d649c;ce1125;DePaul Blue Demons|DePaul
+mens-college-basketball;~ncaa/500/48.png;00539f;ffd200;Delaware Blue Hens|Delaware
+mens-college-basketball;~ncaa/500/2169.png;009cdb;d51c28;Delaware State Hornets|Delaware St|Delaware State
+mens-college-basketball;~ncaa/500/2172.png;98002e;a8996e;Denver Pioneers|Denver
+mens-college-basketball;~ncaa/500/2174.png;165b9e;d31733;Detroit Mercy Titans|Detroit Mercy
+mens-college-basketball;~ncaa/500/2181.png;005596;bec0c2;Drake Bulldogs|Drake
+mens-college-basketball;~ncaa/500/2182.png;020260;ffd65a;Drexel Dragons|Drexel
+mens-college-basketball;~ncaa/500/150.png;00539b;ffffff;Duke Blue Devils|Duke
+mens-college-basketball;~ncaa/500/2184.png;002D62;b90b2e;Duquesne Dukes|Duquesne
+mens-college-basketball;~ncaa/500/151.png;582c83;ffc72c;East Carolina Pirates|East Carolina
+mens-college-basketball;~ncaa/500/2193.png;002d61;ffc423;East Tennessee State Buccaneers|ETSU|East Tennessee State
+mens-college-basketball;~ncaa/500/2837.png;000000;;East Texas A&M Lions|East Texas A&M
+mens-college-basketball;~ncaa/500/2197.png;000000;bebab9;Eastern Illinois Panthers|E Illinois|Eastern Illinois
+mens-college-basketball;~ncaa/500/2198.png;660819;f0f0f0;Eastern Kentucky Colonels|E Kentucky|Eastern Kentucky
+mens-college-basketball;~ncaa/500/2199.png;006938;ffffff;Eastern Michigan Eagles|E Michigan|Eastern Michigan
+mens-college-basketball;~ncaa/500/331.png;a10022;abb4bc;Eastern Washington Eagles|E Washington|Eastern Washington
+mens-college-basketball;~ncaa/500/2210.png;020303;b59a57;Elon Phoenix|Elon
+mens-college-basketball;~ncaa/500/339.png;663399;ef6f00;Evansville Purple Aces|Evansville
+mens-college-basketball;~ncaa/500/2217.png;000000;ebebeb;Fairfield Stags|Fairfield
+mens-college-basketball;~ncaa/500/161.png;72293c;28334a;Fairleigh Dickinson Knights|FDU|Fairleigh Dickinson
+mens-college-basketball;~ncaa/500/50.png;F89728;00843d;Florida A&M Rattlers|Florida A&M
+mens-college-basketball;~ncaa/500/2226.png;003366;cc0000;Florida Atlantic Owls|FAU|Florida Atlantic
+mens-college-basketball;~ncaa/500/57.png;0021a5;fa4616;Florida Gators|Florida
+mens-college-basketball;~ncaa/500/526.png;00885a;076c3b;Florida Gulf Coast Eagles|FGCU|Florida Gulf Coast
+mens-college-basketball;~ncaa/500/2229.png;091f3f;c3993f;Florida International Panthers|FIU|Florida International
+mens-college-basketball;~ncaa/500/52.png;782f40;ceb888;Florida State Seminoles|Florida St|Florida State
+mens-college-basketball;~ncaa/500/2230.png;830032;909090;Fordham Rams|Fordham
+mens-college-basketball;~ncaa/500/278.png;b1102b;13284c;Fresno State Bulldogs|Fresno St|Fresno State
+mens-college-basketball;~ncaa/500/231.png;582c83;ffffff;Furman Paladins|Furman
+mens-college-basketball;~ncaa/500/2241.png;c12535;909090;Gardner-Webb Runnin' Bulldogs|Gardner-Webb
+mens-college-basketball;~ncaa/500/2244.png;016600;ecb010;George Mason Patriots|George Mason
+mens-college-basketball;~ncaa/500/45.png;002843;e8d2a1;George Washington Revolutionaries|G Washington|George Washington
+mens-college-basketball;~ncaa/500/46.png;110E42;001c58;Georgetown Hoyas|Georgetown
+mens-college-basketball;~ncaa/500/61.png;ba0c2f;2c2a29;Georgia Bulldogs|Georgia
+mens-college-basketball;~ncaa/500/290.png;041e42;a3aaae;Georgia Southern Eagles|GA Southern|Georgia Southern
+mens-college-basketball;~ncaa/500/2247.png;0039a6;ffffff;Georgia State Panthers|Georgia St|Georgia State
+mens-college-basketball;~ncaa/500/59.png;b3a369;ffffff;Georgia Tech Yellow Jackets|Georgia Tech
+mens-college-basketball;~ncaa/500/2250.png;041e42;c8102e;Gonzaga Bulldogs|Gonzaga
+mens-college-basketball;~ncaa/500/2755.png;ee8601;ffd10a;Grambling Tigers|Grambling
+mens-college-basketball;~ncaa/500/2253.png;522398;ffffff;Grand Canyon Lopes|Grand Canyon
+mens-college-basketball;~ncaa/500/2739.png;006633;ffffff;Green Bay Phoenix|Green Bay
+mens-college-basketball;~ncaa/500/2261.png;0067AC;;Hampton Pirates|Hampton
+mens-college-basketball;~ncaa/500/108.png;990000;dbdbdb;Harvard Crimson|Harvard
+mens-college-basketball;~ncaa/500/62.png;005737;000000;Hawai'i Rainbow Warriors|Hawai'i
+mens-college-basketball;~ncaa/500/2272.png;330072;ffffff;High Point Panthers|High Point
+mens-college-basketball;~ncaa/500/2275.png;003594;ffc72c;Hofstra Pride|Hofstra
+mens-college-basketball;~ncaa/500/107.png;582c83;ffffff;Holy Cross Crusaders|Holy Cross
+mens-college-basketball;~ncaa/500/2277.png;00539c;;Houston Christian Huskies|Hou Christian|Houston Christian
+mens-college-basketball;~ncaa/500/248.png;c8102e;ffffff;Houston Cougars|Houston
+mens-college-basketball;~ncaa/500/47.png;003a63;e51937;Howard Bison|Howard
+mens-college-basketball;~ncaa/500/85.png;A81F30;d59f0f;IU Indianapolis Jaguars|IU Indy|IU Indianapolis
+mens-college-basketball;~ncaa/500/304.png;ef8c00;e9a126;Idaho State Bengals|Idaho St|Idaho State
+mens-college-basketball;~ncaa/500/70.png;000000;8c6e4a;Idaho Vandals|Idaho
+mens-college-basketball;~ncaa/500/356.png;ff5f05;13294b;Illinois Fighting Illini|Illinois
+mens-college-basketball;~ncaa/500/2287.png;CE1126;ffe716;Illinois State Redbirds|Illinois St|Illinois State
+mens-college-basketball;~ncaa/500/2916.png;000000;080808;Incarnate Word Cardinals|Incarnate Word
+mens-college-basketball;~ncaa/500/84.png;970310;ffffff;Indiana Hoosiers|Indiana
+mens-college-basketball;~ncaa/500/282.png;00669a;f0f0f0;Indiana State Sycamores|Indiana St|Indiana State
+mens-college-basketball;~ncaa/500/314.png;6f2c3e;f0ab00;Iona Gaels|Iona
+mens-college-basketball;~ncaa/500/2294.png;231f20;fcd116;Iowa Hawkeyes|Iowa
+mens-college-basketball;~ncaa/500/66.png;ae192d;ffc72a;Iowa State Cyclones|Iowa State
+mens-college-basketball;~ncaa/500/2296.png;123297;b5b7ba;Jackson State Tigers|Jackson St|Jackson State
+mens-college-basketball;~ncaa/500/294.png;00523e;;Jacksonville Dolphins|Jacksonville
+mens-college-basketball;~ncaa/500/55.png;cc0000;000000;Jacksonville State Gamecocks|Jax State|Jacksonville State
+mens-college-basketball;~ncaa/500/256.png;450084;cbb677;James Madison Dukes|James Madison
+mens-college-basketball;~ncaa/500/140.png;004b87;ffc72c;Kansas City Roos|Kansas City
+mens-college-basketball;~ncaa/500/2305.png;0051ba;e8000d;Kansas Jayhawks|Kansas
+mens-college-basketball;~ncaa/500/2306.png;330a57;e2e3e4;Kansas State Wildcats|Kansas St|Kansas State
+mens-college-basketball;~ncaa/500/338.png;fdbb30;0b1315;Kennesaw State Owls|Kennesaw St|Kennesaw State
+mens-college-basketball;~ncaa/500/2309.png;002664;eaab00;Kent State Golden Flashes|Kent State
+mens-college-basketball;~ncaa/500/96.png;0033a0;ffffff;Kentucky Wildcats|Kentucky
+mens-college-basketball;~ncaa/500/2443.png;461d7c;fdd023;LSU New Orleans Privateers|LSU N Orleans|LSU New Orleans
+mens-college-basketball;~ncaa/500/99.png;461d76;fdd023;LSU Tigers|LSU
+mens-college-basketball;~ncaa/500/2325.png;003356;ffce00;La Salle Explorers|La Salle
+mens-college-basketball;~ncaa/500/322.png;790000;a59474;Lafayette Leopards|Lafayette
+mens-college-basketball;~ncaa/500/2320.png;000000;ebebeb;Lamar Cardinals|Lamar
+mens-college-basketball;~ncaa/500/2330.png;;;Le Moyne Dolphins|Le Moyne
+mens-college-basketball;~ncaa/500/2329.png;6c2b2a;b69e70;Lehigh Mountain Hawks|Lehigh
+mens-college-basketball;~ncaa/500/2335.png;0a254e;b72025;Liberty Flames|Liberty
+mens-college-basketball;~ncaa/500/2815.png;000000;;Lindenwood Lions|Lindenwood
+mens-college-basketball;~ncaa/500/288.png;20366C;f6b734;Lipscomb Bisons|Lipscomb
+mens-college-basketball;~ncaa/500/2031.png;AD0000;898d8f;Little Rock Trojans|Little Rock
+mens-college-basketball;~ncaa/500/299.png;000000;f1f2f3;Long Beach State Beach|Long Beach St|Long Beach State
+mens-college-basketball;~ncaa/500/112358.png;50c9f7;ffbf00;Long Island University Sharks|Long Island|Long Island University
+mens-college-basketball;~ncaa/500/2344.png;003273;9ea2a3;Longwood Lancers|Longwood
+mens-college-basketball;~ncaa/500/309.png;ce181e;000000;Louisiana Ragin' Cajuns|Louisiana
+mens-college-basketball;~ncaa/500/2348.png;003087;cb333b;Louisiana Tech Bulldogs|Louisiana Tech
+mens-college-basketball;~ncaa/500/97.png;c9001f;ffffff;Louisville Cardinals|Louisville
+mens-college-basketball;~ncaa/500/2350.png;9d1244;;Loyola Chicago Ramblers|Loyola Chicago
+mens-college-basketball;~ncaa/500/2352.png;76a7a0;c9cbca;Loyola Maryland Greyhounds|Loyola MD|Loyola Maryland
+mens-college-basketball;~ncaa/500/2351.png;880029;00345b;Loyola Marymount Lions|LMU|Loyola Marymount
+mens-college-basketball;~ncaa/500/311.png;127dbe;;Maine Black Bears|Maine
+mens-college-basketball;~ncaa/500/2363.png;4f8537;b5b7ba;Manhattan Jaspers|Manhattan
+mens-college-basketball;~ncaa/500/2368.png;e53730;f0f0f0;Marist Red Foxes|Marist
+mens-college-basketball;~ncaa/500/269.png;003366;ffcc00;Marquette Golden Eagles|Marquette
+mens-college-basketball;~ncaa/500/276.png;00b140;000000;Marshall Thundering Herd|Marshall
+mens-college-basketball;~ncaa/500/2379.png;5c2301;b5b7ba;Maryland Eastern Shore Hawks|MD Eastern|Maryland Eastern Shore
+mens-college-basketball;~ncaa/500/120.png;ce1126;ffffff;Maryland Terrapins|Maryland
+mens-college-basketball;~ncaa/500/113.png;881c1c;ffffff;Massachusetts Minutemen|UMass|Massachusetts
+mens-college-basketball;~ncaa/500/2377.png;00529C;ffd204;McNeese Cowboys|McNeese
+mens-college-basketball;~ncaa/500/235.png;004991;8e908f;Memphis Tigers|Memphis
+mens-college-basketball;~ncaa/500/2382.png;ff7f29;080808;Mercer Bears|Mercer
+mens-college-basketball;~ncaa/500/2385.png;000000;;Mercyhurst Lakers|Mercyhurst
+mens-college-basketball;~ncaa/500/2771.png;2f4f93;e8c535;Merrimack Warriors|Merrimack
+mens-college-basketball;~ncaa/500/193.png;c41230;ffffff;Miami (OH) RedHawks|Miami OH|Miami (OH)
+mens-college-basketball;~ncaa/500/2390.png;f47423;035131;Miami Hurricanes|Miami
+mens-college-basketball;~ncaa/500/127.png;173f35;ffffff;Michigan State Spartans|Michigan St|Michigan State
+mens-college-basketball;~ncaa/500/130.png;00274c;ffcb05;Michigan Wolverines|Michigan
+mens-college-basketball;~ncaa/500/2393.png;036eb7;ffffff;Middle Tennessee Blue Raiders|MTSU|Middle Tennessee
+mens-college-basketball;~ncaa/500/270.png;000000;ffc20e;Milwaukee Panthers|Milwaukee
+mens-college-basketball;~ncaa/500/135.png;5e0a2f;fab41c;Minnesota Golden Gophers|Minnesota
+mens-college-basketball;~ncaa/500/344.png;5d1725;c1c6c8;Mississippi State Bulldogs|Mississippi St|Mississippi State
+mens-college-basketball;~ncaa/500/2400.png;005328;cf2d34;Mississippi Valley State Delta Devils|Miss Valley St|Mississippi Valley State
+mens-college-basketball;~ncaa/500/2623.png;5e0009;ffffff;Missouri State Bears|Missouri St|Missouri State
+mens-college-basketball;~ncaa/500/142.png;f1b82d;000000;Missouri Tigers|Missouri
+mens-college-basketball;~ncaa/500/2405.png;051844;;Monmouth Hawks|Monmouth
+mens-college-basketball;~ncaa/500/149.png;751D4A;666666;Montana Grizzlies|Montana
+mens-college-basketball;~ncaa/500/147.png;00205c;bc955c;Montana State Bobcats|Montana St|Montana State
+mens-college-basketball;~ncaa/500/2413.png;094FA3;fed91a;Morehead State Eagles|Morehead St|Morehead State
+mens-college-basketball;~ncaa/500/2415.png;014786;f47937;Morgan State Bears|Morgan St|Morgan State
+mens-college-basketball;~ncaa/500/116.png;005596;ebebeb;Mount St. Mary's Mountaineers|Mount St Marys|Mount St. Mary's
+mens-college-basketball;~ncaa/500/93.png;002148;000e00;Murray State Racers|Murray St|Murray State
+mens-college-basketball;~ncaa/500/152.png;cc0000;ffffff;NC State Wolfpack|NC State
+mens-college-basketball;~ncaa/500/2885.png;EE3024;df3e2e;NJIT Highlanders|NJIT
+mens-college-basketball;~ncaa/500/2426.png;00225b;b5a67c;Navy Midshipmen|Navy
+mens-college-basketball;~ncaa/500/158.png;e31937;ffffff;Nebraska Cornhuskers|Nebraska
+mens-college-basketball;~ncaa/500/2440.png;041e42;8a8d8f;Nevada Wolf Pack|Nevada
+mens-college-basketball;~ncaa/500/160.png;004990;c3c4c6;New Hampshire Wildcats|New Hampshire
+mens-college-basketball;~ncaa/500/2441.png;041e42;ffc425;New Haven Chargers|New Haven
+mens-college-basketball;~ncaa/500/167.png;ba0c2f;a7a8aa;New Mexico Lobos|New Mexico
+mens-college-basketball;~ncaa/500/166.png;7e141b;231f20;New Mexico State Aggies|New Mexico St|New Mexico State
+mens-college-basketball;~ncaa/500/315.png;69207E;f0f0f0;Niagara Purple Eagles|Niagara
+mens-college-basketball;~ncaa/500/2447.png;C41230;f0f0f0;Nicholls Colonels|Nicholls
+mens-college-basketball;~ncaa/500/2450.png;0c8968;fdb813;Norfolk State Spartans|Norfolk St|Norfolk State
+mens-college-basketball;~ncaa/500/2453.png;663399;;North Alabama Lions|North Alabama
+mens-college-basketball;~ncaa/500/2448.png;0505aa;004684;North Carolina A&T Aggies|NC A&T|North Carolina A&T
+mens-college-basketball;~ncaa/500/2428.png;880023;c2c3c0;North Carolina Central Eagles|NC Central|North Carolina Central
+mens-college-basketball;~ncaa/500/153.png;7bafd4;13294b;North Carolina Tar Heels|North Carolina
+mens-college-basketball;~ncaa/500/155.png;00A26B;c2c3c0;North Dakota Fighting Hawks|North Dakota
+mens-college-basketball;~ncaa/500/2449.png;01402A;ffffff;North Dakota State Bison|N Dakota St|North Dakota State
+mens-college-basketball;~ncaa/500/2454.png;004B8D;babcbe;North Florida Ospreys|North Florida
+mens-college-basketball;~ncaa/500/249.png;068f33;ffffff;North Texas Mean Green|North Texas
+mens-college-basketball;~ncaa/500/111.png;CC0001;c2c3c0;Northeastern Huskies|Northeastern
+mens-college-basketball;~ncaa/500/2464.png;003976;1b3069;Northern Arizona Lumberjacks|N Arizona|Northern Arizona
+mens-college-basketball;~ncaa/500/2458.png;13558D;ffc533;Northern Colorado Bears|N Colorado|Northern Colorado
+mens-college-basketball;~ncaa/500/2459.png;c8102e;000000;Northern Illinois Huskies|N Illinois|Northern Illinois
+mens-college-basketball;~ncaa/500/2460.png;473282;ffffff;Northern Iowa Panthers|Northern Iowa
+mens-college-basketball;~ncaa/500/94.png;ffc82e;000000;Northern Kentucky Norse|N Kentucky|Northern Kentucky
+mens-college-basketball;~ncaa/500/2466.png;492F91;ed6118;Northwestern State Demons|N'Western St|Northwestern State
+mens-college-basketball;~ncaa/500/77.png;492f92;ffffff;Northwestern Wildcats|Northwestern
+mens-college-basketball;~ncaa/500/87.png;062340;c99700;Notre Dame Fighting Irish|Notre Dame
+mens-college-basketball;~ncaa/500/2473.png;04091c;bc955c;Oakland Golden Grizzlies|Oakland
+mens-college-basketball;~ncaa/500/195.png;154734;ffffff;Ohio Bobcats|Ohio
+mens-college-basketball;~ncaa/500/194.png;ba0c2f;a8adb4;Ohio State Buckeyes|Ohio State
+mens-college-basketball;~ncaa/500/201.png;990000;ffffff;Oklahoma Sooners|Oklahoma
+mens-college-basketball;~ncaa/500/197.png;fe5c00;000000;Oklahoma State Cowboys|Oklahoma St|Oklahoma State
+mens-college-basketball;~ncaa/500/295.png;003768;a1d2f1;Old Dominion Monarchs|Old Dominion
+mens-college-basketball;~ncaa/500/145.png;13294b;cf142b;Ole Miss Rebels|Ole Miss
+mens-college-basketball;~ncaa/500/2437.png;e3193e;474648;Omaha Mavericks|Omaha
+mens-college-basketball;~ncaa/500/198.png;002462;dac792;Oral Roberts Golden Eagles|Oral Roberts
+mens-college-basketball;~ncaa/500/2483.png;00934b;fff41b;Oregon Ducks|Oregon
+mens-college-basketball;~ncaa/500/204.png;dc4405;000000;Oregon State Beavers|Oregon St|Oregon State
+mens-college-basketball;~ncaa/500/279.png;F47820;c2c3c0;Pacific Tigers|Pacific
+mens-college-basketball;~ncaa/500/213.png;061440;ffffff;Penn State Nittany Lions|Penn State
+mens-college-basketball;~ncaa/500/219.png;082A74;a6163d;Pennsylvania Quakers|Penn|Pennsylvania
+mens-college-basketball;~ncaa/500/2492.png;003A72;dc762f;Pepperdine Waves|Pepperdine
+mens-college-basketball;~ncaa/500/221.png;003594;ffb81c;Pittsburgh Panthers|Pitt|Pittsburgh
+mens-college-basketball;~ncaa/500/2501.png;330072;a8b3ba;Portland Pilots|Portland
+mens-college-basketball;~ncaa/500/2502.png;00311e;ebebeb;Portland State Vikings|Portland St|Portland State
+mens-college-basketball;~ncaa/500/2504.png;582c83;eaaa00;Prairie View A&M Panthers|Prairie View|Prairie View A&M
+mens-college-basketball;~ncaa/500/2506.png;194896;990134;Presbyterian Blue Hose|Presbyterian
+mens-college-basketball;~ncaa/500/163.png;000000;ff6000;Princeton Tigers|Princeton
+mens-college-basketball;~ncaa/500/2507.png;000000;a3a19e;Providence Friars|Providence
+mens-college-basketball;~ncaa/500/2509.png;ceb888;000000;Purdue Boilermakers|Purdue
+mens-college-basketball;~ncaa/500/2870.png;cfb991;000000;Purdue Fort Wayne Mastodons|Purdue FW|Purdue Fort Wayne
+mens-college-basketball;~ncaa/500/2511.png;192C66;857040;Queens University Royals|Queens|Queens University
+mens-college-basketball;~ncaa/500/2514.png;041B43;;Quinnipiac Bobcats|Quinnipiac
+mens-college-basketball;~ncaa/500/2515.png;BC1515;c2c3c0;Radford Highlanders|Radford
+mens-college-basketball;~ncaa/500/227.png;091f3f;5ab3e8;Rhode Island Rams|Rhode Island
+mens-college-basketball;~ncaa/500/242.png;00205b;c1c6c8;Rice Owls|Rice
+mens-college-basketball;~ncaa/500/257.png;9e0712;b90b2e;Richmond Spiders|Richmond
+mens-college-basketball;~ncaa/500/2520.png;a80532;ebebeb;Rider Broncs|Rider
+mens-college-basketball;~ncaa/500/2523.png;00214D;a21d2b;Robert Morris Colonials|Robert Morris
+mens-college-basketball;~ncaa/500/164.png;ce0e2d;ffffff;Rutgers Scarlet Knights|Rutgers
+mens-college-basketball;~ncaa/500/2545.png;215732;ffc72c;SE Louisiana Lions|SE Louisiana
+mens-college-basketball;~ncaa/500/2565.png;eb1c23;080808;SIU Edwardsville Cougars|SIUE|SIU Edwardsville
+mens-college-basketball;~ncaa/500/2567.png;a80000;0033a1;SMU Mustangs|SMU
+mens-college-basketball;~ncaa/500/16.png;00573C;cdb97d;Sacramento State Hornets|Sacramento St|Sacramento State
+mens-college-basketball;~ncaa/500/2529.png;a40012;c29472;Sacred Heart Pioneers|Sacred Heart
+mens-college-basketball;~ncaa/500/2603.png;9e1b32;6c6f70;Saint Joseph's Hawks|Saint Joseph's
+mens-college-basketball;~ncaa/500/139.png;00539C;ebebeb;Saint Louis Billikens|Saint Louis
+mens-college-basketball;~ncaa/500/2608.png;d80024;003057;Saint Mary's Gaels|Saint Mary's
+mens-college-basketball;~ncaa/500/2612.png;004CC2;;Saint Peter's Peacocks|Saint Peter's
+mens-college-basketball;~ncaa/500/2534.png;f56423;ffffff;Sam Houston Bearkats|Sam Houston
+mens-college-basketball;~ncaa/500/2535.png;005485;bc0023;Samford Bulldogs|Samford
+mens-college-basketball;~ncaa/500/21.png;a6192e;000000;San Diego State Aztecs|San Diego St|San Diego State
+mens-college-basketball;~ncaa/500/301.png;2f99d4;2f99d4;San Diego Toreros|San Diego
+mens-college-basketball;~ncaa/500/2539.png;005a36;ffffff;San Francisco Dons|San Francisco
+mens-college-basketball;~ncaa/500/23.png;0038a8;ffb81a;San José State Spartans|San José St|San José State
+mens-college-basketball;~ncaa/500/2541.png;690b0b;101010;Santa Clara Broncos|Santa Clara
+mens-college-basketball;~ncaa/500/2547.png;BF2E1A;c2c3c0;Seattle U Redhawks|Seattle U
+mens-college-basketball;~ncaa/500/2550.png;0857B1;8a8d8f;Seton Hall Pirates|Seton Hall
+mens-college-basketball;~ncaa/500/2561.png;037961;eea60f;Siena Saints|Siena
+mens-college-basketball;~ncaa/500/6.png;00205b;bf0d3e;South Alabama Jaguars|South Alabama
+mens-college-basketball;~ncaa/500/2579.png;73000a;000000;South Carolina Gamecocks|South Carolina
+mens-college-basketball;~ncaa/500/2569.png;7d1315;104897;South Carolina State Bulldogs|SC State|South Carolina State
+mens-college-basketball;~ncaa/500/2908.png;008545;000000;South Carolina Upstate Spartans|SC Upstate|South Carolina Upstate
+mens-college-basketball;~ncaa/500/233.png;CD1241;f0f0f0;South Dakota Coyotes|South Dakota
+mens-college-basketball;~ncaa/500/2571.png;0033a0;ffd100;South Dakota State Jackrabbits|S Dakota St|South Dakota State
+mens-college-basketball;~ncaa/500/58.png;006747;cfc493;South Florida Bulls|South Florida
+mens-college-basketball;~ncaa/500/2546.png;c8102e;000000;Southeast Missouri State Redhawks|SE Missouri|Southeast Missouri State
+mens-college-basketball;~ncaa/500/79.png;85283D;c2c3c0;Southern Illinois Salukis|S Illinois|Southern Illinois
+mens-college-basketball;~ncaa/500/88.png;;;Southern Indiana Screaming Eagles|S Indiana|Southern Indiana
+mens-college-basketball;~ncaa/500/2582.png;004B97;ffc82d;Southern Jaguars|Southern
+mens-college-basketball;~ncaa/500/2572.png;ffc72c;231f20;Southern Miss Golden Eagles|Southern Miss
+mens-college-basketball;~ncaa/500/253.png;c72026;000000;Southern Utah Thunderbirds|Southern Utah
+mens-college-basketball;~ncaa/500/179.png;70261D;;St. Bonaventure Bonnies|St Bonaventure|St. Bonaventure
+mens-college-basketball;~ncaa/500/2599.png;d10000;101010;St. John's Red Storm|St John's|St. John's
+mens-college-basketball;~ncaa/500/2900.png;000000;;St. Thomas Tommies|St Thomas|St. Thomas
+mens-college-basketball;~ncaa/500/24.png;8c1515;ffffff;Stanford Cardinal|Stanford
+mens-college-basketball;~ncaa/500/2617.png;393996;bec0c2;Stephen F. Austin Lumberjacks|SF Austin|Stephen F. Austin
+mens-college-basketball;~ncaa/500/56.png;0a5640;56854e;Stetson Hatters|Stetson
+mens-college-basketball;~ncaa/500/284.png;000000;;Stonehill Skyhawks|Stonehill
+mens-college-basketball;~ncaa/500/2619.png;990000;;Stony Brook Seawolves|Stony Brook
+mens-college-basketball;~ncaa/500/183.png;000e54;ff431b;Syracuse Orange|Syracuse
+mens-college-basketball;~ncaa/500/2628.png;4d1979;ffffff;TCU Horned Frogs|TCU
+mens-college-basketball;~ncaa/500/2627.png;000000;;Tarleton State Texans|Tarleton St|Tarleton State
+mens-college-basketball;~ncaa/500/218.png;a41e35;ffffff;Temple Owls|Temple
+mens-college-basketball;~ncaa/500/2634.png;171796;f0f0f0;Tennessee State Tigers|Tennessee St|Tennessee State
+mens-college-basketball;~ncaa/500/2635.png;5A4099;ffde00;Tennessee Tech Golden Eagles|Tennessee Tech
+mens-college-basketball;~ncaa/500/2633.png;ff8200;ffffff;Tennessee Volunteers|Tennessee
+mens-college-basketball;~ncaa/500/245.png;500000;ffffff;Texas A&M Aggies|Texas A&M
+mens-college-basketball;~ncaa/500/357.png;0067c5;007f3e;Texas A&M-Corpus Christi Islanders|Texas A&M-CC|Texas A&M-Corpus Christi
+mens-college-basketball;~ncaa/500/251.png;af5c37;ffffff;Texas Longhorns|Texas
+mens-college-basketball;~ncaa/500/2640.png;860038;ffffff;Texas Southern Tigers|Texas Southern
+mens-college-basketball;~ncaa/500/326.png;501214;6a5638;Texas State Bobcats|Texas St|Texas State
+mens-college-basketball;~ncaa/500/2641.png;da291c;000000;Texas Tech Red Raiders|Texas Tech
+mens-college-basketball;~ncaa/500/2643.png;7badd3;002856;The Citadel Bulldogs|The Citadel
+mens-college-basketball;~ncaa/500/2649.png;0b2240;ffcd00;Toledo Rockets|Toledo
+mens-college-basketball;~ncaa/500/119.png;FFC229;;Towson Tigers|Towson
+mens-college-basketball;~ncaa/500/2653.png;862633;b1b1b1;Troy Trojans|Troy
+mens-college-basketball;~ncaa/500/2655.png;006747;418fde;Tulane Green Wave|Tulane
+mens-college-basketball;~ncaa/500/202.png;003595;d0b787;Tulsa Golden Hurricane|Tulsa
+mens-college-basketball;~ncaa/500/5.png;1a5632;fdb913;UAB Blazers|UAB
+mens-college-basketball;~ncaa/500/399.png;3D2777;ffffff;UAlbany Great Danes|UAlbany
+mens-college-basketball;~ncaa/500/302.png;002855;c3c4c6;UC Davis Aggies|UC Davis
+mens-college-basketball;~ncaa/500/300.png;002B5C;fec52e;UC Irvine Anteaters|UC Irvine
+mens-college-basketball;~ncaa/500/27.png;14234F;;UC Riverside Highlanders|UC Riverside
+mens-college-basketball;~ncaa/500/28.png;000000;ffcd00;UC San Diego Tritons|UC San Diego
+mens-college-basketball;~ncaa/500/2540.png;1e1840;febc11;UC Santa Barbara Gauchos|Santa Barbara|UC Santa Barbara
+mens-college-basketball;~ncaa/500/2116.png;000000;b4a169;UCF Knights|UCF
+mens-college-basketball;~ncaa/500/26.png;2774ae;f2a900;UCLA Bruins|UCLA
+mens-college-basketball;~ncaa/500/41.png;0c2340;a2aaad;UConn Huskies|UConn
+mens-college-basketball;~ncaa/500/82.png;001e62;d50032;UIC Flames|UIC
+mens-college-basketball;~ncaa/500/2433.png;840029;fdb913;UL Monroe Warhawks|UL Monroe
+mens-college-basketball;~ncaa/500/2378.png;000000;ad860a;UMBC Retrievers|UMBC
+mens-college-basketball;~ncaa/500/2349.png;00529C;cf1f2f;UMass Lowell River Hawks|UMass Lowell
+mens-college-basketball;~ncaa/500/2427.png;003da5;ffffff;UNC Asheville Bulldogs|UNC Asheville
+mens-college-basketball;~ncaa/500/2430.png;003559;ffd90a;UNC Greensboro Spartans|UNC Greensboro
+mens-college-basketball;~ncaa/500/350.png;00665e;ffda00;UNC Wilmington Seahawks|UNC Wilmington
+mens-college-basketball;~ncaa/500/2439.png;cf0a2c;cac8c8;UNLV Rebels|UNLV
+mens-college-basketball;~ncaa/500/30.png;9d2235;ffc72c;USC Trojans|USC
+mens-college-basketball;~ncaa/500/250.png;004b7c;f58024;UT Arlington Mavericks|UT Arlington
+mens-college-basketball;~ncaa/500/2630.png;FF6700;102a5c;UT Martin Skyhawks|UT Martin
+mens-college-basketball;~ncaa/500/292.png;dc6000;e1732d;UT Rio Grande Valley Vaqueros|UT Rio Grande|UT Rio Grande Valley
+mens-college-basketball;~ncaa/500/2638.png;ff8200;041e42;UTEP Miners|UTEP
+mens-college-basketball;~ncaa/500/2636.png;0c2340;f15a22;UTSA Roadrunners|UTSA
+mens-college-basketball;~ncaa/500/328.png;0f2439;ffffff;Utah State Aggies|Utah State
+mens-college-basketball;~ncaa/500/3101.png;000000;;Utah Tech Trailblazers|Utah Tech
+mens-college-basketball;~ncaa/500/254.png;be0000;ffffff;Utah Utes|Utah
+mens-college-basketball;~ncaa/500/3084.png;004812;e1c736;Utah Valley Wolverines|Utah Valley
+mens-college-basketball;~ncaa/500/2670.png;ffaf00;000000;VCU Rams|VCU
+mens-college-basketball;~ncaa/500/2678.png;ae122a;000000;VMI Keydets|VMI
+mens-college-basketball;~ncaa/500/2674.png;794500;;Valparaiso Beacons|Valparaiso
+mens-college-basketball;~ncaa/500/238.png;000000;cfae70;Vanderbilt Commodores|Vanderbilt
+mens-college-basketball;~ncaa/500/261.png;154734;ffc72c;Vermont Catamounts|Vermont
+mens-college-basketball;~ncaa/500/222.png;00205b;13b5ea;Villanova Wildcats|Villanova
+mens-college-basketball;~ncaa/500/258.png;232d4b;f84c1e;Virginia Cavaliers|Virginia
+mens-college-basketball;~ncaa/500/259.png;6a2c3e;cf4520;Virginia Tech Hokies|Virginia Tech
+mens-college-basketball;~ncaa/500/2681.png;00483A;ffffff;Wagner Seahawks|Wagner
+mens-college-basketball;~ncaa/500/154.png;ceb888;2c2a29;Wake Forest Demon Deacons|Wake Forest
+mens-college-basketball;~ncaa/500/264.png;33006f;e8d3a2;Washington Huskies|Washington
+mens-college-basketball;~ncaa/500/265.png;a60f2d;4d4d4d;Washington State Cougars|Washington St|Washington State
+mens-college-basketball;~ncaa/500/2692.png;18005a;ebebeb;Weber State Wildcats|Weber St|Weber State
+mens-college-basketball;~ncaa/500/2697.png;087dc2;03b186;West Florida Argonauts|West Florida
+mens-college-basketball;~ncaa/500/2698.png;0033a1;db1a21;West Georgia Wolves|West Georgia
+mens-college-basketball;~ncaa/500/277.png;eaaa00;002855;West Virginia Mountaineers|West Virginia
+mens-college-basketball;~ncaa/500/2717.png;492F91;bf9e70;Western Carolina Catamounts|W Carolina|Western Carolina
+mens-college-basketball;~ncaa/500/2710.png;4e1e8a;ffc90a;Western Illinois Leathernecks|W Illinois|Western Illinois
+mens-college-basketball;~ncaa/500/98.png;e13a3e;ffffff;Western Kentucky Hilltoppers|Western KY|Western Kentucky
+mens-college-basketball;~ncaa/500/2711.png;532e1f;f1c500;Western Michigan Broncos|W Michigan|Western Michigan
+mens-college-basketball;~ncaa/500/2724.png;ffcd00;27251f;Wichita State Shockers|Wichita St|Wichita State
+mens-college-basketball;~ncaa/500/2729.png;115740;f0b323;William & Mary Tribe|William & Mary
+mens-college-basketball;~ncaa/500/2737.png;9e0b0e;fdb41e;Winthrop Eagles|Winthrop
+mens-college-basketball;~ncaa/500/275.png;a00000;ffffff;Wisconsin Badgers|Wisconsin
+mens-college-basketball;~ncaa/500/2747.png;533B22;f0f0f0;Wofford Terriers|Wofford
+mens-college-basketball;~ncaa/500/2750.png;cba052;cba052;Wright State Raiders|Wright St|Wright State
+mens-college-basketball;~ncaa/500/2751.png;492f24;ffc425;Wyoming Cowboys|Wyoming
+mens-college-basketball;~ncaa/500/2752.png;21304e;a5a7a8;Xavier Musketeers|Xavier
+mens-college-basketball;~ncaa/500/43.png;004a81;286dc0;Yale Bulldogs|Yale
+mens-college-basketball;~ncaa/500/2754.png;E51935;690717;Youngstown State Penguins|Youngstown St|Youngstown State
+college-football;~ncaa/500/2001.png;000000;;Adams State Grizzlies|Adams St|Adams State
+college-football;~ncaa/500/2003.png;000000;;Adrian Bulldogs|Adrian
+college-football;~ncaa/500/2013.png;000000;;Albany State Golden Rams|Albany St|Albany State
+college-football;~ncaa/500/2790.png;000000;;Albion Britons|Albion
+college-football;~ncaa/500/2015.png;c82e48;000000;Albright Lions|Albright
+college-football;~ncaa/500/365.png;000000;;Alfred Saxons|Alfred
+college-football;~ncaa/500/3162.png;000000;;Alfred State Pioneers|Alfred St|Alfred State
+college-football;~ncaa/500/2018.png;000000;;Allegheny Gators|Allegheny
+college-football;~ncaa/500/2019.png;;;Allen Yellow Jackets|Allen
+college-football;~ncaa/500/2800.png;000000;;Alma Scots|Alma
+college-football;~ncaa/500/111674.png;;;Alvernia Golden Wolves|Alvernia
+college-football;~ncaa/500/2022.png;000000;;American International Yellow Jackets|American Int'l|American International
+college-football;~ncaa/500/7.png;3f1f69;ffffff;Amherst Mammoths|Amherst
+college-football;~ncaa/500/2023.png;000000;;Anderson (IN) Ravens|Anderson (IN)
+college-football;~ncaa/500/129469.png;;;Anderson (SC) Trojans|Anderson (SC)
+college-football;~ncaa/500/2025.png;000000;;Angelo State Rams|Angelo St|Angelo State
+college-football;~ncaa/500/2028.png;000000;;Arkansas Monticello Boll Weevils|UA Monticello|Arkansas Monticello
+college-football;~ncaa/500/2033.png;000000;;Arkansas Tech Wonder Boys|Arkansas Tech
+college-football;~ncaa/500/308.png;000000;;Ashland Eagles|Ashland
+college-football;~ncaa/500/2038.png;000000;;Assumption Greyhounds|Assumption
+college-football;~ncaa/500/124.png;74233d;a9a9aa;Augsburg Auggies|Augsburg
+college-football;~ncaa/500/2042.png;000000;;Augustana (IL) Vikings|Augustana (IL)
+college-football;~ncaa/500/2043.png;000000;;Augustana (SD) Vikings|Augustana (SD)
+college-football;~ncaa/500/2044.png;00549f;000000;Aurora Spartans|Aurora
+college-football;~ncaa/500/2045.png;000000;;Austin 'Roos|Austin
+college-football;~ncaa/500/2047.png;012853;fdbb30;Averett Cougars|Averett
+college-football;~ncaa/500/2049.png;000000;;Azusa Pacific Cougars|Azusa Pacific
+college-football;~ncaa/500/188.png;000000;;Baldwin Wallace Yellow Jackets|Baldwin Wall|Baldwin Wallace
+college-football;~ncaa/500/122666.png;000000;;Barton Bulldogs|Barton
+college-football;~ncaa/500/121.png;a51e36;b2b3b2;Bates Bobcats|Bates
+college-football;~ncaa/500/2056.png;215732;f2a900;Belhaven Blazers|Belhaven
+college-football;~ncaa/500/266.png;000000;;Beloit Buccaneers|Beloit
+college-football;~ncaa/500/132.png;000000;;Bemidji State Beavers|Bemidji St|Bemidji State
+college-football;~ncaa/500/490.png;;;Benedict Tigers|Benedict
+college-football;~ncaa/500/2283.png;000000;;Benedictine (IL) Eagles|Benedictine IL|Benedictine (IL)
+college-football;~ncaa/500/2060.png;000000;;Bentley Falcons|Bentley
+college-football;~ncaa/500/2757.png;00205b;a2aaad;Berry Vikings|Berry
+college-football;~ncaa/500/2062.png;000000;;Bethany (WV) Bison|Bethany (WV)
+college-football;~ncaa/500/2802.png;002d62;b59859;Bethel (MN) Royals|Bethel (MN)
+college-football;~ncaa/500/2064.png;000000;;Bethel (TN) Wildcats|Bethel (TN)
+college-football;~ncaa/500/2069.png;000000;;Black Hills State Yellow Jackets|Black Hills St|Black Hills State
+college-football;~ncaa/500/2071.png;000000;;Bloomsburg Huskies|Bloomsburg
+college-football;~ncaa/500/124180.png;;;Bluefield State Big Blue|Bluefield St|Bluefield State
+college-football;~ncaa/500/2074.png;46166a;ffffff;Bluffton Beavers|Bluffton
+college-football;~ncaa/500/340.png;ffffff;000000;Bowdoin Polar Bears|Bowdoin
+college-football;~ncaa/500/2075.png;000000;;Bowie State Bulldogs|Bowie St|Bowie State
+college-football;~ncaa/500/2913.png;000000;;Brevard Tornados|Brevard
+college-football;~ncaa/500/2079.png;990022;8d724b;Bridgewater Eagles|Bridgewater
+college-football;~ncaa/500/18.png;bf2f38;000000;Bridgewater State Bears|Bridgewater St|Bridgewater State
+college-football;~ncaa/500/2781.png;000000;;Brockport Golden Eagles|Brockport
+college-football;~ncaa/500/63.png;feba12;001440;Buena Vista Beavers|Buena Vista
+college-football;~ncaa/500/2085.png;000000;;Buffalo State Bengals|Buffalo St|Buffalo State
+college-football;~ncaa/500/2570.png;000000;;CSU Pueblo ThunderWolves|CSU Pueblo
+college-football;~ncaa/500/2094.png;3b2361;fec223;Cal Lutheran Kingsmen|Cal Lutheran
+college-football;~ncaa/500/2858.png;000000;;California (PA) Vulcans|Cal (PA)|California (PA)
+college-football;~ncaa/500/424.png;000000;;Capital Comets|Capital
+college-football;~ncaa/500/2101.png;173a79;edac09;Carleton Knights|Carleton
+college-football;~ncaa/500/2102.png;000000;;Carnegie Mellon Tartans|Carn Mellon|Carnegie Mellon
+college-football;~ncaa/500/32.png;000000;;Carroll (WI) Pioneers|Carroll (WI)
+college-football;~ncaa/500/2105.png;f2682a;0c233f;Carson Newman Eagles|Carson Newman
+college-football;~ncaa/500/2106.png;000000;;Carthage Firebirds|Carthage
+college-football;~ncaa/500/2963.png;000000;;Case Western Reserve Spartans|Case Western|Case Western Reserve
+college-football;~ncaa/500/2107.png;0c233f;cb152f;Catawba Indians|Catawba
+college-football;~ncaa/500/2108.png;000000;;Catholic Cardinals|Catholic
+college-football;~ncaa/500/2964.png;ea0029;c8c8c8;Central College Dutch|Central Col|Central College
+college-football;~ncaa/500/2118.png;000000;;Central Missouri Mules|C Missouri|Central Missouri
+college-football;~ncaa/500/2122.png;000000;;Central Oklahoma Bronchos|C Oklahoma|Central Oklahoma
+college-football;~ncaa/500/2119.png;000000;;Central State Marauders|Central St|Central State
+college-football;~ncaa/500/2120.png;000000;;Central Washington Wildcats|C Washington|Central Washington
+college-football;~ncaa/500/2121.png;000000;;Centre Colonels|Centre
+college-football;~ncaa/500/2123.png;000000;;Chadron State Eagles|Chadron St|Chadron State
+college-football;~ncaa/500/411.png;ab1d38;000000;Chapman Panthers|Chapman
+college-football;~ncaa/500/2128.png;000000;;Charleston (WV) Golden Eagles|Charleston WV|Charleston (WV)
+college-football;~ncaa/500/80.png;000000;;Chicago Maroons|Chicago
+college-football;~ncaa/500/2804.png;000000;;Chowan Hawks|Chowan
+college-football;~ncaa/500/3112.png;000000;;Christopher Newport Captains|Chris Newport|Christopher Newport
+college-football;~ncaa/500/17.png;981a31;feba15;Claremont Mudd Scripps Stags|Claremont-M-S|Claremont Mudd Scripps
+college-football;~ncaa/500/2134.png;000000;;Clarion Golden Eagles|Clarion
+college-football;~ncaa/500/2805.png;000000;;Clark Atlanta Panthers|Clark (GA)|Clark Atlanta
+college-football;~ncaa/500/2557.png;000000;;Coast Guard Bears|Coast Guard
+college-football;~ncaa/500/2141.png;881922;c8934a;Coe Kohawks|Coe
+college-football;~ncaa/500/33.png;012778;ffffff;Colby White Mules|Colby
+college-football;~ncaa/500/11.png;000000;;Colorado Mesa Mavericks|Colorado Mesa
+college-football;~ncaa/500/2146.png;000000;;Colorado School of Mines Orediggers|Colorado Mines|Colorado School of Mines
+college-football;~ncaa/500/2148.png;000000;;Concord Mountain Lions|Concord
+college-football;~ncaa/500/2152.png;701d45;ffffff;Concordia (MN) Cobbers|Concordia (MN)
+college-football;~ncaa/500/409.png;245699;b1b3b3;Concordia (WI) Falcons|Concordia (WI)
+college-football;~ncaa/500/2151.png;572a31;ffc72e;Concordia Chicago Cougars|Concordia Chi|Concordia Chicago
+college-football;~ncaa/500/3066.png;000000;;Concordia St. Paul Golden Bears|Concordia St P|Concordia St. Paul
+college-football;~ncaa/500/2155.png;000000;;Cornell (IA) Rams|Cornell (IA)
+college-football;~ncaa/500/509.png;5c2f92;ffffff;Crown Polars|Crown
+college-football;~ncaa/500/40.png;65448b;ffffff;Curry Colonels|Curry
+college-football;~ncaa/500/512.png;000000;;Dakota State University Trojans|Dakota St|Dakota State University
+college-football;~ncaa/500/110254.png;;;Davenport Panthers|Davenport
+college-football;~ncaa/500/83.png;000000;;DePauw Tigers|DePauw
+college-football;~ncaa/500/110438.png;;;Dean Bulldogs|Dean
+college-football;~ncaa/500/190.png;4e2d8a;ded27c;Defiance College Yellow Jackets|Defiance|Defiance College
+college-football;~ncaa/500/2808.png;004c23;e6b71b;Delaware Valley Aggies|Del Val|Delaware Valley
+college-football;~ncaa/500/2170.png;00753e;000000;Delta State Statesmen|Delta St|Delta State
+college-football;~ncaa/500/2171.png;000000;;Denison Big Red|Denison
+college-football;~ncaa/500/2254.png;;;Des Moines Vikings|Grand View|Des Moines
+college-football;~ncaa/500/2175.png;ed192d;000000;Dickinson Red Devils|Dickinson
+college-football;~ncaa/500/49.png;000000;;Dubuque Spartans|Dubuque
+college-football;~ncaa/500/2191.png;000000;;East Central Tigers|East Central
+college-football;~ncaa/500/2188.png;000000;;East Stroudsburg Warriors|E Stroudsburg|East Stroudsburg
+college-football;~ncaa/500/2194.png;002b44;e0ad13;East Texas Baptist Tigers|E TX Baptist|East Texas Baptist
+college-football;~ncaa/500/127954.png;;;Eastern Eagles|Eastern
+college-football;~ncaa/500/2201.png;000000;;Eastern New Mexico Greyhounds|Eastern NM|Eastern New Mexico
+college-football;~ncaa/500/2205.png;000000;;Edinboro Fighting Scots|Edinboro
+college-football;~ncaa/500/2206.png;;;Edward Waters Tigers|Edward Waters
+college-football;~ncaa/500/2207.png;000000;;Elizabeth City State Vikings|Elizabeth City|Elizabeth City State
+college-football;~ncaa/500/72.png;000000;;Elmhurst Bluejays|Elmhurst
+college-football;~ncaa/500/2213.png;1e376d;daad27;Emory & Henry Wasps|Emory & Henry
+college-football;~ncaa/500/2214.png;000000;;Emporia State Hornets|Emporia St|Emporia State
+college-football;~ncaa/500/452.png;000000;;Endicott Gulls|Endicott
+college-football;~ncaa/500/101784.png;000000;;Erskine Flying Fleet|Erskine
+college-football;~ncaa/500/101.png;960a2c;c09a05;Eureka Red Devils|Eureka
+college-football;~ncaa/500/2221.png;003f87;a32638;FDU Florham Devils|FDU Florham
+college-football;~ncaa/500/2986.png;000000;;Fairmont State Falcons|Fairmont St|Fairmont State
+college-football;~ncaa/500/2220.png;000000;;Fayetteville State Broncos|Fay'ville St|Fayetteville State
+college-football;~ncaa/500/2222.png;000000;;Ferris State Bulldogs|Ferris St|Ferris State
+college-football;~ncaa/500/366.png;000000;c0a656;Ferrum Panthers|Ferrum
+college-football;~ncaa/500/2224.png;000000;;Findlay Oilers|Findlay
+college-football;~ncaa/500/114.png;024d36;fbbf16;Fitchburg State Falcons|Fitchburg St|Fitchburg State
+college-football;~ncaa/500/2231.png;000000;;Fort Hays Tigers|Fort Hays
+college-football;~ncaa/500/2237.png;000000;;Fort Lewis Skyhawks|Fort Lewis
+college-football;~ncaa/500/2232.png;f9bd0a;2a307f;Fort Valley State Wildcats|Fort Valley St|Fort Valley State
+college-football;~ncaa/500/2967.png;000000;;Framingham State Rams|Framingham St|Framingham State
+college-football;~ncaa/500/2234.png;25377d;6cb3e9;Franklin & Marshall Diplomats|Franklin Marsh|Franklin & Marshall
+college-football;~ncaa/500/2233.png;1b295b;fdd106;Franklin Grizzlies|Franklin
+college-football;~ncaa/500/112334.png;;;Franklin Pierce Ravens|Frnklin Pierce|Franklin Pierce
+college-football;~ncaa/500/341.png;000000;;Frostburg State Bobcats|Frostburg St|Frostburg State
+college-football;~ncaa/500/417.png;000000;;Gallaudet Bison|Gallaudet
+college-football;~ncaa/500/367.png;000000;;Gannon Golden Knights|Gannon
+college-football;~ncaa/500/2242.png;000000;;Geneva Golden Tornadoes|Geneva
+college-football;~ncaa/500/415.png;002d62;c2a303;George Fox Bruins|George Fox
+college-football;~ncaa/500/2244.png;016600;ecb010;George Mason University Patriots|George Mason|George Mason University
+college-football;~ncaa/500/2245.png;;;Georgetown (KY) Tigers|Georgetown KY|Georgetown (KY)
+college-football;~ncaa/500/2249.png;000000;;Glenville State Pioneers|Glenville St|Glenville State
+college-football;~ncaa/500/530.png;000000;;Graceland University Graceland|Graceland|Graceland University
+college-football;~ncaa/500/125.png;000000;;Grand Valley State Lakers|Grand Val St|Grand Valley State
+college-football;~ncaa/500/2256.png;000000;;Greensboro Pride|Greensboro
+college-football;~ncaa/500/2257.png;f36917;000000;Greenville Panthers|Greenville
+college-football;~ncaa/500/65.png;000000;;Grinnell Pioneers|Grinnell
+college-football;~ncaa/500/146.png;000000;;Grove City Wolverines|Grove City
+college-football;~ncaa/500/2258.png;910028;dcddde;Guilford Quakers|Guilford
+college-football;~ncaa/500/2968.png;000000;ebb700;Gustavus Adolphus Golden Gusties|Gustavus|Gustavus Adolphus
+college-football;~ncaa/500/348.png;062f87;d5b98b;Hamilton Continentals|Hamilton
+college-football;~ncaa/500/162.png;98012e;ffffff;Hamline Pipers|Hamline
+college-football;~ncaa/500/297.png;900028;a8b1b7;Hampden Sydney Tigers|Hampden Sydney
+college-football;~ncaa/500/2262.png;0b486d;990000;Hanover Panthers|Hanover
+college-football;~ncaa/500/2810.png;5b2d83;fec52f;Hardin Simmons Cowboys|Hardin Simmons
+college-football;~ncaa/500/2264.png;000000;;Harding Bisons|Harding
+college-football;~ncaa/500/173.png;000000;;Hartwick Hawks|Hartwick
+college-football;~ncaa/500/191.png;000000;;Heidelberg Student Princes|Heidelberg
+college-football;~ncaa/500/2271.png;000000;;Henderson State Reddies|Henderson St|Henderson State
+college-football;~ncaa/500/418.png;;;Hendrix Warriors|Hendrix
+college-football;~ncaa/500/125974.png;;;Hilbert Hawks|Hilbert
+college-football;~ncaa/500/2273.png;000000;;Hillsdale Chargers|Hillsdale
+college-football;~ncaa/500/2274.png;000000;;Hiram Terriers|Hiram
+college-football;~ncaa/500/174.png;000000;;Hobart Statesmen|Hobart
+college-football;~ncaa/500/2812.png;000000;;Hope Flying Dutchmen|Hope
+college-football;~ncaa/500/2758.png;02215b;b5985b;Howard Payne Yellow Jackets|Howard Payne
+college-football;~ncaa/500/2938.png;000000;;Huntingdon Hawks|Huntingdon
+college-football;~ncaa/500/2280.png;004b44;b09a5f;Husson Eagles|Husson
+college-football;~ncaa/500/2291.png;000000;;IU Pennsylvania Crimson Hawks|IU Penn|IU Pennsylvania
+college-football;~ncaa/500/2286.png;000000;;Illinois College Blueboys|Illinois Col|Illinois College
+college-football;~ncaa/500/306.png;000000;;Illinois Wesleyan Titans|IL Wesleyan|Illinois Wesleyan
+college-football;~ncaa/500/2292.png;000000;;Indianapolis Greyhounds|Indianapolis
+college-football;~ncaa/500/175.png;000000;;Ithaca Bombers|Ithaca
+college-football;~ncaa/500/2302.png;000000;;John Carroll Blue Streaks|John Carroll
+college-football;~ncaa/500/118.png;000000;;Johns Hopkins Blue Jays|Johns Hopkins
+college-football;~ncaa/500/2304.png;000000;;Johnson C. Smith Golden Bulls|Johnson C Smth|Johnson C. Smith
+college-football;~ncaa/500/246.png;031832;ac9c66;Juniata Eagles|Juniata
+college-football;~ncaa/500/126.png;000000;;Kalamazoo Hornets|Kalamazoo
+college-football;~ncaa/500/2871.png;092f56;ffffff;Kean Cougars|Kean
+college-football;~ncaa/500/2310.png;000000;;Kentucky State Thorobreds|Kentucky St|Kentucky State
+college-football;~ncaa/500/2316.png;000000;;Kentucky Wesleyan Panthers|KY Wesleyan|Kentucky Wesleyan
+college-football;~ncaa/500/352.png;000000;;Kenyon Owls|Kenyon
+college-football;~ncaa/500/122774.png;;;Keystone Giants|Keystone
+college-football;~ncaa/500/247.png;c41230;000000;King's Monarchs|King's
+college-football;~ncaa/500/255.png;000000;;Knox Prairie Fire|Knox
+college-football;~ncaa/500/2315.png;000000;;Kutztown Golden Bears|Kutztown
+college-football;~ncaa/500/2318.png;004812;f89828;La Verne Leopards|La Verne
+college-football;~ncaa/500/548.png;000000;;LaGrange Panthers|LaGrange
+college-football;~ncaa/500/437.png;000000;;Lake Erie Storm|Lake Erie
+college-football;~ncaa/500/262.png;000000;;Lake Forest Foresters|Lake Forest
+college-football;~ncaa/500/6353.png;;;Lakeland Muskies|Lakeland
+college-football;~ncaa/500/2323.png;000000;;Lane College Dragons|Lane College
+college-football;~ncaa/500/268.png;000000;;Lawrence Vikings|Lawrence
+college-football;~ncaa/500/388.png;003767;ffffff;Lebanon Valley Flying Dutchmen|Lebanon Valley
+college-football;~ncaa/500/2331.png;000000;ffffff;Lenoir Rhyne Bears|Lenoir Rhyne
+college-football;~ncaa/500/2333.png;f37737;000000;Lewis & Clark River Otters|Lewis & Clark
+college-football;~ncaa/500/2876.png;000000;;Lincoln (MO) Blue Tigers|Lincoln (MO)
+college-football;~ncaa/500/2339.png;000000;;Lincoln (PA) Lions|Lincoln (PA)
+college-football;~ncaa/500/203.png;46256a;d41e47;Linfield Wildcats|Linfield
+college-football;~ncaa/500/2940.png;000000;;Livingstone Blue Bears|Livingstone
+college-football;~ncaa/500/209.png;000000;;Lock Haven Bald Eagles|Lock Haven
+college-football;~ncaa/500/2341.png;;;Long Island University Sharks|Long Island|Long Island University
+college-football;~ncaa/500/263.png;452d7d;d2b888;Loras Duhawks|Loras
+college-football;~ncaa/500/67.png;015a9c;a5bbda;Luther Norse|Luther
+college-football;~ncaa/500/2354.png;15283f;eaa22e;Lycoming Warriors|Lycoming
+college-football;~ncaa/500/109.png;000000;;MIT Engineers|MIT
+college-football;~ncaa/500/2359.png;000000;;Macalester Scots|Macalester
+college-football;~ncaa/500/2362.png;ddac14;000000;Manchester Spartans|Manchester
+college-football;~ncaa/500/2365.png;000000;;Mansfield Mountaineers|Mansfield
+college-football;~ncaa/500/317.png;000000;;Marietta Pioneers|Marietta
+college-football;~ncaa/500/2369.png;004b8d;efc814;Mars Hill Lions|Mars Hill
+college-football;~ncaa/500/446.png;000000;;Martin Luther Knights|Martin Luther
+college-football;~ncaa/500/2371.png;492f92;fece1c;Mary Hardin Baylor Crusaders|Mary Hardin|Mary Hardin Baylor
+college-football;~ncaa/500/2373.png;000000;;Maryville (TN) Scots|Maryville (TN)
+college-football;~ncaa/500/110.png;212c62;fed523;Mass Maritime Buccaneers|Mass Maritime
+college-football;~ncaa/500/2700.png;00674d;f5cc2e;McDaniel Green Terror|McDaniel
+college-football;~ncaa/500/2816.png;000000;;McKendree Bearcats|McKendree
+college-football;~ncaa/500/241.png;98002e;000000;McMurry War Hawks|McMurry
+college-football;~ncaa/500/2383.png;000000;;Merchant Marine Mariners|Merch Marine|Merchant Marine
+college-football;~ncaa/500/291.png;000000;;Methodist Monarchs|Methodist
+college-football;~ncaa/500/2392.png;000000;;Michigan Tech Huskies|Michigan Tech
+college-football;~ncaa/500/2394.png;365a8a;ffffff;Middlebury Panthers|Middlebury
+college-football;~ncaa/500/2396.png;000000;;Miles Golden Bears|Miles
+college-football;~ncaa/500/210.png;000000;;Millersville Marauders|Millersville
+college-football;~ncaa/500/74.png;000000;;Millikin Big Blue|Millikin
+college-football;~ncaa/500/2398.png;000000;;Millsaps Majors|Millsaps
+college-football;~ncaa/500/134.png;000000;;Minnesota Duluth Bulldogs|Minn Duluth|Minnesota Duluth
+college-football;~ncaa/500/2399.png;8d191b;e19c25;Minnesota Morris Cougars|Minn Morris|Minnesota Morris
+college-football;~ncaa/500/2817.png;000000;;Minnesota St Moorhead Dragons|Minn Moorhead|Minnesota St Moorhead
+college-football;~ncaa/500/2364.png;000000;;Minnesota State Mavericks|Minnesota St|Minnesota State
+college-football;~ncaa/500/568.png;000000;;Minot State Beavers|Minot St|Minot State
+college-football;~ncaa/500/2969.png;000000;;Misericordia Cougars|Misericordia
+college-football;~ncaa/500/2880.png;;;Missouri Baptist Spartans|Missouri Bapt|Missouri Baptist
+college-football;~ncaa/500/2402.png;000000;;Missouri S&T Miners|Missouri S&T
+college-football;~ncaa/500/2403.png;000000;;Missouri Southern State Lions|Missouri So St|Missouri Southern State
+college-football;~ncaa/500/137.png;000000;;Missouri Western Griffons|MO Western|Missouri Western
+college-football;~ncaa/500/2919.png;000000;;Monmouth (IL) Fighting Scots|Monmouth (IL)
+college-football;~ncaa/500/2701.png;000000;;Montana Western Bulldogs|MT Western|Montana Western
+college-football;~ncaa/500/2818.png;c20f2f;53585a;Montclair State Red Hawks|Montclair|Montclair State
+college-football;~ncaa/500/323.png;1f3361;a5a6a9;Moravian Greyhounds|Moravian
+college-football;~ncaa/500/60.png;000000;;Morehouse Maroon Tigers|Morehouse
+college-football;~ncaa/500/2419.png;002d5d;f5ce3e;Mount St Joseph Lions|Mt St Joseph|Mount St Joseph
+college-football;~ncaa/500/426.png;000000;;Mount Union Purple Raiders|Mt Union|Mount Union
+college-football;~ncaa/500/2422.png;000000;;Muhlenberg Mules|Muhlenberg
+college-football;~ncaa/500/332.png;000000;;Muskingum Fighting Muskies|Muskingum
+college-football;~ncaa/500/2438.png;000000;;Nebraska Kearney Lopers|NE Kearney|Nebraska Kearney
+college-football;~ncaa/500/6845.png;;;Nebraska Wesleyan Prairie Wolves|NE Wesleyan|Nebraska Wesleyan
+college-football;~ncaa/500/111675.png;;;New England Nor'easters|New England
+college-football;~ncaa/500/2424.png;000000;;New Mexico Highlands Cowboys|NM Highlands|New Mexico Highlands
+college-football;~ncaa/500/2444.png;d02030;8a8c8f;Newberry Wolves|Newberry
+college-football;~ncaa/500/2884.png;007b5f;000000;Nichols Bison|Nichols
+college-football;~ncaa/500/123086.png;;;North American Stallions|N American|North American
+college-football;~ncaa/500/286.png;000000;;North Carolina Wesleyan Battling Bishops|NC Wesleyan|North Carolina Wesleyan
+college-football;~ncaa/500/3071.png;000000;;North Central (IL) Cardinals|N Central (IL)|North Central (IL)
+college-football;~ncaa/500/2822.png;d91e39;000000;North Greenville Trailblazers|N Greenville|North Greenville
+college-football;~ncaa/500/75.png;000000;;North Park Vikings|North Park
+college-football;~ncaa/500/196.png;000000;;Northeastern State RiverHawks|NE State|Northeastern State
+college-football;~ncaa/500/128.png;000000;;Northern Michigan Wildcats|N Michigan|Northern Michigan
+college-football;~ncaa/500/138.png;000000;;Northwest Missouri State Bearcats|NW Missouri St|Northwest Missouri State
+college-football;~ncaa/500/583.png;000000;;Northwestern (MN) Eagles|N'Western (MN)|Northwestern (MN)
+college-football;~ncaa/500/2823.png;000000;;Northwestern (OK) Rangers|N'Western (OK)|Northwestern (OK)
+college-football;~ncaa/500/2886.png;000000;;Northwood Timberwolves|Northwood
+college-football;~ncaa/500/2467.png;000000;;Norwich Cadets|Norwich
+college-football;~ncaa/500/391.png;000000;;Oberlin Yeomen|Oberlin
+college-football;~ncaa/500/2477.png;000000;;Ohio Dominican Panthers|Ohio Dominican
+college-football;~ncaa/500/427.png;000000;;Ohio Northern Polar Bears|Ohio Northern
+college-football;~ncaa/500/2980.png;000000;;Ohio Wesleyan Battling Bishops|Ohio Wesleyan
+college-football;~ncaa/500/319.png;;;Oklahoma Baptist Bison|OK Baptist|Oklahoma Baptist
+college-football;~ncaa/500/354.png;000000;;Olivet Comets|Olivet
+college-football;~ncaa/500/359.png;000000;;Otterbein Cardinals|Otterbein
+college-football;~ncaa/500/2888.png;000000;;Ouachita Baptist Tigers|Ouachita Bapt|Ouachita Baptist
+college-football;~ncaa/500/2487.png;000000;;Pace Setters|Pace
+college-football;~ncaa/500/205.png;b4183a;ffffff;Pacific (OR) Boxers|Pacific (OR)
+college-football;~ncaa/500/2486.png;ffc423;000000;Pacific Lutheran Lutes|Pac Lutheran|Pacific Lutheran
+college-football;~ncaa/500/90.png;000000;;Pittsburg State Gorillas|Pittsburg St|Pittsburg State
+college-football;~ncaa/500/2972.png;054e39;000000;Plymouth State Panthers|Plymouth St|Plymouth State
+college-football;~ncaa/500/2923.png;00549a;f7941e;Pomona Pitzer Sagehens|Pomona Pitzer
+college-football;~ncaa/500/126086.png;;;Post Eagles|Post
+college-football;~ncaa/500/2508.png;680001;ffffff;Puget Sound Loggers|Puget Sound
+college-football;~ncaa/500/2825.png;000000;;Quincy Hawks|Quincy
+college-football;~ncaa/500/2516.png;fcdf12;000000;Randolph Macon Yellow Jackets|Randolph Macon
+college-football;~ncaa/500/29.png;751708;ffffff;Redlands Bulldogs|Redlands
+college-football;~ncaa/500/2528.png;000000;;Rensselaer Engineers|Rensselaer
+college-football;~ncaa/500/2519.png;000000;;Rhodes Lynx|Rhodes
+college-football;~ncaa/500/2891.png;000000;;Ripon Red Hawks|Ripon
+college-football;~ncaa/500/184.png;000000;;Rochester (NY) Yellow Jackets|Rochester (NY)
+college-football;~ncaa/500/2524.png;5a3f99;c4c6c8;Rockford Regents|Rockford
+college-football;~ncaa/500/86.png;800000;b3b2b1;Rose Hulman Fightin' Engineers|Rose Hulman
+college-football;~ncaa/500/2827.png;571b04;ffcf06;Rowan Profs|Rowan
+college-football;~ncaa/500/2782.png;000000;;SUNY Cortland Red Dragons|SUNY Cortland
+college-football;~ncaa/500/2951.png;000000;;SUNY Maritime Privateers|SUNY Maritime
+college-football;~ncaa/500/3110.png;000000;;SUNY Morrisville Mustangs|SUNY Morrisvle|SUNY Morrisville
+college-football;~ncaa/500/129.png;000000;;Saginaw Valley State Cardinals|Saginaw Valley|Saginaw Valley State
+college-football;~ncaa/500/2830.png;000000;;Saint Anselm Hawks|Saint Anselm
+college-football;~ncaa/500/2598.png;a20012;;Saint Francis Red Flash|Saint Francis
+college-football;~ncaa/500/2600.png;ce153e;7baed5;Saint John's (MN) Johnnies|St Johns (MN)|Saint John's (MN)
+college-football;~ncaa/500/2614.png;000000;;Saint Vincent Bearcats|Saint Vincent
+college-football;~ncaa/500/2532.png;8b0e04;fdb913;Salisbury Sea Gulls|Salisbury
+college-football;~ncaa/500/2776.png;000000;;Salve Regina Seahawks|Salve Regina
+college-football;~ncaa/500/2542.png;280298;f78f1e;Savannah State Tigers|Savannah St|Savannah State
+college-football;~ncaa/500/611.png;000000;;Seton Hill Griffins|Seton Hill
+college-football;~ncaa/500/2553.png;000000;;Sewanee Tigers|Sewanee
+college-football;~ncaa/500/2551.png;000000;;Shaw Bears|Shaw
+college-football;~ncaa/500/2828.png;000000;;Shenandoah Hornets|Shenandoah
+college-football;~ncaa/500/2974.png;000000;;Shepherd Rams|Shepherd
+college-football;~ncaa/500/2559.png;000000;;Shippensburg Raiders|Shippensburg
+college-football;~ncaa/500/2560.png;000000;;Shorter Hawks|Shorter
+college-football;~ncaa/500/2564.png;b20838;f0b310;Simpson (IA) Storm|Simpson (IA)
+college-football;~ncaa/500/2894.png;000000;;Sioux Falls Cougars|Sioux Falls
+college-football;~ncaa/500/215.png;000000;;Slippery Rock The Rock|Slippery Rock
+college-football;~ncaa/500/613.png;000000;;South Dakota Mines Hardrockers|SD Mines|South Dakota Mines
+college-football;~ncaa/500/199.png;000000;;Southeastern Oklahoma State Savage Storm|SE Oklahoma St|Southeastern Oklahoma State
+college-football;~ncaa/500/2568.png;000000;;Southern Arkansas Muleriders|S Arkansas|Southern Arkansas
+college-football;~ncaa/500/2583.png;000000;;Southern Connecticut State Owls|S Conn St|Southern Connecticut State
+college-football;~ncaa/500/200.png;000000;;Southern Nazarene Crimson Storm|S Nazarene|Southern Nazarene
+college-football;~ncaa/500/2584.png;;;Southern Oregon Raiders|S Oregon|Southern Oregon
+college-football;~ncaa/500/2896.png;000000;;Southern Virginia Knights|S Virginia|Southern Virginia
+college-football;~ncaa/500/2586.png;000000;;Southwest Baptist Bearcats|SW Baptist|Southwest Baptist
+college-football;~ncaa/500/2587.png;000000;;Southwest Minnesota State Mustangs|SW Minn St|Southwest Minnesota State
+college-football;~ncaa/500/2927.png;000000;;Southwestern Oklahoma State Bulldogs|SW Oklahoma St|Southwestern Oklahoma State
+college-football;~ncaa/500/2588.png;000000;ffcd00;Southwestern U Pirates|Southwestern|Southwestern U
+college-football;~ncaa/500/81.png;000000;;Springfield Pride|Springfield
+college-football;~ncaa/500/2591.png;000000;;St. Ambrose Fighting Bees|St Ambrose|St. Ambrose
+college-football;~ncaa/500/374.png;000000;;St. John Fisher Cardinals|St John Fisher|St. John Fisher
+college-football;~ncaa/500/2779.png;000000;;St. Lawrence Saints|St Lawrence|St. Lawrence
+college-football;~ncaa/500/2832.png;000000;;St. Norbert Green Knights|St Norbert|St. Norbert
+college-football;~ncaa/500/133.png;000000;d18c29;St. Olaf Oles|St Olaf|St. Olaf
+college-football;~ncaa/500/375.png;000000;;St. Scholastica Saints|St Scholastica|St. Scholastica
+college-football;~ncaa/500/471.png;005747;000000;Stevenson Mustangs|Stevenson
+college-football;~ncaa/500/2834.png;000000;;Sul Ross State Lobos|Sul Ross St|Sul Ross State
+college-football;~ncaa/500/216.png;6b1a31;fd6b0d;Susquehanna River Hawks|Susquehanna
+college-football;~ncaa/500/2658.png;000000;;Texas A&M-Kingsville Javelinas|TAMU-Kingsvlle|Texas A&M-Kingsville
+college-football;~ncaa/500/2639.png;fdbe10;000000;Texas Lutheran Bulldogs|Texas Lutheran
+college-football;~ncaa/500/2442.png;154c7d;fbbc20;The College of New Jersey Lions|College of NJ|The College of New Jersey
+college-football;~ncaa/500/2644.png;000000;;Thiel Tomcats|Thiel
+college-football;~ncaa/500/2838.png;000000;;Tiffin Dragons|Tiffin
+college-football;~ncaa/500/2651.png;000000;;Trine Thunder|Trine
+college-football;~ncaa/500/2977.png;032d58;fecd01;Trinity (CT) Bantams|Trinity (CT)
+college-football;~ncaa/500/386.png;000000;;Trinity (TX) Tigers|Trinity (TX)
+college-football;~ncaa/500/2654.png;000000;;Truman State Bulldogs|Truman St|Truman State
+college-football;~ncaa/500/112.png;3e8ede;c6beb6;Tufts Jumbos|Tufts
+college-football;~ncaa/500/2839.png;f2682a;000000;Tusculum Pioneers|Tusculum
+college-football;~ncaa/500/2657.png;000000;;Tuskegee Golden Tigers|Tuskegee
+college-football;~ncaa/500/379.png;000000;;UMass Dartmouth Corsairs|UMass Dartmth|UMass Dartmouth
+college-football;~ncaa/500/2882.png;000000;;UNC Pembroke Braves|UNC Pembroke
+college-football;~ncaa/500/110243.png;;;UT Permian Basin Falcons|UT Prmian Basn|UT Permian Basin
+college-football;~ncaa/500/2842.png;e30000;000000;UVA Wise Cavaliers|UVA Wise
+college-football;~ncaa/500/237.png;762334;000000;Union Garnet Chargers|Union
+college-football;~ncaa/500/559.png;000000;;University of Mary Marauders|UMary|University of Mary
+college-football;~ncaa/500/389.png;000000;;Upper Iowa Peacocks|Upper Iowa
+college-football;~ncaa/500/2667.png;98012e;fcb034;Ursinus Bears|Ursinus
+college-football;~ncaa/500/390.png;000000;;Utica Pioneers|Utica
+college-football;~ncaa/500/2673.png;dd1a32;000000;Valdosta State Blazers|Valdosta St|Valdosta State
+college-football;~ncaa/500/293.png;000000;;Vermont State Castleton Spartans|VTSU Castleton|Vermont State Castleton
+college-football;~ncaa/500/330.png;000000;;Virginia State Trojans|Virginia St|Virginia State
+college-football;~ncaa/500/2676.png;000000;;Virginia Union Panthers|Virginia Union
+college-football;~ncaa/500/2749.png;000000;;WPI Engineers|WPI
+college-football;~ncaa/500/2706.png;000000;;WVU Tech Golden Bears|WVU Tech
+college-football;~ncaa/500/89.png;000000;;Wabash Little Giants|Wabash
+college-football;~ncaa/500/2682.png;000000;;Walsh Cavaliers|Walsh
+college-football;~ncaa/500/2685.png;f5822b;000000;Wartburg Knights|Wartburg
+college-football;~ncaa/500/2687.png;000000;;Washburn Ichabods|Washburn
+college-football;~ncaa/500/2686.png;000000;;Washington & Jefferson Presidents|Wash & Jeff|Washington & Jefferson
+college-football;~ncaa/500/143.png;000000;;Washington St. Louis Bears|Wash St Louis|Washington St. Louis
+college-football;~ncaa/500/2688.png;000399;d8d8d8;Washington and Lee Generals|Wash and Lee|Washington and Lee
+college-football;~ncaa/500/131.png;000000;;Wayne State (MI) Warriors|Wayne St (MI)|Wayne State (MI)
+college-football;~ncaa/500/2844.png;000000;;Wayne State (NE) Wildcats|Wayne St (NE)|Wayne State (NE)
+college-football;~ncaa/500/2845.png;000000;;Waynesburg Yellow Jackets|Waynesburg
+college-football;~ncaa/500/336.png;d72121;000000;Wesleyan (CT) Cardinals|Wesleyan (CT)
+college-football;~ncaa/500/2695.png;d31d33;ffffff;West Alabama Tigers|West Alabama
+college-football;~ncaa/500/223.png;000000;;West Chester Golden Rams|West Chester
+college-football;~ncaa/500/110242.png;;;West Florida Argonauts|West Florida
+college-football;~ncaa/500/2699.png;000000;;West Liberty Hilltoppers|West Liberty
+college-football;~ncaa/500/2704.png;000000;;West Texas A&M Buffaloes|West Texas A&M
+college-football;~ncaa/500/2707.png;000000;;West Virginia State Yellow Jackets|W Virginia St|West Virginia State
+college-football;~ncaa/500/455.png;000000;;West Virginia Wesleyan Bobcats|WV Wesleyan|West Virginia Wesleyan
+college-football;~ncaa/500/2714.png;000000;;Western Colorado Mountaineers|W Colorado|Western Colorado
+college-football;~ncaa/500/2843.png;002857;ffffff;Western Connecticut State Wolves|WestConn|Western Connecticut State
+college-football;~ncaa/500/2702.png;000000;;Western New England Golden Bears|W New England|Western New England
+college-football;~ncaa/500/2703.png;000000;;Western New Mexico Mustangs|Western NM|Western New Mexico
+college-football;~ncaa/500/2848.png;000000;;Western Oregon Wolves|West Oregon|Western Oregon
+college-football;~ncaa/500/2909.png;1b509e;000000;Westfield State Owls|Westfield St|Westfield State
+college-football;~ncaa/500/433.png;06496f;ffffff;Westminster (MO) Blue Jays|Westminster MO|Westminster (MO)
+college-football;~ncaa/500/2849.png;000000;;Westminster (PA) Titans|Westminster PA|Westminster (PA)
+college-football;~ncaa/500/396.png;000000;;Wheaton (IL) Thunder|Wheaton (IL)
+college-football;~ncaa/500/112335.png;;;Wheeling Cardinals|Wheeling
+college-football;~ncaa/500/2850.png;4a217b;b29547;Whittier Poets|Whittier
+college-football;~ncaa/500/2721.png;930036;000000;Whitworth Pirates|Whitworth
+college-football;~ncaa/500/2725.png;0056ba;fdc743;Widener Pride|Widener
+college-football;~ncaa/500/398.png;002856;ffcd00;Wilkes Colonels|Wilkes
+college-football;~ncaa/500/2930.png;960a2c;ab9e76;Willamette Bearcats|Willamette
+college-football;~ncaa/500/2911.png;000000;;William Jewell Cardinals|William Jewell
+college-football;~ncaa/500/2970.png;000000;f57b21;William Paterson Pioneers|Wm Paterson|William Paterson
+college-football;~ncaa/500/2731.png;500082;ffbe0a;Williams Ephs|Williams
+college-football;~ncaa/500/2733.png;000000;;Wilmington (OH) Fightin' Quakers|Wilmington OH|Wilmington (OH)
+college-football;~ncaa/500/351.png;182441;c1b585;Wingate Bulldogs|Wingate
+college-football;~ncaa/500/2851.png;000000;;Winona State Warriors|Winona St|Winona State
+college-football;~ncaa/500/2736.png;bb0100;;Winston-Salem State Rams|Winston-Salem|Winston-Salem State
+college-football;~ncaa/500/2738.png;000000;;Wisconsin Eau Claire Blugolds|UW-Eau Claire|Wisconsin Eau Claire
+college-football;~ncaa/500/2740.png;000000;;Wisconsin La Crosse Eagles|UW-La Crosse|Wisconsin La Crosse
+college-football;~ncaa/500/2741.png;006241;000000;Wisconsin Lutheran Warriors|Wisc Lutheran|Wisconsin Lutheran
+college-football;~ncaa/500/271.png;000000;;Wisconsin Oshkosh Titans|UW-Oshkosh|Wisconsin Oshkosh
+college-football;~ncaa/500/272.png;000000;;Wisconsin Platteville Pioneers|UW-Platteville|Wisconsin Platteville
+college-football;~ncaa/500/2723.png;000000;;Wisconsin River Falls Falcons|UW-River Falls|Wisconsin River Falls
+college-football;~ncaa/500/2743.png;000000;;Wisconsin Stevens Point Pointers|UW-Stevens Pt|Wisconsin Stevens Point
+college-football;~ncaa/500/2744.png;000000;;Wisconsin Stout Blue Devils|UW-Stout|Wisconsin Stout
+college-football;~ncaa/500/2745.png;000000;;Wisconsin Whitewater Warhawks|UW-Whitewater|Wisconsin Whitewater
+college-football;~ncaa/500/2746.png;000000;;Wittenberg Tigers|Wittenberg
+college-football;~ncaa/500/2748.png;000000;;Wooster Fighting Scots|Wooster
+college-football;~ncaa/500/402.png;004b8e;ffc629;Worcester State Lancers|Worcester St|Worcester State

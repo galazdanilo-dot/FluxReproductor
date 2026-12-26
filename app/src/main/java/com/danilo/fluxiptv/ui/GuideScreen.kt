@@ -1,5 +1,8 @@
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.focusProperties
@@ -75,7 +78,7 @@ internal fun GuideDetail(vm: MainViewModel, s: Stream, p: Program, onDismiss: ()
                     Text("${s.name} · ${hhmm(p.start)} - ${hhmm(p.stop)}", color = FluxColors.Accent, fontSize = 13.sp)
                     if (live) Text(minutesLeft(p.stop), color = FluxColors.TextDim, fontSize = 12.sp)
                     if (canReplay) Text("↺ Disponible en repetición", color = FluxColors.Good, fontSize = 12.sp)
-                    if (hasRem) Text("🔔 Te avisaremos ${Reminders.LEAD_MIN} min antes", color = FluxColors.Good, fontSize = 12.sp)
+                    if (hasRem) Text("Te avisaremos ${Reminders.LEAD_MIN} min antes", color = FluxColors.Good, fontSize = 12.sp)
                     p.desc?.let {
                         Spacer(Modifier.height(10.dp))
                         Text(it, color = FluxColors.Text, fontSize = 14.sp)
@@ -88,7 +91,7 @@ internal fun GuideDetail(vm: MainViewModel, s: Stream, p: Program, onDismiss: ()
                     if (future) TvButton(onClick = {
                         askNotif()
                         Reminders.toggle(ctx, Reminder(s.playlistId, s.streamId, s.categoryId, p.start, p.title, s.name))
-                    }) { Text(if (hasRem) "Quitar aviso" else "🔔 Recordarme") }
+                    }) { com.danilo.fluxiptv.ui.moderna.IconText(if (hasRem) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsNone, if (hasRem) "Quitar aviso" else "Recordarme") }
                     if (canReplay) TvButton(onClick = { onDismiss(); replay(s, p) }) {
                         Text(if (live) "Ver desde el inicio" else "Ver repetición")
                     }

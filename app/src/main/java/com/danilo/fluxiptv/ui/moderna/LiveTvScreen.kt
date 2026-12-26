@@ -2,6 +2,8 @@ package com.danilo.fluxiptv.ui.moderna
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +58,9 @@ import com.danilo.fluxiptv.ui.Perf
 import com.danilo.fluxiptv.ui.PreviewPlayer
 import com.danilo.fluxiptv.ui.ProgressLine
 import com.danilo.fluxiptv.ui.TvButton
-import com.danilo.fluxiptv.ui.cleanCategoryName
+import com.danilo.fluxiptv.ui.ChannelTags
+import com.danilo.fluxiptv.ui.FocusBox
+import com.danilo.fluxiptv.ui.channelParts
 import com.danilo.fluxiptv.ui.hhmm
 import com.danilo.fluxiptv.ui.isWide
 import com.danilo.fluxiptv.ui.minutesLeft
@@ -84,6 +88,16 @@ object LiveTv {
         return cur to next
     }
 
+    /** Lo que viene después de [cur] (sin repetir horas: algunas guías traen el mismo programa dos veces) */
+    fun later(schedule: List<Program>, cur: Program?, t: Long, n: Int): List<Program> =
+        schedule.filter { it.start >= (cur?.stop ?: t) }.distinctBy { it.start }.sortedBy { it.start }.take(n)
+
+    /** Número de canales de cada categoría, de Todos (sin las categorías ocultas) y de Favoritos */
+    fun counts(byCat: Map<String, Int>, hiddenByCat: Map<String, Int>, hiddenCats: Set<String>, favorites: Int): Map<String, Int> {
+        val seen = byCat.mapValues { (c, n) -> (n - (hiddenByCat[c] ?: 0)).coerceAtLeast(0) }
+        return seen + mapOf(VirtualCat.ALL to seen.filterKeys { it !in hiddenCats }.values.sum(), VirtualCat.FAV to favorites)
+    }
+
     /** Relleno de horas («Programación exclusiva 24/7»): el tiempo que queda no dice nada */
     fun isFiller(p: Program): Boolean = p.stop - p.start > 6 * 3_600_000L
 
@@ -91,8 +105,8 @@ object LiveTv {
 }
 
 /**
- * TV en vivo: categorías a la izquierda, arriba el canal enfocado (vista previa o logo grande) y abajo la
- * guía en cuadrícula o la lista de canales. Mantener OK en un canal abre Favorito / Multi-vista.
+ * TV en vivo (26/12/2026, tres columnas): categorías, canales con lo que dan ahora y, a la derecha, el canal
+ * enfocado (vista previa o logo grande) con lo que sigue. En Guía, el canal va arriba de la cuadrícula. Mantener OK en un canal abre Favorito / Multi-vista.
  * En el celular: categorías como botones, el canal en una tarjeta y debajo la lista o la guía.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -130,11 +144,13 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
     // la vista previa usa otra conexión: se apaga mientras se revisan canales
     val preview = settings.preview && scan?.running != true
 
-    val bottom: @Composable (Modifier) -> Unit = { m ->
+    val counts by b.counts.collectAsState()
+    val bottom: @Composable (Modifier, Boolean) -> Unit = { m, columns ->
         if (guide) GuideGrid(vm, streams, m, play, replay, onProgram = { s, p -> detail = s to p },
             onFocusChannel = if (wide) focus else null, onChannelLong = { menu = it })
         else ChannelList(streams, favIds, now, play, onFav = { menu = it }, modifier = m, onFocus = if (wide) focus else null,
-            scan = scan?.takeIf { it.catId == selected }, compact = wide)
+            scan = scan?.takeIf { it.catId == selected },
+            row = if (columns) { s, nav -> LiveRow(s, s.streamId in favIds, s.epgId?.let { now[it] }, nav, { play(s) }, { menu = s }) { focus(s) } } else null)
     }
 
     // al cambiar de categoría, la cabecera no se queda con un canal que ya no está en la lista
@@ -152,16 +168,25 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
                 .focusGroup(),
         ) {
             val panel = RoundedCornerShape(18.dp)
-            Box(Modifier.width(230.dp).fillMaxHeight().clip(panel).background(if (Perf.lite) Color(0xFF161C26) else ModernColors.Surface)) {
+            Box(Modifier.width(204.dp).fillMaxHeight().clip(panel).background(Neon.Panel).border(1.dp, Neon.Line, panel)) {
                 // sin dar la vuelta: ↑ en la primera categoría sube a Guía · Lista
                 androidx.compose.runtime.DisposableEffect(Unit) { LiveFocus.attached = true; onDispose { LiveFocus.attached = false } }
-                CategoryColumn(allCats, selected, Modifier.fillMaxWidth().focusRequester(LiveFocus.categories), onFocusSelect = { b.selectIfOpen(it) }, wrap = false) { b.select(it) }
+                CategoryColumn(allCats, selected, Modifier.fillMaxWidth().focusRequester(LiveFocus.categories), onFocusSelect = { b.selectIfOpen(it) }, wrap = false, counts = counts) { b.select(it) }
             }
             Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                ChannelHeader(vm, streams?.firstOrNull(), preview, Modifier.fillMaxWidth().height(110.dp))
-                Spacer(Modifier.height(2.dp))
-                bottom(Modifier.weight(1f).fillMaxWidth())
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                // en una tablet angosta no caben tres columnas: el canal sigue arriba
+                if (!guide && maxWidth >= 560.dp) Row(Modifier.fillMaxSize()) {
+                    bottom(Modifier.weight(1f), true)
+                    if (streams?.isEmpty() != true) {
+                        Spacer(Modifier.width(12.dp))
+                        ChannelSide(vm, streams?.firstOrNull(), preview, Modifier.width(288.dp).fillMaxHeight())
+                    }
+                } else Column(Modifier.fillMaxSize()) {
+                    ChannelHeader(vm, streams?.firstOrNull(), preview, Modifier.fillMaxWidth().height(110.dp))
+                    Spacer(Modifier.height(2.dp))
+                    bottom(Modifier.weight(1f).fillMaxWidth(), false)
+                }
             }
         }
     } else {
@@ -169,7 +194,7 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
             CategoryChips(allCats, selected) { b.select(it) }
             ChannelCard(vm, streams?.firstOrNull(), Modifier.padding(horizontal = 14.dp).fillMaxWidth())
             Spacer(Modifier.height(6.dp))
-            bottom(Modifier.weight(1f).fillMaxWidth())
+            bottom(Modifier.weight(1f).fillMaxWidth(), false)
         }
     }
 
@@ -220,6 +245,105 @@ private fun rememberShownChannel(vm: MainViewModel, first: Stream?): Stream? {
     val shown by produceState(focused, focused) { kotlinx.coroutines.delay(200); value = focused }
     return shown ?: first
 }
+
+private val RowBox = RoundedCornerShape(12.dp)
+
+/** Canal en la columna del medio: logo, nombre, lo que dan ahora y cuánto lleva */
+@Composable
+private fun LiveRow(s: Stream, fav: Boolean, prog: Program?, modifier: Modifier, onPlay: () -> Unit, onMenu: () -> Unit, onFocus: () -> Unit) {
+    val parts = remember(s.name) { channelParts(s.name) }
+    FocusBox(onClick = onPlay, onLongClick = onMenu, shape = RowBox, onFocus = onFocus, modifier = modifier.fillMaxWidth()) { focused ->
+        Row(Modifier.height(56.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Logo(s.logo, Modifier.size(width = 58.dp, height = 38.dp), fallback = s.name)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(parts.title, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                        // los partidos («12:00 · Spurs vs. Knicks») no caben en una línea: usan la de la guía si está libre
+                        lineHeight = 19.sp, maxLines = if (prog == null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (fav) Text("  ★", color = Neon.Cyan, fontSize = 13.sp)
+                    if (parts.flag != null || parts.quality != null) { Spacer(Modifier.width(8.dp)); ChannelTags(parts) }
+                }
+                if (prog != null) Text(prog.title, color = if (focused) Color.White else ModernColors.TextDim, fontFamily = ModernFonts.Inter,
+                    fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.width(42.dp), horizontalAlignment = Alignment.End) {
+                Text(s.num.toString(), color = if (focused) Neon.Cyan else ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, maxLines = 1)
+                // sin barra en el relleno de 24 h (no dice nada)
+                if (prog != null && !LiveTv.isFiller(prog)) {
+                    Spacer(Modifier.height(6.dp))
+                    ProgressLine(LiveTv.progress(prog, System.currentTimeMillis()))
+                }
+            }
+        }
+    }
+}
+
+/** Columna de la derecha: el canal enfocado, lo que da ahora y lo que viene después */
+@Composable
+private fun ChannelSide(vm: MainViewModel, first: Stream?, preview: Boolean, modifier: Modifier) {
+    val ch = rememberShownChannel(vm, first)
+    val all by vm.focusedSchedule.collectAsState()
+    val now by vm.nowPlaying.collectAsState()
+    val t by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(20_000); value = System.currentTimeMillis() } }
+    val panel = RoundedCornerShape(18.dp)
+    Column(modifier.clip(panel).background(Neon.Panel).border(1.dp, Neon.Line, panel)) {
+        if (preview) PreviewPlayer(vm, ch)
+        else Box(Modifier.fillMaxWidth().height(126.dp).background(Neon.Soft), contentAlignment = Alignment.Center) {
+            if (ch != null) Logo(ch.logo, Modifier.size(width = 136.dp, height = 84.dp), fallback = ch.name)
+        }
+        if (ch == null) return@Column
+        val parts = remember(ch.name) { channelParts(ch.name) }
+        // la guía llega un momento después que el canal: la del canal anterior no se muestra
+        val schedule = all.filter { it.channelEpgId == ch.epgId }
+        val (cur, _) = LiveTv.nowNext(schedule, ch.epgId?.let { now[it] }, t)
+        val later = LiveTv.later(schedule, cur, t, 5)
+        // «sin guía» solo cuando ya se buscó
+        val searched by produceState(ch.epgId == null, ch.streamId) { value = ch.epgId == null; if (!value) { kotlinx.coroutines.delay(900); value = true } }
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(parts.title, color = if (cur == null) Color.White else Neon.Cyan, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
+                    fontSize = if (cur == null) 19.sp else 13.sp, lineHeight = 24.sp, maxLines = if (cur == null) 4 else 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                ChannelTags(parts)
+            }
+            if (cur != null) {
+                Text(cur.title, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                if (!LiveTv.isFiller(cur)) {
+                    ProgressLine(LiveTv.progress(cur, t), Modifier.padding(top = 8.dp))
+                    Side("${hhmm(cur.start)} a ${hhmm(cur.stop)} · ${minutesLeft(cur.stop)}", Modifier.padding(top = 6.dp))
+                }
+                cur.desc?.takeIf { it.isNotBlank() }?.let { Side(it.trim(), Modifier.padding(top = 8.dp), lines = 3) }
+            } else if (searched) Side("Sin guía de programación", Modifier.padding(top = 4.dp))
+            if (later.isNotEmpty()) {
+                Text("A continuación", color = Neon.Cyan, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+                // solo los que caben enteros
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val line = with(androidx.compose.ui.platform.LocalDensity.current) { 18.sp.toDp() } + 6.dp
+                    val fit = (maxHeight / line).toInt()
+                    Column {
+                        later.take(fit).forEach { p ->
+                            Row(Modifier.padding(top = 6.dp)) {
+                                Side(hhmm(p.start), Modifier.width(48.dp))
+                                Text(p.title, color = Color.White, fontFamily = ModernFonts.Inter, fontSize = 13.sp, lineHeight = 18.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Side(text: String, modifier: Modifier = Modifier, lines: Int = 1) =
+    Text(text, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 13.sp, lineHeight = 18.sp, maxLines = lines,
+        overflow = TextOverflow.Ellipsis, modifier = modifier)
 
 @Composable
 private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, modifier: Modifier) {

@@ -40,6 +40,19 @@ object MatchArt {
         return c
     }
 
+    /** Color propio para un equipo sin colores conocidos: siempre el mismo para el mismo nombre, oscuro (el texto va en blanco) */
+    fun nameColor(name: String): Int {
+        val hue = Math.floorMod(name.trim().lowercase().hashCode() * 31, 360) / 60.0
+        val v = 0.42; val c = v * 0.55; val m = v - c
+        val x = c * (1 - kotlin.math.abs(hue % 2 - 1))
+        val (r, g, b) = when (hue.toInt()) {
+            0 -> Triple(c, x, 0.0); 1 -> Triple(x, c, 0.0); 2 -> Triple(0.0, c, x)
+            3 -> Triple(0.0, x, c); 4 -> Triple(x, 0.0, c); else -> Triple(c, 0.0, x)
+        }
+        fun ch(q: Double) = ((q + m) * 255).toInt()
+        return (0xFF shl 24) or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
+    }
+
     /** "Colo Colo" → "CC", "Huachipato" → "HU" */
     fun initials(name: String): String {
         val w = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() && it.first().isLetterOrDigit() }

@@ -174,7 +174,7 @@ internal fun PlayerActivity.updateTsInfo(t: Timeshift) {
     val lag = liveLagSec
     val back = t.availableSeconds()
     tsInfo = buildString {
-        append(if (tsPaused) "⏸ En pausa" else if (lag >= 5) "▶ En diferido" else "● En vivo")
+        append(if (tsPaused) "En pausa" else if (lag >= 5) "En diferido" else "● En vivo")
         if (lag >= 5) append(" · −${PlayerActivity.fmt(lag * 1000L)}")
         append(" · guardado: ${back / 60} min")
     }

@@ -145,6 +145,13 @@ interface LibraryDao {
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = 'episode' AND categoryId = :seriesId ORDER BY sortOrder")
     suspend fun episodesOf(p: Long, seriesId: String): List<Stream>
 
+    /** Cuántos hay en cada categoría (lo responde el índice, sin leer los canales) */
+    @Query("SELECT categoryId, COUNT(*) AS n FROM streams WHERE playlistId = :p AND kind = :kind GROUP BY categoryId")
+    fun observeCategoryCounts(p: Long, kind: String): Flow<List<CategoryCount>>
+
+    @Query("SELECT categoryId FROM streams WHERE playlistId = :p AND kind = :kind AND streamId IN (:ids)")
+    suspend fun categoryIdsOf(p: Long, kind: String, ids: List<String>): List<String>
+
     @Query("SELECT COUNT(*) FROM streams WHERE playlistId = :p")
     suspend fun countStreams(p: Long): Int
 
@@ -350,6 +357,8 @@ interface ProgressDao {
 
 /** Avance de un título (consulta liviana) */
 data class KeyPos(val key: String, val positionMs: Long, val durationMs: Long)
+
+data class CategoryCount(val categoryId: String, val n: Int)
 
 /** id y nombre de un título (consulta liviana) */
 data class StreamName(val streamId: String, val name: String)

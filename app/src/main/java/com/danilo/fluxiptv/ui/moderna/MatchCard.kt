@@ -34,11 +34,24 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.danilo.fluxiptv.data.Leagues
 import com.danilo.fluxiptv.data.MatchArt
+import com.danilo.fluxiptv.data.TeamCrests
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import com.danilo.fluxiptv.ui.FocusBox
 import com.danilo.fluxiptv.ui.Perf
 import com.danilo.fluxiptv.ui.hhmm
 
-private val Neutral = Color(0xFF26303A)
+/** Escudo y colores de la lista de la app cuando el partido no los trae */
+@Composable
+internal fun rememberCrests(game: Leagues.Game?, home: String, away: String): Pair<TeamCrests.Team?, TeamCrests.Team?> {
+    if (game?.homeLogo != null && game.awayLogo != null) return null to null
+    val ctx = LocalContext.current
+    val idx = TeamCrests.index
+    if (idx == null) androidx.compose.runtime.LaunchedEffect(Unit) { TeamCrests.load(ctx.applicationContext) }
+    return remember(idx, game?.id, home, away) {
+        idx?.pair(game?.home.orEmpty() + home, game?.away.orEmpty() + away) ?: (null to null)
+    }
+}
 
 /** Nombre corto del equipo ("U Católica"), salvo siglas de 3 letras ("ROS"): ahí el nombre completo */
 internal fun shortName(names: List<String>): String = names.getOrNull(1)?.takeIf { it.length > 3 } ?: names.first()
@@ -71,10 +84,13 @@ fun MatchCard(
     val sides = remember(title) { com.danilo.fluxiptv.data.Agenda.matchSides(title) }
     val homeName = game?.home?.let { shortName(it) } ?: sides?.getOrNull(0)?.trim() ?: title
     val awayName = game?.away?.let { shortName(it) } ?: sides?.getOrNull(1)?.trim().orEmpty()
-    val bg = remember(game?.id) {
-        val h = MatchArt.cardColor(game?.homeColor, game?.homeAlt)?.let { Color(it) } ?: Neutral
-        val a = MatchArt.cardColor(game?.awayColor, game?.awayAlt)?.let { Color(it) } ?: Neutral
-        Brush.horizontalGradient(listOf(h, a))
+    val (hc, ac) = rememberCrests(game, homeName, awayName)
+    val bg = remember(game?.id, homeName, awayName, hc, ac) {
+        val h = MatchArt.cardColor(game?.homeColor ?: hc?.color, game?.homeAlt ?: hc?.alt) ?: MatchArt.nameColor(homeName)
+        val a = MatchArt.cardColor(game?.awayColor ?: ac?.color, game?.awayAlt ?: ac?.alt) ?: MatchArt.nameColor(awayName.ifBlank { homeName })
+        // un poco apagados: el rojo y el azul puros encandilan en la tele
+        fun tone(c: Int) = androidx.compose.ui.graphics.lerp(Color(c), Neon.Panel, 0.32f)
+        Brush.horizontalGradient(listOf(tone(h), tone(a)))
     }
     val center = when {
         game != null && (game.live || game.done) && game.scoreHome != null && game.scoreAway != null -> "${game.scoreHome} – ${game.scoreAway}"
@@ -84,22 +100,25 @@ fun MatchCard(
     FocusBox(onClick = onClick, onLongClick = onLongClick, shape = shape, scaleOnFocus = 1.08f, modifier = modifier.width(280.dp).height(140.dp)) { focused ->
         Box(
             // el borde blanco del foco lo pone FocusBox (por fuera de la tarjeta)
-            Modifier.fillMaxSize().clip(shape).background(bg).then(if (dim && !focused) Modifier.alpha(0.55f) else Modifier)
+            Modifier.fillMaxSize().clip(shape)
         ) {
+            // en su propia caja: puesto en la de afuera, al tomar el foco dejaba de dibujarse y la tarjeta quedaba gris
+            Box(Modifier.fillMaxSize().background(bg))
             // velo oscuro abajo para que el texto se lea sobre cualquier color
             if (!Perf.lite) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x00000000), Color(0x66000000)))))
-            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxSize().alpha(if (dim && !focused) 0.55f else 1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 // arriba: logo de la liga y "EN DIRECTO" (en su propia franja, sin tapar los escudos)
                 Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                     Leagues.leagueLogo(game?.league)?.let { Logo(it, Modifier.size(22.dp)) }
                     Spacer(Modifier.weight(1f))
-                    if (mark != null) Text(mark, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    if (mark == "🔔") androidx.compose.material3.Icon(Icons.Filled.Notifications, "Con aviso", tint = Color.White, modifier = Modifier.size(20.dp))
+                    else if (mark != null) Text(mark, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     else if (replay) ReplayPill()
                     else if (live) LivePill()
                 }
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Crest(game?.homeLogo, homeName)
+                    Crest(game?.homeLogo ?: hc?.logo, homeName)
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (dateLabel != null && !bigCenter) Text(dateLabel, color = Color(0xCCFFFFFF), fontFamily = ModernFonts.Inter,
                             fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
@@ -115,7 +134,7 @@ fun MatchCard(
                             fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
                             lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 1)
                     }
-                    Crest(game?.awayLogo, awayName)
+                    if (awayName.isNotBlank()) Crest(game?.awayLogo ?: ac?.logo, awayName)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth()) {

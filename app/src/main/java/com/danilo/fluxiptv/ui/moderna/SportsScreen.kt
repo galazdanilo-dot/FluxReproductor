@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,7 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +104,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(day, active?.id, sync.epgRunning, webVer, order, hidden, onlyMine, teams, kind) {
         rows = null
+        var next: List<SportsBoard.Row>? = null
         while (true) {
             val round = System.currentTimeMillis()
             // partidos de la página de ligas que ESPN no trae (Primera B): con su propia fila
@@ -113,7 +117,17 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                 val g = Leagues.addMissing(g0, Leagues.chileGames(from, to).filter { it.start in from until to })
                 return g + com.danilo.fluxiptv.data.FotMobScores.enrich(Leagues.webGames(web, from, to, g))
             }
-            val built: List<SportsBoard.Row> = when (day) {
+            // un día de los que vienen, en una fila (null = sin partidos)
+            suspend fun nextDay(d: Int, max: Int = 60): SportsBoard.Row? {
+                val games = withWeb(Leagues.allGames(dayStart(d), dayStart(d + 1)), dayStart(d), dayStart(d + 1))
+                val items = vm.agendaShared(d, 10 * 60_000L)
+                val cards = mineKind(SportsBoard.pair(items, games)).filter { c ->
+                    val g = c.game
+                    mine(c.title) || (!onlyMine && (g == null || (g.league ?: "?") !in hidden))
+                }.sortedWith(compareBy({ c -> upcomingRank(c, order) }, { it.start }))
+                return if (cards.isEmpty()) null else SportsBoard.Row("d$d", dayLabel(dayStart(d) + 12 * 3_600_000L), null, cards.take(max))
+            }
+            val base: List<SportsBoard.Row> = when (day) {
                 SportsDay.YESTERDAY -> {
                     val games = withWeb(Leagues.allGames(dayStart(-1), dayStart(0)), dayStart(-1), dayStart(0))
                     SportsBoard.rows(mineKind(SportsBoard.pair(emptyList(), games)), order, hidden, mine, onlyMine)
@@ -133,16 +147,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                 SportsDay.UPCOMING -> kotlinx.coroutines.coroutineScope {
                     val t0 = android.os.SystemClock.elapsedRealtime()
                     val jobs = (1..6).map { d ->
-                        async {
-                            val games = withWeb(Leagues.allGames(dayStart(d), dayStart(d + 1)), dayStart(d), dayStart(d + 1))
-                            val items = vm.agendaShared(d, 10 * 60_000L)
-                            val cards = mineKind(SportsBoard.pair(items, games)).filter { c ->
-                                val g = c.game
-                                mine(c.title) || (!onlyMine && (g == null || (g.league ?: "?") !in hidden))
-                            }.sortedWith(compareBy({ c -> upcomingRank(c, order) }, { it.start }))
-                            if (cards.isEmpty()) null
-                            else SportsBoard.Row("d$d", dayLabel(dayStart(d) + 12 * 3_600_000L), null, cards.take(60))
-                        }
+                        async { nextDay(d) }
                     }
                     val done = ArrayList<SportsBoard.Row>()
                     val memo0 = vm.sportsChannels.get()
@@ -154,6 +159,17 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                     done
                 }
             }
+            // hoy con pocos partidos: debajo, los de los próximos días (los de hoy se ven mientras tanto)
+            if (day == SportsDay.TODAY && next == null) {
+                val room = SportsBoard.roomForNext(base)
+                if (room > 0) {
+                    if (base.isNotEmpty()) rows = base
+                    val more = ArrayList<SportsBoard.Row>()
+                    for (d in 1..3) if (more.size < room) nextDay(d, max = 20)?.let { more += it.copy(title = "Próximos · ${it.title}") }
+                    next = more
+                }
+            }
+            val built = base + next.orEmpty()
             // lo que ya se había encontrado en las otras listas sale al tiro (antes: «sin canal» al volver)
             val memo = vm.sportsChannels.get()
             rows = if (memo.isEmpty()) built else built.map { r -> r.copy(cards = SportsBoard.merge(r.cards, memo)) }
@@ -218,7 +234,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
             if (futbol) Pill(if (onlyMine) "Mis equipos ⌄" else "Todos los partidos ⌄", onlyMine) { SportsPrefs.setOnlyMine(ctx, !onlyMine) }
             if (day == SportsDay.TODAY) {
                 Spacer(Modifier.width(8.dp))
-                Pill(if (mosaic) "✕ Cancelar mosaico" else "🔲 Mosaico", mosaic) { mosaic = !mosaic; picked.clear() }
+                Pill(if (mosaic) "Cancelar mosaico" else "Mosaico", mosaic, if (mosaic) Icons.Outlined.Close else Icons.Outlined.GridView) { mosaic = !mosaic; picked.clear() }
                 if (mosaic && picked.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Pill("▶ Ver ${picked.size} juntos", true) {
@@ -234,10 +250,13 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
         }
         val list = rows
         when {
-            list == null -> Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = ModernColors.Accent, strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Buscando partidos…", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter)
+            list == null -> Column(Modifier.padding(start = 24.dp, top = 6.dp)) {
+                Text("BUSCANDO PARTIDOS…", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter,
+                    fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp)
+                repeat(2) {
+                    Spacer(Modifier.height(16.dp))
+                    SkeletonRow(280.dp, 140.dp, gap = 16.dp, count = 4, shape = RoundedCornerShape(18.dp))
+                }
             }
             list.isEmpty() -> Text(
                 if (onlyMine) "Tus equipos no juegan estos días. Agrégalos o cámbialos en Gestionar."
@@ -300,7 +319,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
 
 /** Botón píldora de la barra de Deportes (lleno con el foco; celeste tenue si está elegido) */
 @Composable
-internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Pill(text: String, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f) { focused ->
         Box(
@@ -312,8 +331,11 @@ internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
                 }
             ).padding(horizontal = 18.dp, vertical = 9.dp)
         ) {
-            Text(text, color = if (focused) ModernColors.OnFocused else if (selected) Neon.Cyan else Color.White, fontFamily = ModernFonts.Inter,
-                fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            val fg = if (focused) ModernColors.OnFocused else if (selected) Neon.Cyan else Color.White
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) { androidx.compose.material3.Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)) }
+                Text(text, color = fg, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
         }
     }
 }

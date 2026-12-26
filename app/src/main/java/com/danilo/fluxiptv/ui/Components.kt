@@ -499,6 +499,41 @@ fun Monogram(name: String, modifier: Modifier = Modifier) {
 fun cleanCategoryName(name: String): String =
     name.replace(com.danilo.fluxiptv.data.Rx.categoryAdorn, "").ifBlank { name }
 
+private val catSpreadRx = Regex("(?<!\\S)\\p{L}(?: [\\p{L}\\p{N}]){2,}(?!\\S)")
+private val catGapRx = Regex("\\s{2,}")
+private val catEdgeRx = Regex("^[^\\p{L}\\p{N}#(]+|[^\\p{L}\\p{N})+!?]+$")
+private val catPipeRx = Regex("\\s*\\|\\s*")
+private val catWordRx = Regex("[\\p{L}\\p{N}]+")
+private val catSmall = setOf("DE", "DEL", "LA", "LAS", "LOS", "EL", "Y", "E", "EN", "CON", "PARA", "POR", "AL", "A", "OF", "THE", "AND")
+private val catAcronyms = setOf(
+    "TV", "HD", "FHD", "UHD", "SD", "PPV", "VIP", "USA", "UK", "UFC", "WWE", "AEW", "NBA", "MLB", "NHL", "ATP", "WTA", "HBO", "ESPN",
+    "UEFA", "FIFA", "IPTV", "EEUU", "CDMX", "VOD", "ABC", "FM", "AM", "LATV", "UCL", "II", "III",
+)
+private val catMemo = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+/**
+ * Categoría como se lee en pantalla: «✨ E V E N T O S   D E P O R T I V O S ✨» → «Eventos Deportivos»,
+ * «NOTICIAS DE CHILE» → «Noticias de Chile». Las siglas y los nombres ya bien escritos quedan igual.
+ * Solo para mostrar: para comparar categorías se sigue usando [cleanCategoryName].
+ */
+fun displayCategoryName(name: String): String = catMemo.getOrPut(name) {
+    if (name.startsWith("🔓 ")) return@getOrPut "🔓 " + displayCategoryName(name.removePrefix("🔓 "))
+    // letras «de fantasía» (𝐂𝐈𝐍𝐄, ᴴᴰ) y espacios raros → normales
+    var n = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC)
+    n = n.trim().replace(catEdgeRx, "")
+    n = catSpreadRx.replace(n) { it.value.replace(" ", "") }
+    n = n.replace(catGapRx, " ").replace(catPipeRx, " | ").trim()
+    if (n.isEmpty()) return@getOrPut name
+    if (n.any { it.isLowerCase() }) n else catWordRx.replace(n) { m ->
+        val w = m.value
+        when {
+            w in catSmall && m.range.first > 0 -> w.lowercase()
+            w in catAcronyms || w in countryFlags && w.length < 4 || w.any { it.isDigit() } || w.none { it in "AEIOUÁÉÍÓÚÜY" } -> w
+            else -> w.take(1) + w.drop(1).lowercase()
+        }
+    }
+}
+
 /** Nombre de canal para mostrar en grande: sin emojis ni adornos al principio/final ("⚽ ▶️ TNT…" -> "TNT…") */
 /** Nombre de canal separado: título limpio, país (código) y calidad que traía escrita */
 data class ChannelParts(val title: String, val country: String?, val quality: String?) {
@@ -515,7 +550,9 @@ private val chanPrefixRx = Regex("^\\s*([A-Za-z]{2,5})\\s*[|:]\\s*")
 private val chanQualityRx = Regex("(?i)[\\s*]*\\b(4K|UHD|FHD|HD|HQ|SD|LQ|H265|HEVC|1080P?|720P?)\\b[\\s*]*$")
 private val chanOptionRx = Regex("(?i)[\\s|*-]*\\bop\\s*(\\d+)\\s*$")
 private val chanSuffixCountryRx = Regex("\\s+([A-Z]{2,3}|CHILE)$")
-private val chanEdgeJunk = charArrayOf(' ', '*', '|', '-', ':', '.', '_')
+// «12:00 ◘ Spurs vs. Knicks ◘ NBA»: separadores que la letra de la TV no tiene (salía un cuadrito)
+private val chanBlockRx = Regex("\\s*[◘◙▪▫◼◻]+\\s*")
+private val chanEdgeJunk = charArrayOf('·', ' ', '*', '|', '-', ':', '.', '_')
 private val chanPartsMemo = object : LinkedHashMap<String, ChannelParts>(256, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChannelParts>?) = size > 3_000
 }
@@ -525,7 +562,7 @@ private val chanPartsMemo = object : LinkedHashMap<String, ChannelParts>(256, 0.
  * queda en el título tal cual (p. ej. "24 HORAS | 31 MINUTOS").
  */
 fun channelParts(name: String): ChannelParts = synchronized(chanPartsMemo) { chanPartsMemo[name] } ?: run {
-    var n = name.trim()
+    var n = name.replace(chanBlockRx, " · ").trim()
     var country: String? = null
     chanPrefixRx.find(n)?.let { m ->
         val c = m.groupValues[1].uppercase()
@@ -561,7 +598,7 @@ fun ChannelTags(p: ChannelParts, big: Boolean = false, showQuality: Boolean = tr
             if (p.flag != null) androidx.compose.foundation.layout.Spacer(Modifier.width(if (big) 8.dp else 5.dp))
             val strong = q == "4K" || q == "FHD"
             Text(
-                q, color = if (strong) FluxColors.Bg else Color.White, fontSize = fs, fontWeight = FontWeight.Bold, maxLines = 1,
+                q, color = if (strong) FluxColors.Bg else Color.White, fontSize = fs, lineHeight = fs * 1.35f, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.background(if (strong) Color.White else Color(0x33FFFFFF), RoundedCornerShape(5.dp))
                     .padding(horizontal = if (big) 8.dp else 5.dp, vertical = 1.dp),
             )

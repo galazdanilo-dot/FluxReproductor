@@ -2243,6 +2243,7 @@ class PlayerActivity : ComponentActivity() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val (rp, rs) = app.repo.resolve(playlist, st)
                     val cat = app.repo.library.categoriesOf(rp.id, rs.kind).firstOrNull { it.categoryId == rs.categoryId }?.name
+                        ?.let { com.danilo.fluxiptv.ui.displayCategoryName(it) }
                     PlayerLook.sourceLabel(rp.name, cat)
                 }
             }.getOrNull()
@@ -2627,8 +2628,8 @@ class PlayerActivity : ComponentActivity() {
         p.seekTo(p.currentPosition + 85_000)
         introSkipped = true
         introVisible = false
-        status = "⏭ Intro saltada"
-        lifecycleScope.launch { delay(1200); if (status == "⏭ Intro saltada") status = null }
+        status = "Intro saltada"
+        lifecycleScope.launch { delay(1200); if (status == "Intro saltada") status = null }
     }
 
     internal val nextEpisodeTitle: String? get() = items.getOrNull(index + 1)?.title
@@ -2668,8 +2669,8 @@ class PlayerActivity : ComponentActivity() {
             title = prog?.title ?: s.name, start = now, end = (prog?.stop ?: (now + 60 * 60_000L)) + 2 * 60_000L,
         )
         com.danilo.fluxiptv.data.Recorder.schedule(this, job)
-        status = "⏺ Grabando hasta las ${com.danilo.fluxiptv.ui.hhmm(job.end)}"
-        lifecycleScope.launch { delay(2500); if (status?.startsWith("⏺") == true) status = null }
+        status = "Grabando hasta las ${com.danilo.fluxiptv.ui.hhmm(job.end)}"
+        lifecycleScope.launch { delay(2500); if (status?.startsWith("Grabando hasta") == true) status = null }
     }
 
     /** Panel propio de audio y subtítulos (se maneja bien con el control remoto) */

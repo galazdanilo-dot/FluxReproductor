@@ -1,6 +1,9 @@
 package com.danilo.fluxiptv.ui.moderna
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +27,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +81,33 @@ object DetailModel {
             last < 0 -> all.first()
             progress["ep:${all[last].id}"] == 1f -> all.getOrNull(last + 1) ?: all[last]
             else -> all[last]
+        }
+    }
+
+    private val epMark = Regex("(?i)^.*?(?:S\\d{1,2}\\s*E\\d{1,4}|\\b\\d{1,2}x\\d{2,3}\\b)")
+    private val epPlain = Regex("(?i)^(episodio|episode|cap[ií]tulo|cap\\.?|ep\\.?)\\s*\\d+$")
+    private val epEdges = charArrayOf(' ', '-', '–', ':', '·', '.', '|')
+
+    /** «Episodio 3»: no es un nombre propio */
+    fun plainEpisode(title: String) = epPlain.matches(title.trim())
+
+    /**
+     * Nombre del episodio sin repetir la serie ni la marca: «Harry Potter - S01E01 - Episodio 1» → «Episodio 1».
+     * Si la lista no trae nombre propio, vale el de TMDB ([real]).
+     */
+    fun episodeTitle(show: String, raw: String, number: Int, real: String?): String {
+        var s = raw.trim()
+        if (epMark.containsMatchIn(s)) s = s.replaceFirst(epMark, "")
+        else {
+            s = s.replaceFirst(Regex("^0*$number\\s*[.\\-)]\\s+"), "")
+            if (s.length > show.length && s.startsWith(show, ignoreCase = true) && s[show.length] in " -–:·|") s = s.substring(show.length)
+        }
+        s = s.trim(*epEdges)
+        val plain = s.isEmpty() || plainEpisode(s)
+        return when {
+            !plain -> s
+            real != null && real.isNotBlank() && !plainEpisode(real) -> real.trim()
+            else -> "Episodio $number"
         }
     }
 
@@ -138,12 +167,20 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var season by remember(s.streamId) { mutableIntStateOf(-1) }
     val current = if (season in seasons.keys) season else next?.season ?: seasons.keys.minOrNull() ?: -1
-    // series M3U: solo traen "S01E02"; nombre, sinopsis e imagen de cada episodio desde TMDB
-    val m3u = s.streamId.contains("m3us:")
-    val epMeta by produceState<Map<Int, Tmdb.EpMeta>?>(null, current, s.name) {
-        if (series && m3u && current >= 0) value = Tmdb.season(ctx, s.name, current)
+    // las listas que solo traen «S01E02» o «Episodio 2»: nombre e imagen de cada episodio desde TMDB
+    val needNames = remember(seasons, current) {
+        seasons[current].orEmpty().any { it.image == null || DetailModel.plainEpisode(DetailModel.episodeTitle(s.name, it.title, it.number, null)) }
     }
-    fun epTitle(e: XtreamApi.Episode) = epMeta?.get(e.number)?.name?.takeIf { m3u && e.title.startsWith("Episodio ") } ?: e.title
+    val epMeta by produceState<Map<Int, Tmdb.EpMeta>?>(null, current, s.name, needNames) {
+        value = if (series && needNames && current >= 0) Tmdb.season(ctx, s.name, current) else null
+    }
+    val showName = remember(s.name) { Tmdb.cleanName(s.name).first }
+    fun epTitle(e: XtreamApi.Episode) = DetailModel.episodeTitle(showName, e.title, e.number, epMeta?.get(e.number)?.name)
+    // reparto con fotos; mientras llega (o sin fotos), los nombres que ya trae la ficha
+    val cast by produceState(meta?.cast.orEmpty().map { Tmdb.Person(it, null, null) }, meta) {
+        value = meta?.cast.orEmpty().map { Tmdb.Person(it, null, null) }
+        meta?.tmdbId?.let { id -> Tmdb.cast(id, series).takeIf { it.isNotEmpty() }?.let { value = it } }
+    }
     fun playEpisode(e: XtreamApi.Episode) {
         val eps = seasons[e.season].orEmpty()
         val p = vm.playlistOf(s) ?: return
@@ -165,7 +202,7 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
         }.getOrDefault(emptyList())
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF05070C))) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF05070C)).softEnter()) {
         val heroH = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(300.dp)
         Logo(meta?.backdrop ?: meta?.poster ?: s.logo, heroH, contentScale = ContentScale.Crop)
         Box(heroH.background(Brush.horizontalGradient(listOf(Color(0xF205070C), Color(0x9905070C), Color(0x3305070C)))))
@@ -212,7 +249,7 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
             if (versions.size > 1) {
                 Header("Versiones")
                 val names = remember(versions) { vm.playlists.value.orEmpty().associate { it.id to it.name } }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 4.dp)) {
                     items(versions, key = { "${it.playlistId}:${it.streamId}" }) { v ->
                         VersionCard(vm, v, names[v.playlistId] ?: "Lista",
                             selected = v.playlistId == chosen.playlistId && v.streamId == chosen.streamId) {
@@ -225,11 +262,11 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
             if (series) {
                 Spacer(Modifier.height(26.dp))
                 when (val u = seriesUi) {
-                    SeriesUi.Loading -> CircularProgressIndicator(color = ModernColors.Accent, modifier = Modifier.size(28.dp))
+                    SeriesUi.Loading -> SkeletonRow(if (wide) 260.dp else 210.dp, if (wide) 146.dp else 118.dp, count = 4, shape = RoundedCornerShape(14.dp))
                     is SeriesUi.Error -> Text(u.msg, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter)
                     is SeriesUi.Ready -> if (seasons.isEmpty()) Text("Esta serie no tiene episodios", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter)
                     else {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                        LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 4.dp)) {
                             items(seasons.keys.sorted()) { n -> Pill("Temporada $n", n == current) { season = n } }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -237,7 +274,7 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                         val epState = remember(current) {
                             androidx.compose.foundation.lazy.LazyListState(eps.indexOfFirst { it.id == next?.id }.coerceAtLeast(0))
                         }
-                        LazyRow(state = epState, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        LazyRow(Modifier.bleed(Bleed), state = epState, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 8.dp)) {
                             items(eps, key = { it.id }) { e ->
                                 EpisodeCard(e, epTitle(e), e.image ?: epMeta?.get(e.number)?.still ?: meta?.backdrop ?: s.logo,
                                     progress["ep:${e.id}"], wide) { playEpisode(e) }
@@ -246,14 +283,20 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                     }
                 }
             }
-            meta?.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
+            if (cast.isNotEmpty()) {
                 Header("Reparto")
-                Text(cast.take(8).joinToString(" · "), color = Color(0xCCFFFFFF), fontFamily = ModernFonts.Inter, fontSize = 14.sp,
-                    modifier = Modifier.widthIn(max = 760.dp))
+                // no se elige nada aquí: el control pasa de largo. Si es lo último de la ficha, toma el foco para poder verlo
+                val last = similar.isEmpty()
+                var on by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth().then(if (last) Modifier.onFocusChanged { on = it.isFocused }.focusable() else Modifier)
+                        .then(if (wide) Modifier else Modifier.horizontalScroll(rememberScrollState())),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) { cast.take(8).forEach { CastFace(it, bright = on) } }
             }
             if (similar.isNotEmpty()) {
                 Header("Más como esta")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 8.dp)) {
                     items(similar, key = { it.streamId }) { m ->
                         PosterCard(m, m.streamId in favIds, progress["${m.kind}:${m.streamId}"],
                             onOpen = { if (series) vm.openSeries(it) else vm.openMovie(it) }, onFav = { vm.toggleFavorite(it) { } },
@@ -262,6 +305,34 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 }
             }
             Spacer(Modifier.height(navInset() + 24.dp))
+        }
+    }
+}
+
+/** Lo que las filas se salen por los lados para que la tarjeta con foco no se corte */
+private val Bleed = 16.dp
+
+/** Foto redonda, nombre y personaje; sin foto, las iniciales */
+@Composable
+private fun CastFace(p: Tmdb.Person, bright: Boolean) {
+    val ctx = LocalContext.current
+    Column(Modifier.width(94.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp).background(Neon.Soft, CircleShape), contentAlignment = Alignment.Center) {
+            if (p.photo == null) Text(com.danilo.fluxiptv.data.MatchArt.initials(p.name), color = Neon.Cyan, fontFamily = ModernFonts.Inter,
+                fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+            else {
+                // redonda desde la carga: recortarla en cada cuadro le cuesta a la Mi Box
+                val req = remember(p.photo) {
+                    coil.request.ImageRequest.Builder(ctx).data(p.photo).size(160).transformations(coil.transform.CircleCropTransformation()).build()
+                }
+                coil.compose.AsyncImage(req, p.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+        Text(p.name, color = if (bright) Color.White else Color(0xDDFFFFFF), fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Medium,
+            fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        p.role?.let {
+            Text(it, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -338,7 +409,7 @@ private fun EpisodeCard(e: XtreamApi.Episode, title: String, image: String?, pro
                             .padding(horizontal = 6.dp, vertical = 2.dp))
                 } else if (progress != null) WatchBar(progress, Modifier.align(Alignment.BottomStart))
             }
-            Text("${e.number}. $title", color = if (f) Color.White else Color(0xDDFFFFFF), fontFamily = ModernFonts.Inter,
+            Text(if (DetailModel.plainEpisode(title)) title else "${e.number}. $title", color = if (f) Color.White else Color(0xDDFFFFFF), fontFamily = ModernFonts.Inter,
                 fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp, start = 2.dp))
             e.duration?.takeIf { d -> d.any { it in '1'..'9' } }?.let {

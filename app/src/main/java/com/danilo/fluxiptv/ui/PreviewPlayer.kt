@@ -83,7 +83,6 @@ fun PreviewPlayer(vm: MainViewModel, channel: Stream?, modifier: Modifier = Modi
         player.playWhenReady = true
     }
     Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
-        if (channel != null) Logo(channel.logo, Modifier.align(Alignment.Center).fillMaxSize(0.4f), fallback = channel.name)
         AndroidView(
             factory = { c ->
                 PlayerView(c).apply {
@@ -95,6 +94,8 @@ fun PreviewPlayer(vm: MainViewModel, channel: Stream?, modifier: Modifier = Modi
             },
             modifier = Modifier.fillMaxSize(),
         )
+        // el logo mientras carga (encima: el video tapa lo que haya debajo aunque todavía no tenga imagen)
+        if (channel != null && !showing) Logo(channel.logo, Modifier.align(Alignment.Center).fillMaxSize(0.4f), fallback = channel.name)
         if (showing) LiveBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
     }
 }

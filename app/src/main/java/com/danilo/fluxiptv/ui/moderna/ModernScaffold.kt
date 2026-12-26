@@ -39,6 +39,7 @@ import com.danilo.fluxiptv.ui.Perf
 import com.danilo.fluxiptv.ui.Section
 import com.danilo.fluxiptv.ui.SyncBar
 import com.danilo.fluxiptv.ui.isWide
+import androidx.compose.ui.zIndex
 
 /**
  * Armazón de la vista moderna. TV: menú neón a la izquierda y el contenido a su derecha.
@@ -126,10 +127,17 @@ private fun SectionContent(section: Section, content: @Composable (Section) -> U
 /** Oculta: no se mide ni se ubica (así no se dibuja ni el control remoto puede llegar a ella; medirla igual no ayudó) */
 @Composable
 private fun ShownWhen(active: Boolean, content: @Composable () -> Unit) {
+    // al mostrarse aparece suave; en equipos lentos, al tiro. Solo la que entra: fundir las dos ahogaba la GPU
+    val soft = !com.danilo.fluxiptv.ui.Perf.lite
+    val a = androidx.compose.runtime.remember(active) { androidx.compose.animation.core.Animatable(if (active && soft) 0f else 1f) }
+    androidx.compose.runtime.LaunchedEffect(a) { a.animateTo(1f, androidx.compose.animation.core.tween(180)) }
     androidx.compose.ui.layout.Layout(content, Modifier.fillMaxSize()) { ms, c ->
         if (!active) return@Layout layout(0, 0) {}
         val ps = ms.map { it.measure(c) }
-        layout(c.maxWidth, c.maxHeight) { ps.forEach { it.place(0, 0) } }
+        layout(c.maxWidth, c.maxHeight) { ps.forEach { p ->
+            if (soft) p.placeWithLayer(0, 0) { alpha = a.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            else p.place(0, 0)
+        } }
     }
 }
 
@@ -153,7 +161,8 @@ private fun TopLine(vm: MainViewModel, section: Section) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tab = tabFor(section, phone = false)
     androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 24.dp, top = 12.dp, bottom = 6.dp).height(44.dp)
+        // por encima del contenido: el fondo de cine de Películas y Series llega hasta arriba
+        Modifier.zIndex(1f).fillMaxWidth().padding(start = 20.dp, end = 24.dp, top = 12.dp, bottom = 6.dp).height(44.dp)
             // ↑ desde el contenido: a las sub-pestañas, no al botón de actualizar que queda más cerca
             .focusProperties {
                 enter = { d -> if (d == FocusDirection.Up && SubTabsFocus.attached) SubTabsFocus.selected else FocusRequester.Default }

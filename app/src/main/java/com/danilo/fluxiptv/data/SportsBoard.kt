@@ -113,6 +113,9 @@ object SportsBoard {
         return group * 10_000 + i
     }
 
+    /** Hoy con pocas filas deja la pantalla medio vacía: cuántos de los próximos días agregar debajo */
+    fun roomForNext(today: List<Row>): Int = when (today.size) { 0 -> 2; 1, 2 -> 1; else -> 0 }
+
     /** Lo que va bajo un partido terminado: en tenis, los games de cada set; en lo demás, «Finalizado» */
     fun doneLine(g: Leagues.Game): String =
         if (g.league?.startsWith("ten:") == true && g.detail.isNotBlank()) g.detail else "Finalizado"

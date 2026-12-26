@@ -2,6 +2,10 @@
 
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.focusGroup
@@ -426,8 +430,13 @@ fun VodBrowse(
     Column(Modifier.fillMaxSize().then(if (gridOn) Modifier.alpha(0f) else Modifier)
         .focusProperties { if (gridOn && !closingAll) enter = { FocusRequester.Cancel } }.focusGroup()) {
         // franja fina con los datos del póster enfocado (sin portada grande, al estilo Flux 2)
-        VodHeroArea(vm, focusState, firstLoadedState, isSeries, Modifier.fillMaxWidth().height(if (isWide()) 70.dp else 58.dp))
+        VodHeroArea(vm, focusState, firstLoadedState, isSeries, Modifier.fillMaxWidth().height(if (isWide()) 168.dp else 58.dp))
         // la lista aparece con Tendencias y Recién agregados ya puestas (ver topRows)
+        if (topRows == null) Column {
+            repeat(2) {
+                com.danilo.fluxiptv.ui.moderna.SkeletonRow(posterW(), posterH(), modifier = Modifier.padding(start = if (isWide()) 36.dp else 16.dp, top = 30.dp))
+            }
+        }
         if (topRows != null) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoVerticalBringIntoView) {
         LazyColumn(
             Modifier.fillMaxSize().onPreviewKeyEvent { e ->
@@ -477,7 +486,7 @@ fun VodBrowse(
                     if (firstLoadedState.value == null && !l.isNullOrEmpty()) firstLoadedState.value = VodFocus(l.first(), 0, l.size, l)
                 }
                 val row = ci + favOffset
-                VodRow(cleanCategoryName(c.name), list, favIds, progress, open, onFav, rowFocus(row), onShowAll = onShowAll,
+                VodRow(displayCategoryName(c.name), list, favIds, progress, open, onFav, rowFocus(row), onShowAll = onShowAll,
                     wantFocus = pendingRow == row, focusIndex = lastIdx[row] ?: 0, onEmpty = { skipEmpty(row) }, onFocused = focusDone,
                     rowSpec = rowSpec)
             }
@@ -550,7 +559,7 @@ private fun VodHeroArea(
         value = f
     }
     val cur = shown ?: firstLoaded.value
-    VodBand(vm, cur, isSeries, modifier)
+    if (isWide()) VodCine(vm, cur, isSeries, modifier) else VodBand(vm, cur, isSeries, modifier)
     // con el título quieto, se preparan los de al lado (ficha e imagen): al moverse, la portada ya está
     val ctx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(cur) {
@@ -627,8 +636,8 @@ private fun VodRow(
                 }
         }
         if (list == null) {
-            Box(Modifier.fillMaxWidth().height(posterH() + 30.dp).padding(start = pad), contentAlignment = Alignment.CenterStart) {
-                Text("Cargando…", color = FluxColors.TextDim, fontSize = 14.sp)
+            Box(Modifier.fillMaxWidth().height(posterH() + 41.dp).padding(start = pad, top = 10.dp)) {
+                com.danilo.fluxiptv.ui.moderna.SkeletonRow(posterW(), posterH())
             }
         } else {
             // la fila horizontal vuelve al comportamiento normal (sigue al póster con foco)
@@ -649,6 +658,38 @@ private fun VodRow(
                 item(key = "__all", contentType = 1) { ShowAllTile { onShowAll(title, list) } }
             }
             }
+        }
+    }
+}
+
+/** Fondo de cine (TV): imagen del título enfocado arriba a la derecha y, a la izquierda, nombre, datos y sinopsis */
+@Composable
+private fun VodCine(vm: MainViewModel, pos: VodFocus?, isSeries: Boolean, modifier: Modifier) {
+    val card = rememberVodCard(vm, pos?.stream, isSeries)
+    val inter = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter
+    val dim = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim
+    // mientras llega la ficha del nuevo título se queda la imagen anterior (sin parpadeo a negro)
+    var bg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pos?.stream?.streamId, card) { if (pos == null) bg = null else if (cardCache.containsKey(cardKey(pos.stream))) bg = card?.backdrop }
+    Box(modifier) {
+        // empieza detrás de la línea de arriba (62 dp) y termina perdiéndose bajo la primera fila
+        com.danilo.fluxiptv.ui.moderna.CineImage(bg, Modifier.align(Alignment.TopEnd)
+            .wrapContentSize(Alignment.TopEnd, unbounded = true).offset(y = (-62).dp).size(620.dp, 349.dp))
+        Column(Modifier.padding(start = 36.dp).width(520.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+            Text(card?.title ?: pos?.stream?.name ?: if (isSeries) "Series" else "Películas", color = Color.White, fontFamily = inter,
+                fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 34.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val facts = listOfNotNull(card?.year, card?.rating?.let { "★ $it" }, card?.duration, card?.genres).joinToString("  ·  ")
+            Row(Modifier.padding(top = 5.dp).height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                card?.quality?.let { QualityBadge(it, fontSize = 11); Spacer(Modifier.width(8.dp)) }
+                Text(facts, color = Color(0xCCFFFFFF), fontFamily = inter, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false))
+                pos?.let {
+                    Text("${it.index + 1} / ${it.total}", color = dim, fontFamily = inter, fontSize = 13.sp, maxLines = 1,
+                        modifier = Modifier.padding(start = if (facts.isBlank()) 0.dp else 14.dp))
+                }
+            }
+            Text(card?.plot.orEmpty(), color = Color(0xCCFFFFFF), fontFamily = inter, fontSize = 14.sp, lineHeight = 19.sp,
+                minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
