@@ -150,6 +150,9 @@ internal fun PosterCard(
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                         .background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
+            if (s.kind == com.danilo.fluxiptv.data.Kind.SERIES) com.danilo.fluxiptv.data.NewEpisodes.badges["${s.playlistId}:${s.streamId}"]?.let {
+                NewEpBadge(newEpText(it), Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = if (s.rating != null) 26.dp else 6.dp))
+            }
             if (progress == 1f) WatchedBadge(Modifier.align(Alignment.TopEnd).padding(top = if (fav) 28.dp else 6.dp, end = 6.dp))
             else if (inProgress) WatchBar(progress!!, Modifier.align(Alignment.BottomStart))
         }

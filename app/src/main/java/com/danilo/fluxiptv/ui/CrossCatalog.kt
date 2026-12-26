@@ -64,7 +64,7 @@ object CrossCatalog {
     private fun lists(vm: MainViewModel): List<Playlist> =
         vm.playlists.value.orEmpty().filter { it.type != PlaylistType.MASTER }
 
-    private fun visible(vm: MainViewModel, s: Stream) = s.categoryId !in vm.store.blocked(s.playlistId, s.kind)
+    internal fun visible(vm: MainViewModel, s: Stream) = s.categoryId !in vm.store.blocked(s.playlistId, s.kind)
 
     /** Búsqueda por texto: películas y series de todas las listas, agrupadas por título */
     suspend fun search(vm: MainViewModel, q: String): List<TitleGroup> = withContext(Dispatchers.Default) {
@@ -74,6 +74,7 @@ object CrossCatalog {
         // solo un año o una marca («1917», «4K»): no queda nombre limpio, se busca el texto tal cual
         if (clean.isEmpty()) return@withContext group(vm.repo.library.searchVodAll(q).filter { it.playlistId in order && visible(vm, it) }, order)
         val out = listOf(Kind.MOVIE, Kind.SERIES).flatMap { kind ->
+            readCategories(vm, kind)
             val idx = pls.map { it.id to indexOf(vm, it.id, kind) }
             val keys = TitleSearch.pick(idx.flatMapTo(HashSet()) { it.second.keys }, q, 100)
             group(load(vm, kind, idx, keys).filter { sameYear(yearOf(it.name), year) }, order, keys)
@@ -163,6 +164,29 @@ object CrossCatalog {
         inLists(vm, Kind.SERIES, shows.map { it.names }) { i, s -> isPremiere(s.name, s.added, shows[i].air) }
     }
 
+    /** Lo de un actor que está en alguna lista: primero las películas, en el orden de [credits] */
+    suspend fun ofPerson(vm: MainViewModel, credits: List<Pair<Boolean, Tmdb.Trend>>): List<TitleGroup> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
+        listOf(Kind.MOVIE, Kind.SERIES).flatMap { kind ->
+            val t = credits.filter { it.first == (kind == Kind.SERIES) }.map { it.second }
+            inLists(vm, kind, t.map { it.names }, max = 100) { i, s -> sameYear(yearOf(s.name), t[i].year) }
+        }
+    }
+
+    // "lista:tipo:categoría" → idioma que dice el nombre de la categoría («PELICULAS SUBTITULADAS»)
+    private val catLangs = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val catsRead = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private suspend fun readCategories(vm: MainViewModel, kind: String) {
+        for (p in lists(vm)) {
+            if (catsRead.put("${p.id}:$kind", p.lastUpdated) == p.lastUpdated) continue
+            for (c in vm.repo.library.categoriesOf(p.id, kind)) VodLang.ofCategory(c.name)?.let { catLangs["${p.id}:$kind:${c.categoryId}"] = it }
+        }
+    }
+
+    /** Idioma de una versión: lo que diga su nombre o, si no dice nada, su categoría */
+    fun tagsOf(s: Stream): List<String> =
+        versionTags(s.name).ifEmpty { listOfNotNull(catLangs["${s.playlistId}:${s.kind}:${s.categoryId}"]) }
+
     private val YEAR_TAG = Regex("[(\\[]((?:19|20)\\d{2})[)\\]]")
 
     private val YEAR_END = Regex("\\s[-–|]\\s*((?:19|20)\\d{2})\\s*$")
@@ -207,11 +231,12 @@ object CrossCatalog {
      */
     internal fun fresh(l: List<Stream>, used: MutableSet<String>): List<Stream> = l.filter { used.add("${it.playlistId}:${it.streamId}") }
 
-    /** Los títulos (cada uno con sus nombres posibles) que están en alguna lista, en el mismo orden; máximo 30 */
-    private suspend fun inLists(vm: MainViewModel, kind: String, titles: List<List<String>>, keep: (Int, Stream) -> Boolean = { _, _ -> true }): List<TitleGroup> {
+    /** Los títulos (cada uno con sus nombres posibles) que están en alguna lista, en el mismo orden; hasta [max] */
+    private suspend fun inLists(vm: MainViewModel, kind: String, titles: List<List<String>>, max: Int = 30, keep: (Int, Stream) -> Boolean = { _, _ -> true }): List<TitleGroup> {
         if (titles.isEmpty()) return emptyList()
         val pls = lists(vm)
         val order = pls.withIndex().associate { (i, p) -> p.id to i }
+        readCategories(vm, kind)
         val idx = pls.map { it.id to indexOf(vm, it.id, kind) }
         val out = ArrayList<TitleGroup>()
         val used = HashSet<String>()      // dos títulos de TMDB que calzan con los mismos videos: uno solo
@@ -223,7 +248,7 @@ object CrossCatalog {
             }.filter { visible(vm, it) && keep(i, it) }.let { fresh(it, used) }
             if (streams.isEmpty()) continue
             out += TitleGroup(kind, names.first(), sortSources(streams, order))
-            if (out.size >= 30) break
+            if (out.size >= max) break
         }
         return out
     }
@@ -257,8 +282,9 @@ object CrossCatalog {
         (listOf(opened) + found).distinctBy { "${it.playlistId}:${it.streamId}" }
             .sortedWith(compareBy<Stream>({ qualityRank(quality(it)) }, { listOrder[it.playlistId] ?: 99 }))
 
-    /** La mejor versión de un título: la de mejor calidad conocida; a igual calidad, la primera (orden de "Mis listas") */
-    fun best(sources: List<Stream>, quality: (Stream) -> String?): Stream? = sources.minByOrNull { qualityRank(quality(it)) }
+    /** La mejor versión de un título: en tu idioma, la de mejor calidad conocida; a igual calidad, la primera (orden de "Mis listas") */
+    fun best(sources: List<Stream>, quality: (Stream) -> String?): Stream? =
+        sources.minWithOrNull(compareBy({ VodLang.rank(tagsOf(it), VodLang.current) }, { qualityRank(quality(it)) }))
 
     /**
      * La misma película o serie en todas las listas (por nombre limpio), para elegir versión en la ficha.
@@ -266,6 +292,7 @@ object CrossCatalog {
      */
     suspend fun versionsOf(vm: MainViewModel, s: Stream, year: Int?): List<Stream> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
         val key = matchKey(s.name)
+        readCategories(vm, s.kind)
         if (key.isEmpty()) return@withContext listOf(s)
         val pls = lists(vm)
         val order = pls.withIndex().associate { (i, p) -> p.id to i }
@@ -321,7 +348,7 @@ fun SourcePicker(vm: MainViewModel, g: TitleGroup, onDismiss: () -> Unit) {
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(s.name, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            CrossCatalog.versionTags(s.name).forEach {
+                            CrossCatalog.tagsOf(s).forEach {
                                 Text(it, color = FluxColors.Accent, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
                             }
                             // la resolución real de esa versión: se lee del archivo (de a una) y aparece cuando llega

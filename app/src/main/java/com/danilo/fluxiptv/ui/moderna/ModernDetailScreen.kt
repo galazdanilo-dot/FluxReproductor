@@ -65,6 +65,7 @@ import com.danilo.fluxiptv.ui.MainViewModel
 import com.danilo.fluxiptv.ui.PosterCard
 import com.danilo.fluxiptv.ui.SeriesUi
 import com.danilo.fluxiptv.ui.TrailerDialog
+import com.danilo.fluxiptv.ui.VodLang
 import com.danilo.fluxiptv.ui.WatchBar
 import com.danilo.fluxiptv.ui.isWide
 import com.danilo.fluxiptv.ui.navInset
@@ -162,7 +163,24 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
             else kotlinx.coroutines.withTimeoutOrNull(4_000) { vm.meta(s.name, series) }?.year?.toIntOrNull()
         value = runCatching { CrossCatalog.versionsOf(vm, s, year) }.getOrDefault(listOf(s))
     }
+    // tu idioma: las versiones que lo tienen; si este título no lo tiene (o eliges «Todos»), todas
+    val want = VodLang.current
+    val byLang = remember(versions) { VodLang.entries.associateWith { l -> versions.count { VodLang.rank(CrossCatalog.tagsOf(it), l) <= 1 } }.filterValues { it > 0 } }
+    val lang = want?.takeIf { it in byLang }
+    val shown = remember(versions, lang, chosen) {
+        if (lang == null) versions
+        else versions.filter { VodLang.rank(CrossCatalog.tagsOf(it), lang) <= 1 || it == chosen }.sortedBy { VodLang.rank(CrossCatalog.tagsOf(it), lang) }
+    }
+    var picked by remember(s) { mutableStateOf(false) }
     val chosenProgress by remember(chosen.playlistId) { vm.progressOf(chosen.playlistId) }.collectAsState(emptyMap())
+    // película: parte en la versión de tu idioma, salvo que ya la vayas viendo o la hayas elegido tú
+    LaunchedEffect(versions, lang) {
+        if (series || picked || lang == null || vm.pickReturn != null || VodLang.rank(CrossCatalog.tagsOf(chosen), lang) == 0) return@LaunchedEffect
+        if (vm.repo.progress.get(s.playlistId, vm.store.keyFor(vm.store.activeProfile, "${s.kind}:${s.streamId}")) != null) return@LaunchedEffect
+        shown.firstOrNull { VodLang.rank(CrossCatalog.tagsOf(it), lang) <= 1 }?.let { chosen = it }
+    }
+    var person by remember(s) { mutableStateOf<Tmdb.Person?>(null) }
+    person?.let { p -> PersonScreen(vm, p, onOpen = { person = null; vm.openFromDetail(it) }) { person = null } }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { playFocus.requestFocus() } }
     // la pantalla se desliza (reparto, "Más como esta"): en los botones se vuelve arriba para que se vea el
     // título (si no, al llegar o al volver de abajo el nombre quedaba fuera de la pantalla)
@@ -252,11 +270,22 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
             if (versions.size > 1) {
                 Header("Versiones")
                 val names = remember(versions) { vm.playlists.value.orEmpty().associate { it.id to it.name } }
+                if (byLang.any { it.value < versions.size }) Row(Modifier.padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    fun choose(l: VodLang?) {
+                        VodLang.choose(ctx, l)
+                        if (l == null) return
+                        val v = versions.minByOrNull { VodLang.rank(CrossCatalog.tagsOf(it), l) } ?: return
+                        if (VodLang.rank(CrossCatalog.tagsOf(if (series) s else chosen), l) == 0) return
+                        if (series) vm.openSeries(v) else { picked = true; chosen = v }
+                    }
+                    Pill("Todos (${versions.size})", lang == null) { choose(null) }
+                    byLang.forEach { (l, n) -> Pill("${l.label} ($n)", lang == l) { choose(l) } }
+                }
                 LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 4.dp)) {
-                    items(versions, key = { "${it.playlistId}:${it.streamId}" }) { v ->
+                    items(shown, key = { "${it.playlistId}:${it.streamId}" }) { v ->
                         VersionCard(vm, v, names[v.playlistId] ?: "Lista",
                             selected = v.playlistId == chosen.playlistId && v.streamId == chosen.streamId) {
-                            if (series) { if (v != s) vm.openSeries(v) } else chosen = v
+                            if (series) { if (v != s) vm.openSeries(v) } else { picked = true; chosen = v }
                             runCatching { playFocus.requestFocus() }
                         }
                     }
@@ -280,7 +309,8 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                         LazyRow(Modifier.bleed(Bleed), state = epState, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 8.dp)) {
                             items(eps, key = { it.id }) { e ->
                                 EpisodeCard(e, epTitle(e), e.image ?: epMeta?.get(e.number)?.still ?: meta?.backdrop ?: s.logo,
-                                    progress["ep:${e.id}"], wide) { playEpisode(e) }
+                                    progress["ep:${e.id}"], wide,
+                                    fresh = com.danilo.fluxiptv.data.NewEpisodes.code(e.season, e.number) > vm.freshAfter) { playEpisode(e) }
                             }
                         }
                     }
@@ -288,14 +318,15 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
             }
             if (cast.isNotEmpty()) {
                 Header("Reparto")
-                // no se elige nada aquí: el control pasa de largo. Si es lo último de la ficha, toma el foco para poder verlo
-                val last = similar.isEmpty()
+                // OK en una foto: lo que tienes de esa persona. Sin ficha de TMDB no se elige nada y el control pasa de
+                // largo; si es lo último de la pantalla, toma el foco para poder verlo
+                val last = similar.isEmpty() && cast.none { it.id != null }
                 var on by remember { mutableStateOf(false) }
                 Row(
                     Modifier.fillMaxWidth().then(if (last) Modifier.onFocusChanged { on = it.isFocused }.focusable() else Modifier)
                         .then(if (wide) Modifier else Modifier.horizontalScroll(rememberScrollState())),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) { cast.take(8).forEach { CastFace(it, bright = on) } }
+                ) { cast.take(8).forEach { p -> CastFace(p, bright = on, onClick = p.id?.let { { person = p } }) } }
             }
             if (similar.isNotEmpty()) {
                 Header("Más como esta")
@@ -315,22 +346,34 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
 /** Lo que las filas se salen por los lados para que la tarjeta con foco no se corte */
 private val Bleed = 16.dp
 
+/** Foto redonda; sin foto, las iniciales */
+@Composable
+internal fun PersonPhoto(p: Tmdb.Person, size: androidx.compose.ui.unit.Dp) {
+    val ctx = LocalContext.current
+    Box(Modifier.size(size).background(Neon.Soft, CircleShape), contentAlignment = Alignment.Center) {
+        if (p.photo == null) Text(com.danilo.fluxiptv.data.MatchArt.initials(p.name), color = Neon.Cyan, fontFamily = ModernFonts.Inter,
+            fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+        else {
+            // redonda desde la carga: recortarla en cada cuadro le cuesta a la Mi Box
+            val req = remember(p.photo) {
+                coil.request.ImageRequest.Builder(ctx).data(p.photo).size(160).transformations(coil.transform.CircleCropTransformation()).build()
+            }
+            coil.compose.AsyncImage(req, p.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
+
 /** Foto redonda, nombre y personaje; sin foto, las iniciales */
 @Composable
-private fun CastFace(p: Tmdb.Person, bright: Boolean) {
-    val ctx = LocalContext.current
-    Column(Modifier.width(94.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(72.dp).background(Neon.Soft, CircleShape), contentAlignment = Alignment.Center) {
-            if (p.photo == null) Text(com.danilo.fluxiptv.data.MatchArt.initials(p.name), color = Neon.Cyan, fontFamily = ModernFonts.Inter,
-                fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-            else {
-                // redonda desde la carga: recortarla en cada cuadro le cuesta a la Mi Box
-                val req = remember(p.photo) {
-                    coil.request.ImageRequest.Builder(ctx).data(p.photo).size(160).transformations(coil.transform.CircleCropTransformation()).build()
-                }
-                coil.compose.AsyncImage(req, p.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-        }
+private fun CastFace(p: Tmdb.Person, bright: Boolean, onClick: (() -> Unit)?) {
+    if (onClick == null) CastBody(p, bright)
+    else FocusBox(onClick = onClick, shape = RoundedCornerShape(14.dp), scaleOnFocus = 1.06f) { f -> CastBody(p, bright || f) }
+}
+
+@Composable
+private fun CastBody(p: Tmdb.Person, bright: Boolean) {
+    Column(Modifier.width(94.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PersonPhoto(p, 72.dp)
         Text(p.name, color = if (bright) Color.White else Color(0xDDFFFFFF), fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Medium,
             fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
@@ -370,7 +413,7 @@ private fun VersionCard(vm: MainViewModel, v: Stream, list: String, selected: Bo
     val q by produceState(knownQuality(v), v.playlistId, v.streamId) {
         if (v.kind == Kind.MOVIE) probeQuality(vm, v)?.let { value = it }
     }
-    val tags = remember(v.name) { CrossCatalog.versionTags(v.name) }
+    val tags = remember(v) { CrossCatalog.tagsOf(v) }
     FocusBox(onClick = onClick, shape = shape) { focused ->
         val fg = if (focused) ModernColors.OnFocused else Color.White
         Column(
@@ -398,13 +441,14 @@ private fun VersionCard(vm: MainViewModel, v: Stream, list: String, selected: Bo
 }
 
 @Composable
-private fun EpisodeCard(e: XtreamApi.Episode, title: String, image: String?, progress: Float?, wide: Boolean, onClick: () -> Unit) {
+private fun EpisodeCard(e: XtreamApi.Episode, title: String, image: String?, progress: Float?, wide: Boolean, fresh: Boolean, onClick: () -> Unit) {
     val w = if (wide) 260.dp else 210.dp
     val shape = RoundedCornerShape(14.dp)
     FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(w)) { f ->
         Column {
             Box(Modifier.fillMaxWidth().height(w * 9 / 16).clip(shape).background(ModernColors.Surface)) {
                 Logo(image, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (fresh && progress == null) com.danilo.fluxiptv.ui.NewEpBadge("Nuevo", Modifier.align(Alignment.TopStart).padding(8.dp))
                 if (progress == 1f) {
                     Box(Modifier.fillMaxSize().background(Color(0x88000000)))
                     Text("✓ Visto", color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 12.sp,

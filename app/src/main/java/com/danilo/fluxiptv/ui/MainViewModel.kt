@@ -557,7 +557,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val movieOpen = MutableStateFlow<Stream?>(null)
     val recordingsOpen = MutableStateFlow(false)
     fun openMovie(s: Stream) { movieOpen.value = s }
-    fun closeMovie() { movieOpen.value = null; backToPicker() }
+    fun closeMovie() { movieOpen.value = null; if (!backToDetail()) backToPicker() }
+
+    // fichas desde las que se abrió otra (Reparto → actor → título): Atrás vuelve a la anterior
+    private val detailStack = ArrayDeque<Stream>()
+    /** Cambia al pasar de una ficha a otra por ahí: la pantalla parte de cero (foco en «Ver») */
+    val detailTick = MutableStateFlow(0)
+    fun openFromDetail(g: TitleGroup) {
+        (movieOpen.value ?: seriesOpen.value)?.let { detailStack.addLast(it) }
+        movieOpen.value = null; seriesOpen.value = null; detailTick.value++
+        CrossCatalog.openTitle(this, g)
+    }
+    private fun backToDetail(): Boolean {
+        val s = detailStack.removeLastOrNull() ?: return false
+        detailTick.value++
+        CrossCatalog.open(this, s)
+        return true
+    }
 
     /** "¿Dónde verla?" abierto (se dibuja sobre cualquier pantalla) */
     val picker = MutableStateFlow<TitleGroup?>(null)
@@ -1335,6 +1351,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ------------------------------------------------------------------ episodios nuevos
+    /** Las series que sigues que sumaron episodios: la serie y cuántos */
+    val newEpisodes = MutableStateFlow<List<Pair<Stream, Int>>>(emptyList())
+    /** En la ficha abierta, los episodios después de este son nuevos (ver [com.danilo.fluxiptv.data.NewEpisodes.code]) */
+    var freshAfter = Int.MAX_VALUE
+        private set
+
+    private fun codesOf(i: XtreamApi.SeriesInfo) = i.seasons.values.flatten().map { com.danilo.fluxiptv.data.NewEpisodes.code(it.season, it.number) }
+
+    /** Abriste la ficha: lo que hay hasta ahora ya no es nuevo */
+    private fun episodesSeen(s: Stream, info: XtreamApi.SeriesInfo) {
+        val prof = store.activeProfile
+        val prev = com.danilo.fluxiptv.data.NewEpisodes.get(fa, prof, s.playlistId, s.streamId)
+        val codes = codesOf(info)
+        freshAfter = prev?.seen ?: Int.MAX_VALUE
+        com.danilo.fluxiptv.data.NewEpisodes.opened(codes, prev, System.currentTimeMillis())?.let { com.danilo.fluxiptv.data.NewEpisodes.put(fa, prof, s.playlistId, s.streamId, it) }
+        com.danilo.fluxiptv.data.NewEpisodes.badges.remove("${s.playlistId}:${s.streamId}")
+        val k = matchKey(s.name)
+        newEpisodes.value = newEpisodes.value.filter { it.first !== s && !(it.first.playlistId == s.playlistId && it.first.streamId == s.streamId) && matchKey(it.first.name) != k }
+    }
+
+    /** Las que sigues: series favoritas y las que viste en los últimos 60 días, en cualquier lista */
+    private suspend fun followedSeries(): List<Stream> {
+        val out = ArrayList<Stream>()
+        val recent = System.currentTimeMillis() - 60 * 86_400_000L
+        val watched = repo.progress.everything().filter { it.updatedAt > recent && store.unscoped(it.key)?.startsWith("ep:") == true }
+            .sortedByDescending { it.updatedAt }.map { it.playlistId to com.danilo.fluxiptv.player.PlayerLook.vodTitle(it.title).first }.distinct().take(20)
+        for ((pid, name) in watched) repo.library.byName(pid, Kind.SERIES, name)?.let { out += it }
+        for (p in playlists.value.orEmpty()) {
+            val ids = repo.library.favoritesOf(p.id, store.activeProfile).filter { it.kind == Kind.SERIES }.map { it.streamId }
+            if (ids.isNotEmpty()) out += repo.library.listByIds(p.id, Kind.SERIES, ids.takeLast(40))
+        }
+        return out.distinctBy { "${it.playlistId}:${it.streamId}" }.filter { CrossCatalog.visible(this, it) }
+            .let { l -> l.groupBy { it.playlistId }.flatMap { (pid, x) -> store.decorate(pid, x) } }.take(40)
+    }
+
+    private fun showNewEpisodes(prof: Long, followed: List<Stream>) {
+        val l = followed.mapNotNull { s -> com.danilo.fluxiptv.data.NewEpisodes.get(fa, prof, s.playlistId, s.streamId)?.fresh?.takeIf { it > 0 }?.let { s to it } }
+        com.danilo.fluxiptv.data.NewEpisodes.badges.apply { clear(); l.forEach { (s, n) -> put("${s.playlistId}:${s.streamId}", n) } }
+        // la misma serie seguida en dos listas: una sola tarjeta, la que tiene más
+        newEpisodes.value = l.sortedByDescending { it.second }.distinctBy { matchKey(it.first.name) }
+    }
+
+    /** Pregunta a la lista por los episodios de cada serie que sigues (cada 6 h, de a una y sin video abierto) */
+    private suspend fun checkEpisodes() {
+        val prof = store.activeProfile
+        val followed = followedSeries()
+        showNewEpisodes(prof, followed)
+        var asked = 0
+        for (s in followed) {
+            if (com.danilo.fluxiptv.data.Watching.screens.now || store.activeProfile != prof) return
+            val prev = com.danilo.fluxiptv.data.NewEpisodes.get(fa, prof, s.playlistId, s.streamId)
+            if (prev != null && System.currentTimeMillis() - prev.at in 0 until 6 * 3_600_000L) continue
+            val p = playlists.value?.firstOrNull { it.id == s.playlistId } ?: continue
+            val info = try { repo.seriesInfo(p, s.streamId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { continue }
+            // mientras contestaba pudiste abrir la ficha: vale lo último guardado
+            val now = com.danilo.fluxiptv.data.NewEpisodes.get(fa, prof, s.playlistId, s.streamId)
+            com.danilo.fluxiptv.data.NewEpisodes.update(now, codesOf(info), System.currentTimeMillis())?.let { com.danilo.fluxiptv.data.NewEpisodes.put(fa, prof, s.playlistId, s.streamId, it) }
+            asked++
+            delay(400)
+        }
+        com.danilo.fluxiptv.data.NewEpisodes.prune(fa, prof, followed.mapTo(HashSet()) { "${it.playlistId}:${it.streamId}" }, System.currentTimeMillis())
+        if (asked > 0) showNewEpisodes(prof, followed)
+        android.util.Log.i("FluxHome", "episodios nuevos: ${followed.size} series seguidas, $asked consultadas, ${newEpisodes.value.size} con nuevos")
+    }
+
+    init {
+        viewModelScope.launch {
+            combine(playlists.filterNotNull().map { l -> l.map { it.id } }.distinctUntilChanged(), store.profileFlow) { _, p -> p }
+                .collectLatest {
+                    newEpisodes.value = emptyList(); com.danilo.fluxiptv.data.NewEpisodes.badges.clear()
+                    delay(5_000)
+                    while (true) {
+                        try { checkEpisodes() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+                        delay(20 * 60_000L)
+                    }
+                }
+        }
+    }
+
     fun setActive(id: Long) = prefs.update { it.copy(activePlaylistId = id) }
 
     fun toggleFavorite(s: Stream, done: (Boolean) -> Unit) {
@@ -1348,14 +1444,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val p = playlistOf(s) ?: return
         viewModelScope.launch {
             seriesUi.value = try {
-                SeriesUi.Ready(repo.seriesInfo(p, s.streamId))
+                SeriesUi.Ready(repo.seriesInfo(p, s.streamId).also { if (seriesOpen.value === s) episodesSeen(s, it) })
             } catch (e: Exception) {
                 SeriesUi.Error(com.danilo.fluxiptv.data.Repository.friendly(e))
             }.takeIf { seriesOpen.value === s } ?: return@launch   // se cambió de versión antes de que llegara
         }
     }
 
-    fun closeSeries() { seriesOpen.value = null; backToPicker() }
+    fun closeSeries() { seriesOpen.value = null; if (!backToDetail()) backToPicker() }
 
     fun deletePlaylist(id: Long) = viewModelScope.launch {
         repo.deletePlaylist(id)

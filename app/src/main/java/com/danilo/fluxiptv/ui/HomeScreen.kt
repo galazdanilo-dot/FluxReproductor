@@ -80,6 +80,7 @@ fun HomeScreen(vm: MainViewModel) {
     val trendMovies = trend.first
     val trendSeries = trend.second
     val newSeries by vm.crossNewSeries.collectAsState()
+    val newEps by vm.newEpisodes.collectAsState()
     val todayMatches by produceState(HomeMemo.today.takeIf { HomeMemo.pid == active?.id }.orEmpty(), active?.id, sync.epgRunning) {
         // primero se quitan los que ya terminaron (si no, los de la tarde ocupaban la fila y los de la noche no salían)
         // se rehace cada 20 min para que entren los que van empezando. Primero se deja dibujar Inicio (la
@@ -302,6 +303,8 @@ fun HomeScreen(vm: MainViewModel) {
             if (runCatching { backFocus.requestFocus() }.isSuccess) { kotlinx.coroutines.delay(400); vm.homeReturn = null; return@LaunchedEffect }
         }
         vm.homeReturn = null
+        // ese póster ya no está (viste sus episodios nuevos): a la portada, no a la nada
+        runCatching { heroFocus.requestFocus() }
     }
     // la portada llega un poco después que el resto (canales recientes): si se estaba al principio, se
     // muestra (si no, quedaba arriba, fuera de la pantalla, y se veía "Tu equipo" primero)
@@ -310,7 +313,7 @@ fun HomeScreen(vm: MainViewModel) {
     // principio, la lista vuelve arriba para mostrarlas (si no, quedaban fuera de la vista)
     // «Tu equipo» (el próximo partido llega ~10 s después: 6 s de espera + calendarios) también va arriba:
     // sin esto quedaba sobre «Visto recientemente», fuera de la vista (09/12/2026, Colo Colo–O'Higgins)
-    androidx.compose.runtime.LaunchedEffect(panelMatch != null, heroTitle != null, forYou.isNotEmpty(), trendMovies.isNotEmpty(), newSeries.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
+    androidx.compose.runtime.LaunchedEffect(panelMatch != null, heroTitle != null, forYou.isNotEmpty(), trendMovies.isNotEmpty(), newSeries.isNotEmpty(), newEps.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
         if (listState.firstVisibleItemIndex <= 2 && !listState.isScrollInProgress) listState.scrollToItem(0)
     }
     androidx.compose.runtime.LaunchedEffect(hasHero) {
@@ -600,6 +603,14 @@ fun HomeScreen(vm: MainViewModel) {
                 }
             }
         }
+        blocks["newEp"] = {
+            if (newEps.isNotEmpty()) item(key = "newEp") {
+                HomeRow("Episodios nuevos") {
+                    items(newEps, key = { "nep_${it.first.playlistId}_${it.first.streamId}" }) { (s, n) -> val k = "nep_${s.playlistId}_${s.streamId}"
+                        PosterMini(vm, s, true, back(k), badge = newEpText(n)) { vm.homeReturn = k; vm.openSeries(s) } }
+                }
+            }
+        }
         blocks["news"] = {
             if (newSeries.isNotEmpty()) item(key = "news") {
                 HomeRow("Series nuevas", "estrenadas en los últimos 3 meses · en todas tus listas") {
@@ -759,13 +770,14 @@ private fun LiveCard(s: Stream, p: Program?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PosterMini(vm: MainViewModel, s: Stream, series: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PosterMini(vm: MainViewModel, s: Stream, series: Boolean, modifier: Modifier = Modifier, badge: String? = null, onClick: () -> Unit) {
     val meta by produceState(com.danilo.fluxiptv.data.Tmdb.cached(s.name, series), s.name) { value = vm.meta(s.name, series) }
     val shape = RoundedCornerShape(14.dp)
     FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = modifier.width(120.dp)) { _ ->
         Column(Modifier.padding(3.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).glass(shape)) {
                 Logo(meta?.poster ?: s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = s.name)
+                badge?.let { NewEpBadge(it, Modifier.align(Alignment.TopEnd).padding(5.dp)) }
             }
             Spacer(Modifier.height(4.dp))
             Text(meta?.title ?: androidx.compose.runtime.remember(s.name) { VodName.of(s.name).title }, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

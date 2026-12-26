@@ -41,10 +41,10 @@ class NewSeriesTest {
 
     @Test fun rowIsHighOnHomeEvenWithASavedOrder() {
         val v = HomeRows.visible("")
-        assertEquals(v.indexOf("cont") + 1, v.indexOf("news"))
-        assertEquals(listOf("team", "rec", "cont", "news", "trm"), HomeRows.visible("team,rec,cont,trm").take(5))
+        assertEquals(v.indexOf("cont") + 2, v.indexOf("news"))
+        assertEquals(listOf("team", "rec", "cont", "newEp", "news", "trm"), HomeRows.visible("team,rec,cont,trm").take(6))
         // si el usuario la ocultó o la movió, se respeta
         assertFalse("news" in HomeRows.visible("team,-news,cont"))
-        assertEquals(listOf("team", "cont", "trm", "news"), HomeRows.visible("team,cont,trm,news").take(4))
+        assertEquals(listOf("team", "cont", "newEp", "trm", "news"), HomeRows.visible("team,cont,trm,news").take(5))
     }
 }

@@ -294,7 +294,7 @@ object Tmdb {
     }
 
     /** Alguien del reparto; [role] = personaje */
-    data class Person(val name: String, val role: String?, val photo: String?)
+    data class Person(val name: String, val role: String?, val photo: String?, val id: Long? = null)
 
     private val castMem = ConcurrentHashMap<String, List<Person>>()
 
@@ -303,7 +303,7 @@ object Tmdb {
         fun JSONObject.str(k: String) = if (isNull(k)) null else optString(k).ifBlank { null }
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
-            o.str("name")?.let { Person(it, o.str("character"), o.str("profile_path")?.let { p -> IMG + "w185" + p }) }
+            o.str("name")?.let { Person(it, o.str("character"), o.str("profile_path")?.let { p -> IMG + "w185" + p }, o.optLong("id").takeIf { n -> n > 0 }) }
         }.take(8)
     }
 
@@ -313,6 +313,34 @@ object Tmdb {
         castMem[k]?.let { return@withContext it }
         if (key.isBlank()) return@withContext emptyList()
         try { parseCast(get(key, "$k/credits?language=es-ES").toString()).also { castMem[k] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { emptyList() }
+    }
+
+    // programas de conversación y noticieros: ahí va de invitado
+    private val GUEST_GENRES = setOf(10767, 10763)
+
+    /** Lo que hizo alguien como actor: (¿serie?, nombres y año), lo más votado primero */
+    fun parseCredits(json: String): List<Pair<Boolean, Trend>> {
+        val arr = JSONObject(json).optJSONArray("cast") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+            .filter { o -> o.optJSONArray("genre_ids")?.let { g -> (0 until g.length()).none { g.optInt(it) in GUEST_GENRES } } ?: true }
+            .sortedByDescending { it.optInt("vote_count") }
+            .distinctBy { it.optString("media_type") + it.optLong("id") }
+            .mapNotNull { o ->
+                val tv = when (o.optString("media_type")) { "tv" -> true; "movie" -> false; else -> return@mapNotNull null }
+                val names = listOf(o.optString(if (tv) "name" else "title"), o.optString(if (tv) "original_name" else "original_title"))
+                    .filter { it.isNotBlank() }.distinct()
+                if (names.isEmpty()) null else tv to Trend(names, o.optString(if (tv) "first_air_date" else "release_date").take(4).toIntOrNull())
+            }
+    }
+
+    private val personMem = ConcurrentHashMap<Long, List<Pair<Boolean, Trend>>>()
+
+    suspend fun titlesOf(person: Long): List<Pair<Boolean, Trend>> = withContext(Dispatchers.IO) {
+        personMem[person]?.let { return@withContext it }
+        if (key.isBlank() || person <= 0) return@withContext emptyList()
+        try { parseCredits(get(key, "person/$person/combined_credits?language=es-ES").toString()).also { personMem[person] = it }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (_: Exception) { emptyList() }
     }

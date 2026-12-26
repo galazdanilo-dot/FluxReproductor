@@ -217,6 +217,15 @@ fun WatchBar(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
+internal fun newEpText(n: Int) = if (n == 1) "1 nuevo" else "$n nuevos"
+
+/** «2 nuevos»: la serie sumó episodios */
+@Composable
+internal fun NewEpBadge(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = Color(0xFF04121A), fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.background(com.danilo.fluxiptv.ui.moderna.Neon.Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
 /** Marca de ya visto */
 @Composable
 fun WatchedBadge(modifier: Modifier = Modifier) {

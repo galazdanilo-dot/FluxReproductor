@@ -6,6 +6,7 @@ object HomeRows {
         "team" to "Tu equipo",
         "rec" to "Visto recientemente",
         "cont" to "Continuar viendo",
+        "newEp" to "Episodios nuevos",
         "news" to "Series nuevas",
         "nextEp" to "Próximo episodio",
         "matches" to "Partidos de hoy",
@@ -28,7 +29,7 @@ object HomeRows {
 
     /**
      * (clave, visible) en el orden guardado; las filas nuevas que no estaban, al final y visibles.
-     * «Series nuevas» entra después de «Continuar viendo»: al final de Inicio no se vería.
+     * «Episodios nuevos» y «Series nuevas» entran después de «Continuar viendo»: al final de Inicio no se vería.
      */
     fun parse(saved: String): List<Pair<String, Boolean>> {
         val out = saved.split(',').map { it.trim() }.filter { it.isNotEmpty() }
@@ -36,6 +37,7 @@ object HomeRows {
             .filter { it.first in keys }.distinctBy { it.first }.toMutableList()
         val cont = out.indexOfFirst { it.first == "cont" }
         if (cont >= 0 && out.none { it.first == "news" }) out.add(cont + 1, "news" to true)
+        if (cont >= 0 && out.none { it.first == "newEp" }) out.add(cont + 1, "newEp" to true)
         val rows = out + all.map { it.first }.filter { k -> out.none { it.first == k } }.map { it to true }
         return rows.sortedBy { if (it.first == PINNED) 0 else 1 }
     }

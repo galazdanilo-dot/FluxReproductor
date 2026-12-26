@@ -314,11 +314,11 @@ internal fun CloseOnSection(vm: MainViewModel, onClose: () -> Unit) {
 private fun Modifier.verticalScrollIf(on: Boolean): Modifier = if (on) this.verticalScroll(rememberScrollState()) else this
 
 @Composable
-private fun PageTitle(t: String) = Text(t, color = Color.White, fontFamily = ModernFonts.Inter, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold,
+internal fun PageTitle(t: String) = Text(t, color = Color.White, fontFamily = ModernFonts.Inter, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold,
     maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
-private fun PageNote(t: String) { if (t.isNotEmpty()) Text(t, color = Color(0xCCFFFFFF), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+internal fun PageNote(t: String) { if (t.isNotEmpty()) Text(t, color = Color(0xCCFFFFFF), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
 @Composable
 private fun Retry(onClick: () -> Unit) {

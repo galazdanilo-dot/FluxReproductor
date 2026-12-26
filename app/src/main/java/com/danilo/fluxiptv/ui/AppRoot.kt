@@ -185,11 +185,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             }
             movieOpen != null -> {
                 BackHandler { vm.closeMovie() }
-                com.danilo.fluxiptv.ui.moderna.ModernDetailScreen(vm, movieOpen!!)
+                androidx.compose.runtime.key(vm.detailTick.collectAsState().value) { com.danilo.fluxiptv.ui.moderna.ModernDetailScreen(vm, movieOpen!!) }
             }
             seriesOpen != null -> {
                 BackHandler { vm.closeSeries() }
-                com.danilo.fluxiptv.ui.moderna.ModernDetailScreen(vm, seriesOpen!!)
+                androidx.compose.runtime.key(vm.detailTick.collectAsState().value) { com.danilo.fluxiptv.ui.moderna.ModernDetailScreen(vm, seriesOpen!!) }
             }
             else -> {
                 // en Inicio, Atrás pide confirmar (otra vez antes de 2,5 s) para no salir de la app sin querer

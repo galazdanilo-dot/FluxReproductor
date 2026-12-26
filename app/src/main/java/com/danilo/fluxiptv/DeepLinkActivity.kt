@@ -25,6 +25,11 @@ class DeepLinkActivity : Activity() {
                 .forEach { android.util.Log.i("FluxBench", "lista ${it.id} · ${it.name.trim()} · ${it.type}") }
             finish(); return
         }
+        // flux2://neweps: como si una serie seguida hubiera sumado sus 2 últimos episodios (para ver la fila)
+        if (uri?.authority == "neweps") {
+            com.danilo.fluxiptv.data.NewEpisodes.simulate(this, app.userStore.activeProfile)
+            finish(); return
+        }
         val q = uri?.getQueryParameter("q")
         if (uri?.authority == "find" && pid != null && !q.isNullOrBlank()) {
             val n = uri.getQueryParameter("n")?.toIntOrNull() ?: 0
