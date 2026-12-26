@@ -53,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.danilo.fluxiptv.data.AgendaItem
+import com.danilo.fluxiptv.data.ChannelLang
 import com.danilo.fluxiptv.data.Kind
 import com.danilo.fluxiptv.data.Leagues
 import com.danilo.fluxiptv.data.MatchDetail
@@ -181,12 +182,20 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Backdrop.BLUE.bottom)) {
             val side = if (com.danilo.fluxiptv.ui.isWide()) 56.dp else 16.dp
-            val rows = remember(channels, active?.id, lists) {
-                channelRows(channels, active?.id, lists.orEmpty().withIndex().associate { (i, p) -> p.id to i })
+            // idioma del relato: se recuerda el último que elegiste; si este partido no lo tiene, salen todos
+            var langs by remember(item) { mutableStateOf<Map<Pair<Long, String>, ChannelLang>>(emptyMap()) }
+            LaunchedEffect(channels) { langs = vm.channelLangs(channels) }
+            fun langOf(h: ProgramHit) = langs[h.program.playlistId to h.sStreamId]
+            var want by remember { mutableStateOf(LangChoice.get(ctx)) }
+            val byLang = remember(channels, langs) { channels.mapNotNull { langOf(it) }.groupingBy { it }.eachCount() }
+            val lang = want?.takeIf { it in byLang }
+            val shown = remember(channels, langs, lang) { if (lang == null) channels else channels.filter { langOf(it) == lang } }
+            val rows = remember(shown, langs, active?.id, lists) {
+                channelRows(shown, active?.id, lists.orEmpty().withIndex().associate { (i, p) -> p.id to i }) { langOf(it) }
             }
             // el canal del botón grande no cambia solo: si llegan otros mientras lo miras, OK abre el que decía
-            var main by remember(item) { mutableStateOf<ProgramHit?>(null) }
-            val top = main?.takeIf { m -> channels.any { it.program.playlistId == m.program.playlistId && it.sStreamId == m.sStreamId } }
+            var main by remember(item, lang) { mutableStateOf<ProgramHit?>(null) }
+            val top = main?.takeIf { m -> shown.any { it.program.playlistId == m.program.playlistId && it.sStreamId == m.sStreamId } }
                 ?: rows.firstOrNull()?.second?.firstOrNull()?.firstOrNull()
             LaunchedEffect(top) { main = top }
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
@@ -202,7 +211,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                             val q = versionLabel(top.sName).takeIf { it != "Ver" && top.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG }
                             DetailButton((if (live) "Ver en " else "Ir a ") + channelName(top.sName) + (q?.let { " · $it" } ?: ""), primary = true,
                                 modifier = mid.focusRequester(firstFocus)) { play(top) }
-                            val best = remember(channels) { bestChannel(AgendaItem(title, start, stop, channels, isMatch = true)) }
+                            val best = remember(shown) { bestChannel(AgendaItem(title, start, stop, shown.ifEmpty { channels }, isMatch = true)) }
                             val remTick by Reminders.changes.collectAsState()
                             val hasRem = remember(remTick, best) { Reminders.has(ctx, best.program.playlistId, best.sStreamId, start) }
                             if (!live && game?.done != true) TvButton(onClick = {
@@ -223,13 +232,19 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                     Column(Modifier.fillMaxWidth().padding(horizontal = side)) {
                         if (rows.isEmpty()) Text("No le encontré canal en tus listas", color = ModernColors.TextDim, fontSize = 14.sp)
                         else SmallTitle("En tus canales")
+                        if (byLang.size > 1) FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            fun choose(l: ChannelLang?) { want = l; LangChoice.set(ctx, l) }
+                            Pill("Todos (${channels.size})", lang == null) { choose(null) }
+                            ChannelLang.entries.forEach { l -> byLang[l]?.let { n -> Pill("${l.label} ($n)", lang == l) { choose(l) } } }
+                        }
                         rows.forEach { (pid, groups) ->
-                            if (rows.size > 1) Text(vm.playlistName(pid), color = Neon.Cyan, fontSize = 13.sp,
+                            if (rows.size > 1 || pid != active?.id) Text(vm.playlistName(pid), color = Neon.Cyan, fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                             // con clave: si llegan canales de la guía arriba, el foco se queda en el canal elegido
                             // (sin clave Compose reusa por posición y OK daba otro canal)
                             groups.take(if (rows.size > 1) 12 else 24).forEach { versions ->
-                                androidx.compose.runtime.key(pid, versions.first().sStreamId) { ChannelLine(versions) { play(it) } }
+                                androidx.compose.runtime.key(pid, versions.first().sStreamId) { ChannelLine(versions, langOf(versions.first())) { play(it) } }
                             }
                         }
                     }
@@ -269,7 +284,7 @@ private fun SmallTitle(t: String) = Text(t.uppercase(), color = ModernColors.Tex
 /** Un canal: logo, nombre y lo que anuncia su guía; a la derecha, un botón por calidad (la mejor primero) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChannelLine(versions: List<ProgramHit>, play: (ProgramHit) -> Unit) {
+private fun ChannelLine(versions: List<ProgramHit>, lang: ChannelLang?, play: (ProgramHit) -> Unit) {
     val head = versions.first()
     val wide = com.danilo.fluxiptv.ui.isWide()
     val shape = RoundedCornerShape(14.dp)
@@ -284,7 +299,7 @@ private fun ChannelLine(versions: List<ProgramHit>, play: (ProgramHit) -> Unit) 
                 head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG &&
                 head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG &&
                 head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.TWIN_EPG
-            Text(if (guide) "${hhmm(head.program.start)} · ${head.program.title}" else sourceLabel(head),
+            Text((if (guide) "${hhmm(head.program.start)} · ${head.program.title}" else sourceLabel(head)).let { t -> if (lang == null) t else "${lang.label} · $t" },
                 color = ModernColors.TextDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -304,6 +319,13 @@ private fun ChannelLine(versions: List<ProgramHit>, play: (ProgramHit) -> Unit) 
             }
         }
     }
+}
+
+/** El idioma elegido en la ficha, para los partidos siguientes */
+private object LangChoice {
+    private fun sp(ctx: android.content.Context) = ctx.getSharedPreferences("match_lang", android.content.Context.MODE_PRIVATE)
+    fun get(ctx: android.content.Context): ChannelLang? = sp(ctx).getString("lang", null)?.let { s -> ChannelLang.entries.firstOrNull { it.name == s } }
+    fun set(ctx: android.content.Context, l: ChannelLang?) = sp(ctx).edit().putString("lang", l?.name).apply()
 }
 
 /** Cabecera: los colores de los dos equipos de lado a lado, que se pierden hacia abajo, y los escudos grandes */

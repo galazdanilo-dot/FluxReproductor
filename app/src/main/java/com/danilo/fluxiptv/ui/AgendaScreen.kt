@@ -76,7 +76,9 @@ private val chileRx = Regex("(^|\\s)(CL|CHI|CHILE)(\\s|$)")
 internal fun channelScore(h: ProgramHit): Int {
     val b = Variants.base(h.sName)
     var sc = 0
-    if (chileRx.containsMatchIn(b)) sc += 100 else if (!otherCountryRx.containsMatchIn(b)) sc += 50
+    // el que viene de la página de otro país es de ese país aunque el nombre no lo diga («ESPN FHD» en la categoría Brasil)
+    val abroad = h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.WEB_EPG && h.program.desc?.contains("según la página de") == true
+    if (chileRx.containsMatchIn(b)) sc += 100 else if (!abroad && !otherCountryRx.containsMatchIn(b)) sc += 50
     if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.WEB_EPG) sc += 20
     // lo elegiste tú: primero siempre
     if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.PICK_EPG) sc += 1000
@@ -97,14 +99,15 @@ internal fun sourceLabel(h: ProgramHit): String = when (h.program.channelEpgId) 
 
 /**
  * Los canales de la ficha del partido: por lista (la que está en uso primero, después en el orden de
- * [listOrder]); en cada lista, un grupo por canal con sus versiones (FHD/HD/op2, la mejor primero) y los
+ * [listOrder]); el mismo nombre en otro idioma va aparte ([lang]); en cada lista, un grupo por canal con sus versiones (FHD/HD/op2, la mejor primero) y los
  * grupos de la mejor señal a la peor.
  */
-internal fun channelRows(hits: List<ProgramHit>, activeId: Long?, listOrder: Map<Long, Int>): List<Pair<Long, List<List<ProgramHit>>>> =
+internal fun channelRows(hits: List<ProgramHit>, activeId: Long?, listOrder: Map<Long, Int>,
+                         lang: (ProgramHit) -> com.danilo.fluxiptv.data.ChannelLang? = { null }): List<Pair<Long, List<List<ProgramHit>>>> =
     hits.groupBy { it.program.playlistId }.toList()
         .sortedWith(compareBy<Pair<Long, List<ProgramHit>>>({ if (it.first == activeId) 0 else 1 }, { listOrder[it.first] ?: Int.MAX_VALUE }))
         .map { (pid, chans) ->
-            pid to chans.groupBy { Variants.base(it.sName) }.values
+            pid to chans.groupBy { Variants.base(it.sName) to lang(it) }.values
                 .map { v -> v.sortedWith(compareByDescending<ProgramHit> { channelScore(it) }.thenByDescending { Variants.rank(it.sName) }) }
                 .sortedByDescending { g -> g.maxOf { channelScore(it) } }
         }

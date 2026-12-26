@@ -472,7 +472,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // el nombre de la página y, si elegiste otro canal para ese nombre, también ese
             val all = choices.keysFor(ch).flatMap { byKey[it].orEmpty() }.distinct()
             val chile = all.filter { s -> chileRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) || chileRx.containsMatchIn(names[s.categoryId].orEmpty()) }
-            val plain = all.filter { s -> !com.danilo.fluxiptv.data.WebChannel.countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) }
+            // «ESPN 5» en la categoría «BRASIL | ESPORTES» es el de Brasil aunque el nombre no lo diga
+            val plain = all.filter { s -> !com.danilo.fluxiptv.data.WebChannel.countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) &&
+                com.danilo.fluxiptv.data.WebChannel.countryOf(s.name, names[s.categoryId].orEmpty()).let { it == null || it == "CL" } }
             // de Chile y los que no dicen país; si no hay, cualquiera. Mejor calidad primero, todas las versiones
             (chile + plain).distinct().ifEmpty { all }.sortedWith(compareByDescending<Stream> { it in chile }
                 .thenByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) })
@@ -1167,6 +1169,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         return out
     }
+
+    /** El idioma de cada canal (lista + canal): para eso hace falta el nombre de su categoría */
+    suspend fun channelLangs(hits: List<com.danilo.fluxiptv.data.ProgramHit>): Map<Pair<Long, String>, com.danilo.fluxiptv.data.ChannelLang> =
+        kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
+            val out = HashMap<Pair<Long, String>, com.danilo.fluxiptv.data.ChannelLang>()
+            for ((pid, l) in hits.groupBy { it.program.playlistId }) {
+                val names = runCatching { repo.library.categoriesOf(pid, Kind.LIVE) }.getOrNull().orEmpty().associate { it.categoryId to it.name }
+                for (h in l) com.danilo.fluxiptv.data.ChannelLang.of(h.sName, names[h.sCategoryId].orEmpty())?.let { out[pid to h.sStreamId] = it }
+            }
+            out
+        }
 
     private fun pickHit(pid: Long, s: Stream, g: com.danilo.fluxiptv.data.Leagues.Game) = com.danilo.fluxiptv.data.ProgramHit(
         Program(playlistId = pid, channelEpgId = com.danilo.fluxiptv.data.Agenda.PICK_EPG, start = g.start, stop = g.start + 2 * 3_600_000L,

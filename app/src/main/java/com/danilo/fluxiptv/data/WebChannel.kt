@@ -8,6 +8,7 @@ object WebChannel {
     val countryAnyRx = Regex("^(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|LA|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE)\\s+|\\s+(CL|AR|MX|US|USA|ES|CO|PE|UY|PY|BO|EC|VE|BR|UK|CA|LAT|LATAM|CHI|ARG|MEX|COL|PER|URU|ESP|SUR|NORTE|CHILE|ARGENTINA|MEXICO|COLOMBIA)$")
     private val dsportsRx = Regex("^(DIRECTV SPORTS?|D ?SPORTS?)\\b")
     // «DSPORTS+ Plus» de la página: el «+» pasa a PLUS y quedaba «PLUS PLUS», que no calzaba con ningún canal
+    private val brazilRx = Regex("\\b(BRASIL|BRAZIL|BRA|BR)\\b")
     private val repeatedRx = Regex("\\b(\\w+)( \\1\\b)+")
     // etiqueta de la lista delante del nombre: «CL• CANAL 13», «FCL• TNT SPORTS PREMIUM»
     // también con «|»: «DEP| TNT SPORTS EN MAX (Eventos)»
@@ -80,6 +81,8 @@ object WebChannel {
         val clean = ChannelText.plainMarks(name).replace(tagRx, "").replace(optionMarkRx, " ")
         var b = Variants.base(clean.replace("+", " PLUS ")).replace("/", " ")
         repeat(2) { b = b.replace(countryAnyRx, "").trim() }
+        // «ESPN BRASIL 2», «ESPN 5 BRA»: el país se mira aparte (countryOf)
+        if (b.startsWith("ESPN")) b = b.replace(brazilRx, " ").replace(Rx.spaces, " ").trim()
         // DSports se escribe de mil formas: "DSPORT", "D SPORTS", "DIRECTV SPORTS"
         b = b.replace(eventsRx, "").trim()
         b = b.replace(maxRx, "TNT SPORTS EN MAX")
