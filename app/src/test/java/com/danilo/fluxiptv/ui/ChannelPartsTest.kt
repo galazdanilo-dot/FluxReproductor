@@ -25,7 +25,8 @@ class ChannelPartsTest {
     }
 
     @Test fun labelKeepsTheQualityToTellVersionsApart() {
-        assertEquals("24 HORAS · HD", channelLabel("CHI | 24 HORASᴴᴰ"))
-        assertEquals("24 HORAS", channelLabel("CHI | 24 HORAS"))
+        assertEquals("24 HORAS · HD  🇨🇱", channelLabel("CHI | 24 HORASᴴᴰ"))
+        assertEquals("24 HORAS", channelLabel("24 HORAS"))
+        assertEquals("ESPN 1 · FHD  🇲🇽", channelLabel("ESPN 1 MX *FHD"))
     }
 }

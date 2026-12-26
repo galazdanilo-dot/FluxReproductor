@@ -372,6 +372,7 @@ private fun GuideSection(vm: MainViewModel) {
     }
     SGroup("Actualización automática") {
         SChoice("Guía", listOf(6, 12, 24).map { it to "Cada $it h" }, s.epgRefreshHours) { h -> vm.prefs.update { it.copy(epgRefreshHours = h) } }
+        SToggle("Completar con guía de internet", s.webGuide, sub = "Para los canales que tus listas traen sin guía, si la hay en su país") { v -> vm.prefs.update { it.copy(webGuide = v) } }
     }
     SGroup(
         "Hora",

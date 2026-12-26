@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -85,6 +86,7 @@ fun ModernSearchScreen(vm: MainViewModel) {
     val q by vm.query.collectAsState()
     val ctx = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val field = remember { FocusRequester() }
     // búsqueda por voz (Google): el texto reconocido va al buscador
     val voice = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -94,7 +96,11 @@ fun ModernSearchScreen(vm: MainViewModel) {
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-CL")
             .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Di un canal, película, serie o equipo")
-        try { voice.launch(i) } catch (_: Exception) {
+        // directo al de Google de la TV: con dos servicios instalados Android preguntaba con cuál cada vez (Mi Box, 26/12/2026)
+        try {
+            try { voice.launch(android.content.Intent(i).setPackage("com.google.android.katniss")) }
+            catch (_: android.content.ActivityNotFoundException) { voice.launch(i) }
+        } catch (_: Exception) {
             android.widget.Toast.makeText(ctx, "Este equipo no tiene reconocimiento de voz", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
@@ -105,11 +111,18 @@ fun ModernSearchScreen(vm: MainViewModel) {
         OutlinedTextField(
             value = q, onValueChange = { vm.query.value = it; SearchMemory.last = null }, singleLine = true,
             leadingIcon = { Icon(Icons.Default.Search, null, tint = ModernColors.TextDim) },
-            trailingIcon = { TvIconButton(onClick = startVoice) { Icon(Icons.Default.Mic, "Buscar por voz", tint = ModernColors.Accent) } },
+            trailingIcon = {
+                Row {
+                    if (q.isNotEmpty()) TvIconButton(onClick = { vm.query.value = ""; SearchMemory.last = null; runCatching { field.requestFocus() } }) {
+                        Icon(Icons.Default.Close, "Borrar", tint = ModernColors.TextDim)
+                    }
+                    TvIconButton(onClick = startVoice) { Icon(Icons.Default.Mic, "Buscar por voz", tint = ModernColors.Accent) }
+                }
+            },
             placeholder = { Text("Canales, películas, series, equipos…", fontFamily = ModernFonts.Inter) },
             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = ModernFonts.Inter, fontSize = 18.sp, color = Color.White),
             // con el control, ↓ baja a los resultados y ↑ sube a la barra (si no, las flechas solo movían el cursor)
-            modifier = Modifier.fillMaxWidth().widthIn(max = 900.dp).onPreviewKeyEvent { e ->
+            modifier = Modifier.fillMaxWidth().widthIn(max = 900.dp).focusRequester(field).onPreviewKeyEvent { e ->
                 val dir = when (e.key) { Key.DirectionDown -> FocusDirection.Down; Key.DirectionUp -> FocusDirection.Up; else -> null }
                 if (dir != null) { if (e.type == KeyEventType.KeyDown) focusManager.moveFocus(dir); true } else false
             },

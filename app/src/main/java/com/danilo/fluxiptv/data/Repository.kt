@@ -540,15 +540,6 @@ class Repository(
                 ids.entries.chunked(400).forEach { part ->
                     db.withTransaction { part.forEach { (id, src) -> db.library().setEpgId(p.id, id, GuideBorrow.lentId(src)) } }
                 }
-                // para el registro: por qué no se encontró (nombre limpio y lo parecido en las otras listas)
-                val missing = streams.getValue(p.id).filter { s -> s.epgId !in have.getValue(p.id) && s.epgId !in plan && s.streamId !in ids }
-                val sample = missing.filter { s -> s.name.uppercase().let { "TNT" in it || "ESPN" in it || "CANAL 13" in it } && WebChannel.key(s.name) != null }.distinctBy { WebChannel.key(it.name) }.take(8)
-                android.util.Log.i("FluxEpg", "${p.name}: ${missing.size} canales siguen sin guía. Ej: " + sample.joinToString("  ·  ") { m ->
-                    val k = WebChannel.key(m.name)
-                    val alike = lists.flatMap { o -> streams.getValue(o.id).filter { WebChannel.key(it.name) == k && it.epgId in have.getValue(o.id) }.take(1)
-                        .map { "${o.name.trim()}:${it.name}" } }
-                    "${m.name}→$k → $alike"
-                })
                 if (plan.isEmpty()) {
                     continue
                 }
@@ -564,9 +555,73 @@ class Repository(
                 }
                 android.util.Log.i("FluxEpg", "${p.name}: ${plan.size} canales sin guía usan la de otra lista (${db.epg().count(p.id)} programas)")
             }
+            fillFromWeb(lists)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             android.util.Log.i("FluxEpg", "guía prestada falló: ${e.javaClass.simpleName} ${e.message?.take(100)}")
         }
+    }
+
+    @Volatile private var webAt = 0L
+
+    /**
+     * Los canales que siguen sin guía después del préstamo la toman de la guía pública de su país (WebGuide). Se baja solo
+     * el archivo de los países que hacen falta, a lo más cada 5 h, y nada si está apagado en Ajustes → Guía.
+     */
+    private suspend fun fillFromWeb(lists: List<Playlist>) {
+        val now = System.currentTimeMillis()
+        if (!prefs.current.webGuide || now - webAt < 5 * 3_600_000L) return
+        // qué canal de qué lista espera cada nombre: (nombre, país) -> (lista, id de guía)
+        val waiting = HashMap<Pair<String, String>, HashSet<Pair<Long, String>>>()
+        val noId = HashMap<Pair<String, String>, ArrayList<Pair<Long, String>>>()
+        val example = HashMap<Pair<String, String>, String>(); val sample = ArrayList<String>()
+        for (p in lists) {
+            val have = db.epg().channelsWithPrograms(p.id, now, now + 6 * 3_600_000L).toHashSet()
+            val cats = db.library().categoriesOf(p.id, Kind.LIVE).associate { it.categoryId to it.name }
+            for (s in db.library().listAllOfKind(p.id, Kind.LIVE)) {
+                if (s.epgId in have) continue
+                val w = WebGuide.wanted(s.name, cats[s.categoryId].orEmpty()) ?: continue
+                example.putIfAbsent(w, s.name)
+                if (s.epgId.isNullOrBlank()) noId.getOrPut(w) { ArrayList() } += p.id to s.streamId
+                else waiting.getOrPut(w) { HashSet() } += p.id to s.epgId
+            }
+        }
+        val need = waiting.keys + noId.keys
+        var channels = 0; var programs = 0
+        val filled = HashMap<Long, Int>()
+        for (c in WebGuide.COUNTRIES) {
+            if (need.none { it.second == c }) continue
+            val byKey = try {
+                Net.get(WebGuide.url(c), Settings.DEFAULT_UA).use { r ->
+                    XmltvParser.parseByName(Net.maybeGunzip(r.body!!.byteStream()), now - 3 * 3_600_000L, now + 36 * 3_600_000L) { name ->
+                        WebGuide.channel(name, c)?.takeIf { it in need }?.let { "${it.second}|${it.first}" }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.i("FluxEpg", "guía de internet $c falló: ${e.javaClass.simpleName} ${e.message?.take(80)}")
+                continue
+            }
+            val gen = System.currentTimeMillis()
+            byKey.entries.chunked(10).forEach { part ->
+                db.withTransaction {
+                    for ((k, list) in part) {
+                        val w = k.substringAfter('|') to k.substringBefore('|')
+                        val dst = HashSet(waiting.remove(w).orEmpty())
+                        noId.remove(w)?.forEach { (pid, sid) -> db.library().setEpgId(pid, sid, WebGuide.lentId(w)); dst += pid to WebGuide.lentId(w) }
+                        for ((pid, epg) in dst) {
+                            db.epg().insertPrograms(list.map { it.copy(playlistId = pid, channelEpgId = epg, gen = gen) })
+                            db.epg().deleteChannel(pid, epg, gen)
+                            filled.merge(pid, 1, Int::plus); programs += list.size
+                        }
+                        channels++; if (sample.size < 200) sample += "${example[w]}=${w.first}/${w.second}"
+                    }
+                }
+            }
+            webAt = now
+        }
+        android.util.Log.i("FluxEpg", "guía de internet: $channels canales distintos, $programs programas; por lista: " +
+            lists.filter { it.id in filled }.joinToString { "${it.name.trim()} ${filled[it.id]}" })
+        sample.chunked(40).forEach { android.util.Log.i("FluxEpg", "guía de internet, cruces: " + it.joinToString("  ·  ")) }
     }
 
     private suspend fun refreshEpg(p: Playlist) {

@@ -78,6 +78,43 @@ object XmltvParser {
         return count
     }
 
+    /**
+     * Guía pública: [pick] recibe id y nombres de cada canal y dice con qué clave guardarlo (null = no interesa).
+     * Devuelve los programas de cada clave, en memoria: son archivos por país y solo los canales que faltan.
+     */
+    fun parseByName(input: InputStream, fromMs: Long, toMs: Long, pick: (String) -> String?): Map<String, List<Program>> {
+        val p = Xml.newPullParser()
+        p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        p.setInput(input, null)
+        val keyOf = HashMap<String, String>()
+        val out = HashMap<String, ArrayList<Program>>()   // id del canal -> programas
+        var chan = ""; var start = 0L; var stop = 0L; var title: String? = null; var desc: String? = null; var keep = false
+        var event = p.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG) when (p.name) {
+                "channel" -> { chan = p.getAttributeValue(null, "id").orEmpty(); keep = false }
+                "display-name" -> if (chan !in keyOf) safeText(p)?.let { n -> pick(n)?.let { keyOf[chan] = it } }
+                "programme" -> {
+                    chan = p.getAttributeValue(null, "channel").orEmpty()
+                    start = parseTime(p.getAttributeValue(null, "start")); stop = parseTime(p.getAttributeValue(null, "stop"))
+                    keep = chan in keyOf && start in 1 until toMs && stop > fromMs
+                    title = null; desc = null
+                }
+                "title" -> if (keep && title == null) title = safeText(p)
+                "desc" -> if (keep && desc == null) desc = safeText(p)
+            } else if (event == XmlPullParser.END_TAG && p.name == "programme" && keep) {
+                out.getOrPut(chan) { ArrayList() } += Program(playlistId = 0, channelEpgId = "", start = start,
+                    stop = if (stop > start) stop else start + 30 * 60_000, title = title.orEmpty(), desc = desc?.take(600), gen = 0)
+                keep = false
+            }
+            event = p.next()
+        }
+        // el mismo canal puede venir dos veces («ESPN 2 HD» vacío y otro con guía): el que más trae
+        return out.entries.groupBy { keyOf.getValue(it.key) }
+            .mapValues { (_, l) -> l.map { WebGuide.real(it.value) { x -> x.title } }.maxByOrNull { it.size }.orEmpty() }
+            .filterValues { it.isNotEmpty() }
+    }
+
     private fun safeText(p: XmlPullParser): String? = try { p.nextText()?.trim() } catch (e: Exception) { null }
 
     /** "20261023203000 +0100" -> epoch ms (sin java.time para soportar API 23) */

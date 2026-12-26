@@ -771,6 +771,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val fa0 = fa
+        // al salir de Buscar a otra sección se borra el texto: al volver, lo nuevo se escribía pegado («canal 13canal 13»)
+        viewModelScope.launch {
+            var before = section.value
+            section.collect { now -> if (before == Section.SEARCH && now != Section.SEARCH) query.value = ""; before = now }
+        }
         viewModelScope.launch {
             // reinstalación: si no hay listas pero sí copia de seguridad, se restaura sola
             com.danilo.fluxiptv.data.AutoBackup.restoreIfEmpty(fa0)

@@ -10,12 +10,13 @@ import com.danilo.fluxiptv.data.WebChannel
  * señales de otro país: "ESPN 4 AR" no pasa el mismo partido que "ESPN 4 CL".
  */
 object CrossList {
-    private val countryRx = Regex("(^|[^A-Z])(AR|ARG|MX|MEX|CO|COL|PE|PER|UY|URU|EC|VE|BO|PY|BR|US|USA|ES|ESP|UK|PT|DE|IT|FR)([^A-Z]|$)")
+    // también sin número pegado delante: «NU9VE» no es de Venezuela
+    private val countryRx = Regex("(^|[^A-Z0-9])(AR|ARG|MX|MEX|CO|COL|PE|PER|UY|URU|EC|VE|BO|PY|BR|US|USA|ES|ESP|UK|PT|DE|IT|FR)([^A-Z]|$)")
     private val chileRx = Regex("(^|[^A-Z])(CL|CHI|CHILE)([^A-Z]|$)")
     private val tagRx = Regex("^\\s*([A-Z]{1,5})\\s*•")
 
     /** País que dice el nombre: la etiqueta delante ("FCL•" = Chile) o la sigla ("ESPN 4 AR") */
-    private fun country(name: String): String? {
+    internal fun country(name: String): String? {
         val up = name.uppercase()
         tagRx.find(up)?.groupValues?.get(1)?.let { t -> if (t.endsWith("CL")) return "CL" }
         val clean = Variants.base(up.replace(tagRx, " "))

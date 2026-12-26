@@ -39,6 +39,8 @@ data class Settings(
     val userAgent: String = DEFAULT_UA,
     val refreshHours: Int = 12,
     val epgRefreshHours: Int = 12,
+    /** completar con la guía pública de internet los canales que las listas traen sin guía */
+    val webGuide: Boolean = true,
     val autoFallbackFormat: Boolean = true,
     val liveDelay: String = LiveDelay.NORMAL,
     val autoLive: Boolean = true,
@@ -101,6 +103,7 @@ class Prefs(ctx: Context) {
         userAgent = sp.getString("ua", Settings.DEFAULT_UA)!!,
         refreshHours = sp.getInt("refreshH", 12),
         epgRefreshHours = sp.getInt("epgRefreshH", 12),
+        webGuide = sp.getBoolean("webGuide", true),
         autoFallbackFormat = sp.getBoolean("fallback", true),
         liveDelay = sp.getString("liveDelay", LiveDelay.NORMAL)!!,
         autoLive = sp.getBoolean("autoLive", true),
@@ -132,6 +135,7 @@ class Prefs(ctx: Context) {
             .putString("ua", s.userAgent.ifBlank { Settings.DEFAULT_UA })
             .putInt("refreshH", s.refreshHours)
             .putInt("epgRefreshH", s.epgRefreshHours)
+            .putBoolean("webGuide", s.webGuide)
             .putBoolean("fallback", s.autoFallbackFormat)
             .putString("liveDelay", s.liveDelay)
             .putBoolean("autoLive", s.autoLive)

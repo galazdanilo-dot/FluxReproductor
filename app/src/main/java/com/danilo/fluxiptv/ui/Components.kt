@@ -568,8 +568,8 @@ private val chanPartsMemo = object : LinkedHashMap<String, ChannelParts>(256, 0.
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChannelParts>?) = size > 3_000
 }
 
-/** Nombre limpio con su calidad, para las listas donde salen varias versiones del mismo canal */
-fun channelLabel(name: String): String = channelParts(name).let { p -> p.title + (p.quality?.let { " · $it" } ?: "") }
+/** Nombre limpio con su calidad y país, para las listas donde salen varias versiones del mismo canal */
+fun channelLabel(name: String): String = channelParts(name).let { p -> p.title + (p.quality?.let { " · $it" } ?: "") + (p.flag?.let { "  $it" } ?: "") }
 
 /**
  * "SP | #VAMOS *FHD" → #VAMOS · 🇪🇸 · FHD; "D.SPORTS 1 CL *HD" → D.SPORTS 1 · 🇨🇱 · HD. Lo que no se reconoce
