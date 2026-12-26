@@ -228,8 +228,8 @@ fun HomeScreen(vm: MainViewModel) {
         if (m.channels.isEmpty()) return "sin canal todavía · OK para la ficha"
         val h = teamChannel(m, active?.id)
         val others = m.channels.map { it.program.playlistId }.distinct().size - 1
-        val name = if (h.program.playlistId == active?.id) h.sName
-            else h.sName + (playlistsAll.orEmpty().firstOrNull { it.id == h.program.playlistId }?.name?.let { " · $it" } ?: "")
+        val name = if (h.program.playlistId == active?.id) cardChannel(h)
+            else cardChannel(h) + (playlistsAll.orEmpty().firstOrNull { it.id == h.program.playlistId }?.name?.let { " · $it" } ?: "")
         return if (others > 0) "$name · +$others ${if (others == 1) "lista" else "listas"}" else name
     }
     // panel de arriba: el partido del momento (o el último canal) y lo que dejaste a medias. Lo que sale aquí
@@ -511,7 +511,7 @@ fun HomeScreen(vm: MainViewModel) {
                         val live = com.danilo.fluxiptv.data.SportsBoard.liveNow(m, game, t)
                         com.danilo.fluxiptv.ui.moderna.MatchCard(
                             title = m.title, start = m.start, live = live, game = game,
-                            channel = bestChannel(m).sName,
+                            channel = cardChannel(bestChannel(m)),
                             onClick = { teamDetail = m to game },
                         )
                     }

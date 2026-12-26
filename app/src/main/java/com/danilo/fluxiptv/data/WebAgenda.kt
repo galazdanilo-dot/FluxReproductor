@@ -34,7 +34,7 @@ object WebAgenda {
     val COUNTRIES = listOf("AR", "MX", "ES", "BR", "CO", "PE")
 
     fun countryName(code: String): String = when (code) {
-        "AR" -> "Argentina"; "BR" -> "Brasil"; "MX" -> "México"; "US" -> "EE.UU."; "ES" -> "España"; "CL" -> "Chile"; "CO" -> "Colombia"; "PE" -> "Perú"
+        "AR" -> "Argentina"; "BR" -> "Brasil"; "MX" -> "México"; "US" -> "EE.UU."; "ES" -> "España"; "CL" -> "Chile"; "CO" -> "Colombia"; "PE" -> "Perú"; "GB" -> "Reino Unido"
         else -> code
     }
 
@@ -127,7 +127,7 @@ object WebAgenda {
         true
     }
 
-    private fun download(url: String): String? = try {
+    internal fun download(url: String): String? = try {
         val req = Request.Builder().url(url)
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36").build()
         Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
@@ -185,7 +185,7 @@ object WebAgenda {
         return out
     }
 
-    private fun unescape(s: String) = s.replace("&amp;", "&").replace("&#39;", "'").replace("&quot;", "\"")
+    internal fun unescape(s: String) = s.replace("&amp;", "&").replace("&#39;", "'").replace("&quot;", "\"")
         .replace("&aacute;", "á").replace("&eacute;", "é").replace("&iacute;", "í").replace("&oacute;", "ó")
         .replace("&uacute;", "ú").replace("&ntilde;", "ñ").replace("&lt;", "<").replace("&gt;", ">")
 

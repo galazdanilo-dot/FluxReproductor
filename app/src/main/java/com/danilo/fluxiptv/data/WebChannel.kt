@@ -53,8 +53,8 @@ object WebChannel {
 
     /** ¿Los dos nombres son la misma señal? (otra lista u otra calidad): mismo nombre limpio y mismo país */
     fun sameSignal(a: String, categoryA: String, b: String, categoryB: String): Boolean {
-        val k = key(a) ?: return false
-        if (key(b) != k) return false
+        val k = matchKey(a) ?: return false
+        if (matchKey(b) != k) return false
         // «SKY SPORTS MAIN EVENT» solo existe en un país; «SKY SPORTS» no
         val known = !manyCountriesRx.containsMatchIn(k) || oneCountryRx.containsMatchIn(k)
         val x = placeMemo(a) ?: placeMemo(categoryA); val y = placeMemo(b) ?: placeMemo(categoryB)
@@ -70,6 +70,20 @@ object WebChannel {
 
     /** Nombre para cruzar con la página: sin calidad ni país, "+" como "PLUS" ("Disney+ Premium" = "DISNEY PLUS PREMIUM") */
     fun key(name: String): String? = keyMemo(name)
+
+    // la página dice «ESPN» y «FOX Sports»; en las listas son «ESPN 1» y «FOX SPORTS 1»
+    private val firstRx = Regex("^(ESPN|FOX SPORTS?) 1$")
+
+    /** [key] para buscar por qué canal va un partido: el número 1 es el canal sin número */
+    fun matchKey(name: String): String? = key(name)?.replace(firstRx, "$1")
+
+    /** Una señal que vale para la página de Chile: la de Chile, la que no dice país o la Sur («ESPN 5 SUR *FHD») */
+    fun isLocal(name: String, category: String): Boolean {
+        val c = countryOf(name, category)
+        if (c != null) return c == "CL"
+        val said = countryAnyRx.findAll(Variants.base(name)).map { it.value.trim() }.toList()
+        return said.all { it == "SUR" }
+    }
 
     private val keyMemo = StrMemo { compute(it) }
 

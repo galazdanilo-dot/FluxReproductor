@@ -451,7 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun channelIndex(p: Playlist, streams: List<Stream>): Map<String, List<Stream>> =
         webIndex[p.id]?.takeIf { it.first == streams.size }?.second
             ?: HashMap<String, MutableList<Stream>>().also { m ->
-                streams.forEach { s -> com.danilo.fluxiptv.data.WebChannel.key(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
+                streams.forEach { s -> com.danilo.fluxiptv.data.WebChannel.matchKey(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
                 webIndex[p.id] = streams.size to m
             }
 
@@ -470,18 +470,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val choices = com.danilo.fluxiptv.data.ChannelChoices.get(getApplication())
         fun streamsFor(ch: String) = found.getOrPut(ch) {
             // el nombre de la página y, si elegiste otro canal para ese nombre, también ese
-            val all = choices.keysFor(ch).flatMap { byKey[it].orEmpty() }.distinct()
+            val all = choices.keysFor(ch).mapNotNull { com.danilo.fluxiptv.data.WebChannel.matchKey(it) }.flatMap { byKey[it].orEmpty() }.distinct()
             val chile = all.filter { s -> chileRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) || chileRx.containsMatchIn(names[s.categoryId].orEmpty()) }
             // «ESPN 5» en la categoría «BRASIL | ESPORTES» es el de Brasil aunque el nombre no lo diga
-            val plain = all.filter { s -> !com.danilo.fluxiptv.data.WebChannel.countryAnyRx.containsMatchIn(com.danilo.fluxiptv.player.Variants.base(s.name)) &&
-                com.danilo.fluxiptv.data.WebChannel.countryOf(s.name, names[s.categoryId].orEmpty()).let { it == null || it == "CL" } }
+            val plain = all.filter { s -> com.danilo.fluxiptv.data.WebChannel.isLocal(s.name, names[s.categoryId].orEmpty()) }
             // de Chile y los que no dicen país; si no hay, cualquiera. Mejor calidad primero, todas las versiones
             (chile + plain).distinct().ifEmpty { all }.sortedWith(compareByDescending<Stream> { it in chile }
                 .thenByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) })
         }
         // canales de otro país: solo los que en la lista dicen ese país (el ESPN 4 de Brasil no es el de Chile)
         fun abroadFor(country: String, ch: String) = found.getOrPut("$country|$ch") {
-            com.danilo.fluxiptv.data.WebChannel.key(ch)?.let { byKey[it] }.orEmpty()
+            com.danilo.fluxiptv.data.WebChannel.matchKey(ch)?.let { byKey[it] }.orEmpty()
                 .filter { s -> com.danilo.fluxiptv.data.WebChannel.countryOf(s.name, names[s.categoryId].orEmpty()) == country }
                 .sortedByDescending { com.danilo.fluxiptv.player.Variants.rank(it.name) }
         }
@@ -1115,6 +1114,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val s = runCatching { repo.library.listByIds(pk.playlistId, Kind.LIVE, listOf(pk.streamId)).firstOrNull() }.getOrNull() ?: continue
                 out.getValue(g).add(0, pickHit(pk.playlistId, s, g))
             }
+            // las tarjetas eligen canal por idioma: se sabe antes de mostrarlas
+            channelLangs(out.values.flatten())
             val act = active.value?.id
             android.util.Log.i("FluxBuf", "canales de ${games.size} partidos (guía: $guide) en ${(System.currentTimeMillis() - now) / 1000} s: " +
                 games.take(25).joinToString { g ->
@@ -1139,7 +1140,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val W = com.danilo.fluxiptv.data.WebChannel
         // solo los que dice una guía de verdad
         val sure = found.filter { it.program.channelEpgId !in setOf(A.WEB_EPG, A.EVENT_EPG, A.PICK_EPG) }
-            .distinctBy { it.sName to it.sCategoryId }.groupBy { W.key(it.sName) }
+            .distinctBy { it.sName to it.sCategoryId }.groupBy { W.matchKey(it.sName) }
         val have = found.mapTo(HashSet()) { it.program.playlistId to it.sStreamId }
         val out = ArrayList<com.danilo.fluxiptv.data.ProgramHit>()
         for ((pid, l) in lists) {
@@ -1178,6 +1179,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val names = runCatching { repo.library.categoriesOf(pid, Kind.LIVE) }.getOrNull().orEmpty().associate { it.categoryId to it.name }
                 for (h in l) com.danilo.fluxiptv.data.ChannelLang.of(h.sName, names[h.sCategoryId].orEmpty())?.let { out[pid to h.sStreamId] = it }
             }
+            MatchLang.learn(out)
             out
         }
 
@@ -1232,6 +1234,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
             val mine = mineOf(list)
             android.util.Log.i("FluxBuf", "tu equipo: ${mine.size} partidos en ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+            channelLangs(mine.flatMap { it.channels })
             teamMatches.value = mine
             cacheSp.edit().putString(cacheKey, com.danilo.fluxiptv.data.TeamCache.encode(mine)).apply()
             // avisos automáticos 10 min antes y al empezar (una sola vez por partido: si lo borras no vuelve a aparecer)

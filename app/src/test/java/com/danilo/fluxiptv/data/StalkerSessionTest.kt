@@ -14,9 +14,13 @@ class StalkerSessionTest {
         val calls = ArrayList<Pair<String, Map<String, String>>>()
         val timeouts: MutableList<Long> = java.util.Collections.synchronizedList(ArrayList())
         override fun get(url: String, headers: Map<String, String>, timeoutMs: Long): Pair<Int, String> {
-            calls += url to headers
-            timeouts += timeoutMs
-            return handler(url, calls.count { it.first.action() == url.action() })
+            // varios hilos piden a la vez: sin esto se perdía un pedido de la cuenta y la prueba fallaba a veces
+            val n = synchronized(calls) {
+                calls += url to headers
+                timeouts += timeoutMs
+                calls.count { it.first.action() == url.action() }
+            }
+            return handler(url, n)
         }
     }
 

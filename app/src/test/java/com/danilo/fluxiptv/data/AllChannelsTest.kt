@@ -75,6 +75,22 @@ class AllChannelsTest {
         assertTrue(ok("ESPN 5 CL *HD", listOf("ESPN 5", "ESPN")))
     }
 
+    // la carpeta «DEPORTES ESPN | FOX | D SPORTS» de una lista: Sur, el número 1 y las opciones
+    @Test fun theSportsFolderIsRecognized() {
+        val cat = "DEPORTES ESPN | FOX | D SPORTS"
+        for (n in listOf("ESPN 5 CL *FHD", "ESPN 5 *FHD", "ESPN 5 SUR *FHD", "ESPN 5 SUR *HD | op2", "ESPN 5 SUR *LQ")) {
+            assertEquals(n, WebChannel.matchKey("ESPN 5"), WebChannel.matchKey(n))
+            assertTrue(n, WebChannel.isLocal(n, cat))
+        }
+        for (n in listOf("ESPN 5 CO *HD", "ESPN 6 PE *HD", "ESPN MX *FHD")) assertFalse(n, WebChannel.isLocal(n, cat))
+        assertFalse(WebChannel.isLocal("ESPN 5", "BRASIL | ESPORTES"))
+        assertEquals(WebChannel.matchKey("ESPN"), WebChannel.matchKey("DHD | ESPN 1 CHI"))
+        assertEquals(WebChannel.matchKey("FOX Sports"), WebChannel.matchKey("FOX SPORTS 1 AR *FHD"))
+        assertEquals(WebChannel.matchKey("DSports"), WebChannel.matchKey("D.SPORTS 1 *HD | op2"))
+        assertEquals(WebChannel.matchKey("DSports 2"), WebChannel.matchKey("DIRECTV SPORTS 2 *FHD"))
+        assertFalse(WebChannel.matchKey("ESPN") == WebChannel.matchKey("ESPN 2 SUR"))
+    }
+
     @Test fun eventNamesWithADash() {
         assertEquals("12:00 | Everton vs Sunderland (TNT MX)", EventName.dashed("12:00 - Everton - Sunderland (TNT MX)"))
         assertEquals("17:00 | Newcastle Utd vs Manchester City (Star+)", EventName.dashed("17:00 - Newcastle Utd - Manchester City (Star+)"))

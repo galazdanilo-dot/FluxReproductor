@@ -115,6 +115,13 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     var leaguePage by remember { mutableStateOf<LeagueRef?>(null) }
     CloseOnSection(vm, onClose)
 
+    // terminada la búsqueda sin ningún canal: quién lo da, aunque no esté en las listas
+    var searched by remember(game?.id) { mutableStateOf(false) }
+    var whoHasIt by remember(game?.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(searched, channels.isEmpty()) {
+        whoHasIt = if (searched && channels.isEmpty() && game != null)
+            runCatching { com.danilo.fluxiptv.data.Broadcasts.textFor(ctx.applicationContext, title, start) }.getOrNull() else null
+    }
     // más canales: la guía de todas las listas (la misma búsqueda de las tarjetas)
     LaunchedEffect(game?.id) {
         val g = game ?: return@LaunchedEffect
@@ -124,6 +131,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
         if (memo.searchedWithin(g.id, 90_000L)) {
             val all = (channels + memo.get()[g.id].orEmpty()).distinctBy { it.program.playlistId to it.sStreamId }
             if (all.size > channels.size) channels = all
+            searched = true
             return@LaunchedEffect
         }
         val today0 = java.util.Calendar.getInstance().apply {
@@ -135,6 +143,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
         memo.put(mapOf(g.id to more), mapOf(g.id to g.start))
         val all = (channels + more).distinctBy { it.program.playlistId to it.sStreamId }
         if (all.size > channels.size) channels = all
+        searched = true
     }
     // el partido al día: en vivo, el marcador y el minuto del scoreboard de ESPN (el summary viene atrasado:
     // 06/12/2026 decía 5' con el partido en el 25'); los de 365 traen su marcador en la ficha
@@ -186,7 +195,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
             var langs by remember(item) { mutableStateOf<Map<Pair<Long, String>, ChannelLang>>(emptyMap()) }
             LaunchedEffect(channels) { langs = vm.channelLangs(channels) }
             fun langOf(h: ProgramHit) = langs[h.program.playlistId to h.sStreamId]
-            var want by remember { mutableStateOf(LangChoice.get(ctx)) }
+            val want = com.danilo.fluxiptv.ui.MatchLang.current
             val byLang = remember(channels, langs) { channels.mapNotNull { langOf(it) }.groupingBy { it }.eachCount() }
             val lang = want?.takeIf { it in byLang }
             val shown = remember(channels, langs, lang) { if (lang == null) channels else channels.filter { langOf(it) == lang } }
@@ -230,11 +239,14 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                 }
                 item(key = "chans") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = side)) {
-                        if (rows.isEmpty()) Text("No le encontré canal en tus listas", color = ModernColors.TextDim, fontSize = 14.sp)
+                        if (rows.isEmpty()) {
+                            Text("No le encontré canal en tus listas", color = ModernColors.TextDim, fontSize = 14.sp, lineHeight = 20.sp)
+                            whoHasIt?.let { Text(it, color = ModernColors.Text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 4.dp)) }
+                        }
                         else SmallTitle("En tus canales")
                         if (byLang.size > 1) FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            fun choose(l: ChannelLang?) { want = l; LangChoice.set(ctx, l) }
+                            fun choose(l: ChannelLang?) = com.danilo.fluxiptv.ui.MatchLang.choose(ctx, l)
                             Pill("Todos (${channels.size})", lang == null) { choose(null) }
                             ChannelLang.entries.forEach { l -> byLang[l]?.let { n -> Pill("${l.label} ($n)", lang == l) { choose(l) } } }
                         }
@@ -319,13 +331,6 @@ private fun ChannelLine(versions: List<ProgramHit>, lang: ChannelLang?, play: (P
             }
         }
     }
-}
-
-/** El idioma elegido en la ficha, para los partidos siguientes */
-private object LangChoice {
-    private fun sp(ctx: android.content.Context) = ctx.getSharedPreferences("match_lang", android.content.Context.MODE_PRIVATE)
-    fun get(ctx: android.content.Context): ChannelLang? = sp(ctx).getString("lang", null)?.let { s -> ChannelLang.entries.firstOrNull { it.name == s } }
-    fun set(ctx: android.content.Context, l: ChannelLang?) = sp(ctx).edit().putString("lang", l?.name).apply()
 }
 
 /** Cabecera: los colores de los dos equipos de lado a lado, que se pierden hacia abajo, y los escudos grandes */

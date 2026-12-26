@@ -300,8 +300,8 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                                     channel = when {
                                         c.game?.done == true -> SportsBoard.doneLine(c.game)
                                         // «Jugado sáb 12/12 · ESPN 3»
-                                        c.replayOf != null -> listOfNotNull(SportsBoard.playedLine(c.replayOf), best?.sName).joinToString(" · ")
-                                        best != null -> best.sName
+                                        c.replayOf != null -> listOfNotNull(SportsBoard.playedLine(c.replayOf), best?.let { com.danilo.fluxiptv.ui.cardChannel(it) }).joinToString(" · ")
+                                        best != null -> com.danilo.fluxiptv.ui.cardChannel(best)
                                         day == SportsDay.YESTERDAY -> c.game?.detail
                                         else -> "sin canal · OK para buscar"
                                     },

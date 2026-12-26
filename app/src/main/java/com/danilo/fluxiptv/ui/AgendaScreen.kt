@@ -77,7 +77,9 @@ internal fun channelScore(h: ProgramHit): Int {
     val b = Variants.base(h.sName)
     var sc = 0
     // el que viene de la página de otro país es de ese país aunque el nombre no lo diga («ESPN FHD» en la categoría Brasil)
-    val abroad = h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.WEB_EPG && h.program.desc?.contains("según la página de") == true
+    val abroad = h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.WEB_EPG && h.program.desc?.contains("según la página de") == true &&
+        // en el idioma que pediste vale como uno de aquí: la página lo confirma y la guía de una lista puede estar mal
+        (MatchLang.current == null || MatchLang.of(h) != MatchLang.current)
     if (chileRx.containsMatchIn(b)) sc += 100 else if (!abroad && !otherCountryRx.containsMatchIn(b)) sc += 50
     if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.WEB_EPG) sc += 20
     // lo elegiste tú: primero siempre
@@ -113,8 +115,8 @@ internal fun channelRows(hits: List<ProgramHit>, activeId: Long?, listOrder: Map
         }
 
 /** La mejor señal del partido (la que abre OK) */
-internal fun bestChannel(m: AgendaItem): ProgramHit = m.channels.maxBy { channelScore(it) }
+internal fun bestChannel(m: AgendaItem): ProgramHit = MatchLang.prefer(m.channels).maxBy { channelScore(it) }
 
 /** Canal de un partido de tu equipo: el mejor de la lista en uso; si ahí no está, el mejor de las otras */
 internal fun teamChannel(m: AgendaItem, activeId: Long?): ProgramHit =
-    m.channels.filter { it.program.playlistId == activeId }.maxByOrNull { channelScore(it) } ?: bestChannel(m)
+    MatchLang.prefer(m.channels).filter { it.program.playlistId == activeId }.maxByOrNull { channelScore(it) } ?: bestChannel(m)
