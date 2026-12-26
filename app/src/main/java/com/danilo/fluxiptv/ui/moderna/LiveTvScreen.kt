@@ -408,7 +408,7 @@ private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, m
             val (cur, next) = LiveTv.nowNext(schedule, ch.epgId?.let { now[it] }, t)
             val p = chosen?.let { c -> c.value?.takeIf { it.first == ch.streamId }?.second ?: cur }
             if (p != null) { ChosenProgram(ch, p, t); return@Column }
-            Text(ch.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 22.sp,
+            Text(remember(ch.name) { channelParts(ch.name).title }, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 22.sp,
                 lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             if (cur != null) {
@@ -455,7 +455,7 @@ private fun ChannelCard(vm: MainViewModel, first: Stream?, modifier: Modifier) {
         Logo(ch.logo, Modifier.size(width = 72.dp, height = 46.dp), fallback = ch.name)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(ch.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            Text(remember(ch.name) { channelParts(ch.name).title }, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (cur != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

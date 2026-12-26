@@ -52,7 +52,7 @@ object WebChannel {
     fun saveCache(file: java.io.File, tag: String) = keyMemo.save(file, tag)
 
     private fun compute(name: String): String? {
-        val clean = name.replace(tagRx, "").replace(optionMarkRx, " ")
+        val clean = ChannelText.plainMarks(name).replace(tagRx, "").replace(optionMarkRx, " ")
         var b = Variants.base(clean.replace("+", " PLUS ")).replace("/", " ")
         repeat(2) { b = b.replace(countryAnyRx, "").trim() }
         // DSports se escribe de mil formas: "DSPORT", "D SPORTS", "DIRECTV SPORTS"

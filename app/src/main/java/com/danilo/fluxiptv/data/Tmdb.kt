@@ -120,6 +120,32 @@ object Tmdb {
         }
     }
 
+    /** Resultados de buscar un nombre: (¿serie?, sus nombres y año), en el orden de TMDB */
+    fun parseNames(json: String): List<Pair<Boolean, Trend>> {
+        val res = JSONObject(json).optJSONArray("results") ?: return emptyList()
+        return (0 until res.length()).mapNotNull { i ->
+            val o = res.getJSONObject(i)
+            val tv = when (o.optString("media_type")) { "tv" -> true; "movie" -> false; else -> return@mapNotNull null }
+            val names = listOf(o.optString(if (tv) "name" else "title"), o.optString(if (tv) "original_name" else "original_title"))
+                .filter { it.isNotBlank() }.distinct()
+            if (names.isEmpty()) null
+            else tv to Trend(names, o.optString(if (tv) "first_air_date" else "release_date").take(4).toIntOrNull())
+        }
+    }
+
+    private val namesMem = ConcurrentHashMap<String, List<Pair<Boolean, Trend>>>()
+
+    /** Con qué otros nombres se conoce lo que se busca («Vaiana» = «Moana»); vacío sin clave o sin internet */
+    suspend fun otherNames(apiKey: String, q: String): List<Pair<Boolean, Trend>> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext emptyList()
+        val k = q.trim().lowercase()
+        namesMem[k]?.let { return@withContext it }
+        try {
+            parseNames(get(apiKey, "search/multi?query=${URLEncoder.encode(k, "UTF-8")}&language=es-ES").toString()).take(8).also { namesMem[k] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { emptyList() }
+    }
+
     // tendencias en orden, guardadas unas horas
     private val trendMem = ConcurrentHashMap<String, Pair<Long, List<Trend>>>()
 

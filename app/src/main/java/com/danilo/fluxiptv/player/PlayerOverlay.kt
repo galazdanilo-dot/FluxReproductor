@@ -695,7 +695,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(s.name, color = fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    Text(if (s.kind == com.danilo.fluxiptv.data.Kind.LIVE) com.danilo.fluxiptv.ui.channelLabel(s.name) else s.name, color = fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         fontWeight = if (isPlaying || f) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f, fill = false))
                                     if (isPlaying) {
                                         Spacer(Modifier.width(8.dp))

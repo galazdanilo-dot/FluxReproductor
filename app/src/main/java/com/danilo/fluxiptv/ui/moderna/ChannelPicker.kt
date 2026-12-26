@@ -83,7 +83,7 @@ fun ChannelPicker(vm: MainViewModel, title: String, onPick: (Long, Stream) -> Un
                     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(streams, key = { it.streamId }) { s ->
                             TvButton(onClick = { onPick(pid ?: return@TvButton, s); onClose() }, modifier = Modifier.fillMaxWidth()) {
-                                Text(s.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (s.kind == com.danilo.fluxiptv.data.Kind.LIVE) com.danilo.fluxiptv.ui.channelLabel(s.name) else s.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

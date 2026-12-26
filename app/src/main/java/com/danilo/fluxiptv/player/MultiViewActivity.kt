@@ -316,7 +316,7 @@ private fun Tile(a: MultiViewActivity, i: Int, modifier: Modifier, focus: FocusR
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = FluxColors.Accent, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    Text(s.name, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (s.kind == com.danilo.fluxiptv.data.Kind.LIVE) com.danilo.fluxiptv.ui.channelLabel(s.name) else s.name, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -367,7 +367,7 @@ private fun ChannelPicker(a: MultiViewActivity) {
                             Logo(s.logo, Modifier.size(width = 52.dp, height = 34.dp), fallback = s.name)
                             Spacer(Modifier.width(10.dp))
                             Text(s.num.toString(), color = FluxColors.TextDim, fontSize = 11.sp, modifier = Modifier.width(40.dp))
-                            Text(s.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (s.kind == com.danilo.fluxiptv.data.Kind.LIVE) com.danilo.fluxiptv.ui.channelLabel(s.name) else s.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

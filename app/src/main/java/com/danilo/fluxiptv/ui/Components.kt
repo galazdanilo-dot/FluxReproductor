@@ -550,23 +550,34 @@ private val countryFlags = mapOf(
     "UK" to "🇬🇧", "PT" to "🇵🇹", "PY" to "🇵🇾", "BO" to "🇧🇴", "CA" to "🇨🇦", "IT" to "🇮🇹", "FR" to "🇫🇷", "DE" to "🇩🇪",
 )
 private val chanPrefixRx = Regex("^\\s*([A-Za-z]{2,5})\\s*[|:]\\s*")
-private val chanQualityRx = Regex("(?i)[\\s*]*\\b(4K|UHD|FHD|HD|HQ|SD|LQ|H265|HEVC|1080P?|720P?)\\b[\\s*]*$")
+private val chanQualityRx = Regex("(?i)[\\s*(\\[]*\\b(4K|UHD|FHD|HD|HQ|SD|LQ|H265|HEVC|1080P?|720P?)\\b[\\s*)\\]]*$")
 private val chanOptionRx = Regex("(?i)[\\s|*-]*\\bop\\s*(\\d+)\\s*$")
-private val chanSuffixCountryRx = Regex("\\s+([A-Z]{2,3}|CHILE)$")
+private val chanSuffixCountryRx = Regex("[\\s|]+([A-Z]{2,3}|CHILE)$")
 // «12:00 ◘ Spurs vs. Knicks ◘ NBA»: separadores que la letra de la TV no tiene (salía un cuadrito)
 private val chanBlockRx = Regex("\\s*[◘◙▪▫◼◻]+\\s*")
+// etiqueta de la lista delante («FCL•», «CL•») y número de señal al final («»2«»)
+private val chanTagRx = Regex("^\\s*([A-Za-z]{1,5})\\s*•\\s*")
+private val chanMarkRx = Regex("\\s*»\\s*(\\d+)\\s*«\\s*$")
+
+/** Nombre del canal sin los adornos de la lista: «FCL• ESPN (HD) »2«» → «ESPN (HD) op2», «CANAL 13Cᴴᴰ» → «CANAL 13C HD» */
+fun tidyChannel(name: String): String =
+    com.danilo.fluxiptv.data.ChannelText.plainMarks(name).replace(chanTagRx, "").replace(chanMarkRx, " op$1")
+
 private val chanEdgeJunk = charArrayOf('·', ' ', '*', '|', '-', ':', '.', '_')
 private val chanPartsMemo = object : LinkedHashMap<String, ChannelParts>(256, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChannelParts>?) = size > 3_000
 }
+
+/** Nombre limpio con su calidad, para las listas donde salen varias versiones del mismo canal */
+fun channelLabel(name: String): String = channelParts(name).let { p -> p.title + (p.quality?.let { " · $it" } ?: "") }
 
 /**
  * "SP | #VAMOS *FHD" → #VAMOS · 🇪🇸 · FHD; "D.SPORTS 1 CL *HD" → D.SPORTS 1 · 🇨🇱 · HD. Lo que no se reconoce
  * queda en el título tal cual (p. ej. "24 HORAS | 31 MINUTOS").
  */
 fun channelParts(name: String): ChannelParts = synchronized(chanPartsMemo) { chanPartsMemo[name] } ?: run {
-    var n = name.replace(chanBlockRx, " · ").trim()
-    var country: String? = null
+    var n = tidyChannel(name).replace(chanBlockRx, " · ").trim()
+    var country: String? = chanTagRx.find(name)?.groupValues?.get(1)?.uppercase()?.let { t -> if (t.endsWith("CL")) "CL" else t.takeIf { it in countryFlags } }
     chanPrefixRx.find(n)?.let { m ->
         val c = m.groupValues[1].uppercase()
         if (c in countryFlags) { country = c; n = n.substring(m.range.last + 1) }

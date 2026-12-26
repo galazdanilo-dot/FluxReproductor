@@ -148,6 +148,12 @@ interface LibraryDao {
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = 'episode' AND categoryId = :seriesId ORDER BY sortOrder")
     suspend fun episodesOf(p: Long, seriesId: String): List<Stream>
 
+    @Query("SELECT streamId, epgId AS name FROM streams WHERE playlistId = :p AND kind = 'live' AND epgId LIKE 'flux:%'")
+    suspend fun lentIds(p: Long): List<StreamName>
+
+    @Query("UPDATE streams SET epgId = :epg WHERE playlistId = :p AND kind = 'live' AND streamId = :id")
+    suspend fun setEpgId(p: Long, id: String, epg: String)
+
     /** Cuántos hay en cada categoría (lo responde el índice, sin leer los canales) */
     @Query("SELECT categoryId, COUNT(*) AS n FROM streams WHERE playlistId = :p AND kind = :kind GROUP BY categoryId")
     fun observeCategoryCounts(p: Long, kind: String): Flow<List<CategoryCount>>
@@ -301,16 +307,36 @@ interface EpgDao {
     )
     suspend fun copyPrograms(dst: Long, src: Long, gen: Long)
 
+    // «+stop»: sin el signo SQLite elegía el índice por hora y recorría la guía entera de la lista por cada canal
+    // (26/12/2026, Mi Box: 100 ms por canal, minutos en total)
     /** Guía prestada: los programas de un canal de otra lista, con el id de guía de este canal */
     @Query(
         "INSERT INTO programs (playlistId, channelEpgId, start, stop, title, `desc`, gen) " +
-            "SELECT :dst, :dstEpg, start, stop, title, `desc`, :gen FROM programs WHERE playlistId = :src AND channelEpgId = :srcEpg AND stop > :from"
+            "SELECT :dst, :dstEpg, start, stop, title, `desc`, :gen FROM programs WHERE playlistId = :src AND channelEpgId = :srcEpg AND +stop > :from"
     )
     suspend fun copyChannel(dst: Long, dstEpg: String, src: Long, srcEpg: String, gen: Long, from: Long)
 
-    /** Ids de guía que tienen programas en la lista */
-    @Query("SELECT DISTINCT channelEpgId FROM programs WHERE playlistId = :p")
-    suspend fun channelsWithPrograms(p: Long): List<String>
+    /** Ids de guía que tienen programas en la lista más allá de [until] (si se acaban antes, hay que volver a prestarles).
+     *  Los de relleno no cuentan: ESPN tomaba guías que decían «To Be Announced» o «ESPN Colombia» todo el día (26/12/2026). */
+    @Query(
+        "SELECT channelEpgId FROM programs WHERE playlistId = :p AND stop > :now AND LOWER(TRIM(title)) NOT IN " +
+            "('to be announced', 'tba', 'sin información', 'sin informacion', 'no information', 'no information available', 'no data', 'programa', 'programación', '') " +
+            "GROUP BY channelEpgId HAVING MAX(stop) > :until AND COUNT(DISTINCT title) > 1"
+    )
+    suspend fun channelsWithPrograms(p: Long, now: Long, until: Long): List<String>
+
+    /**
+     * Guía recién bajada: se borra lo anterior, menos lo que falta por dar de los canales que esta guía no trae (la
+     * prestada por otra lista: antes esos canales quedaban «Sin guía» hasta el próximo préstamo).
+     */
+    @Query(
+        "DELETE FROM programs WHERE playlistId = :p AND gen <> :gen AND (stop < :now OR channelEpgId IN " +
+            "(SELECT DISTINCT channelEpgId FROM programs WHERE playlistId = :p AND gen = :gen))"
+    )
+    suspend fun deleteReplaced(p: Long, gen: Long, now: Long)
+
+    @Query("DELETE FROM programs WHERE playlistId = :p AND channelEpgId = :epg AND gen <> :gen")
+    suspend fun deleteChannel(p: Long, epg: String, gen: Long)
 
     @Query("DELETE FROM programs WHERE playlistId = :p")
     suspend fun deleteAll(p: Long)
@@ -322,7 +348,7 @@ interface EpgDao {
     @Query("SELECT * FROM programs WHERE playlistId = :p AND start <= :now AND stop > :now")
     suspend fun nowPlaying(p: Long, now: Long): List<Program>
 
-    @Query("SELECT * FROM programs WHERE playlistId = :p AND channelEpgId = :epg AND stop > :from ORDER BY start LIMIT :limit")
+    @Query("SELECT * FROM programs WHERE playlistId = :p AND channelEpgId = :epg AND +stop > :from ORDER BY start LIMIT :limit")
     suspend fun upcoming(p: Long, epg: String, from: Long, limit: Int): List<Program>
 
     @Query("SELECT COUNT(*) FROM programs WHERE playlistId = :p")

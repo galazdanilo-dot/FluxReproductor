@@ -37,7 +37,7 @@ private val eventTimeRx = Regex("\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?\\s*[-|,·
 
 /** Nombre del canal sin la fecha/hora de los canales-evento ni marcas de calidad, para mostrar */
 internal fun channelName(name: String): String =
-    Variants.base(name.replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> if (w.uppercase() in INITIALS) w.uppercase() else w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
+    Variants.base(tidyChannel(name).replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> if (w.uppercase() in INITIALS) w.uppercase() else w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
 
 private val INITIALS = setOf("ESPN", "TNT", "TUDN", "TVN", "HBO", "DAZN", "TV", "CDF", "CDO", "CHV", "UCV", "CNN", "BBC", "NBA", "NFL", "MLB", "UFC", "WWE", "TYC", "FCL",
     "CL", "AR", "MX", "PE", "CO", "UY", "US", "UK", "USA", "F1", "T13", "TVU", "NBC", "CBS", "ABC", "RCN", "VTV", "RTVE", "TVE", "LFP")
@@ -49,7 +49,7 @@ internal fun versionLabels(names: List<String>): List<String> =
 /** Lo que distingue a una versión del canal: "D.SPORTS 1 *HD | op2" -> "HD op2" */
 internal fun versionLabel(name0: String): String {
     // la fecha y hora de los canales-evento no es una versión («06/12 18:00 TNT…» decía «06 12»)
-    val name = name0.replace(eventTimeRx, " ")
+    val name = tidyChannel(name0).replace(eventTimeRx, " ")
     val base = Variants.base(name).split(' ').toSet()
     return name.uppercase().split(com.danilo.fluxiptv.data.Rx.versionSplit).filter { it.isNotEmpty() && it !in base }
         .joinToString(" ") { if (it.startsWith("OP")) it.lowercase() else it }.ifEmpty { "Ver" }

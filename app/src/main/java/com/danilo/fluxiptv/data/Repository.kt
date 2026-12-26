@@ -215,6 +215,8 @@ class Repository(
             val p2 = db.playlists().get(playlistId) ?: return@launch
             val epgStale = System.currentTimeMillis() - p2.lastEpgUpdated > prefs.current.epgRefreshHours * 3_600_000L
             if (force || epgStale || db.epg().count(p2.id) == 0) refreshEpg(p2)
+            // la app se cerró antes de prestar la guía, o es la primera vez con esta versión
+            if (lentAt == 0L && borrowWait == null) scheduleBorrow()
             db.epg().deleteOld(System.currentTimeMillis() - 26 * 3_600_000L)
         }
     }
@@ -409,12 +411,13 @@ class Repository(
                 }
                 db.library().insertCategories(cats.mapIndexed { i, c -> Category(p.id, kind, c.id, c.name, i, gen) })
                 val saved = db.library().countOfKind(p.id, kind)
+                val lent = if (kind == Kind.LIVE) lentIds(p.id) else emptyMap()
                 withRetry(label, report) {
                     Net.get(XtreamApi.apiUrl(p, streamAction), ua(p)).use { r ->
                         var n = 0
                         XtreamApi.readStreams(XtreamApi.reader(r.body!!.byteStream()), p.id, kind, gen) { batch ->
                             yieldToVideo()
-                            db.library().insertStreams(batch)
+                            db.library().insertStreams(GuideBorrow.keepLent(batch, lent))
                             n += batch.size
                             if (report) _sync.value = _sync.value.copy(message = "Cargando $label… $n")
                         }
@@ -456,8 +459,9 @@ class Repository(
         if (channels.isEmpty()) throw java.io.IOException("El portal no tiene canales en vivo")
         val (cats, streams) = StalkerApi.toLibrary(p.id, gen, genres, channels)
         db.library().insertCategories(cats)
+        val lent = lentIds(p.id)
         streams.chunked(500).forEachIndexed { i, batch ->
-            db.library().insertStreams(batch)
+            db.library().insertStreams(GuideBorrow.keepLent(batch, lent))
             if (report) _sync.value = _sync.value.copy(message = "Cargando TV en vivo… ${minOf((i + 1) * 500, streams.size)}")
         }
         db.withTransaction {
@@ -470,11 +474,15 @@ class Repository(
     /** Dirección lista para usar: las stalker:// se piden al portal (bloqueante; solo fuera del hilo principal). */
     fun realUrl(url: String): String = StalkerLinks.resolve(url)
 
+    /** Los canales a los que se les puso un id de guía prestado (GuideBorrow) */
+    private suspend fun lentIds(pid: Long): Map<String, String> = db.library().lentIds(pid).associate { it.streamId to it.name }
+
     private suspend fun refreshM3u(p: Playlist, gen: Long, report: Boolean = true) {
         var n = 0
+        val lent = lentIds(p.id)
         val result = Net.get(p.url, ua(p)).use { r ->
             M3uParser.parse(Net.maybeGunzip(r.body!!.byteStream()), p.id, gen) { batch ->
-                db.library().insertStreams(batch)
+                db.library().insertStreams(GuideBorrow.keepLent(batch, lent))
                 n += batch.size
                 if (report) _sync.value = _sync.value.copy(message = "Cargando… $n canales")
             }
@@ -498,6 +506,7 @@ class Repository(
      */
     private val borrowLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var borrowWait: Job? = null
+    @Volatile private var lentAt = 0L
 
     /**
      * Al abrir la app se actualizan varias guías seguidas: el préstamo espera a que terminen y corre
@@ -515,28 +524,44 @@ class Repository(
     // una a la vez: dos guías que terminan juntas copiaban dos veces lo mismo (programas repetidos)
     private suspend fun borrowGuides(): Unit = borrowLock.withLock {
         try {
+            lentAt = System.currentTimeMillis()
             val lists = db.playlists().observeAll().first().filter { it.type != PlaylistType.MASTER }
-            if (lists.size < 2) return
+            if (lists.isEmpty()) return
             val streams = lists.associate { it.id to db.library().listAllOfKind(it.id, Kind.LIVE) }
-            val have = lists.associate { it.id to db.epg().channelsWithPrograms(it.id).toHashSet() }
+            val have = lists.associate { it.id to db.epg().channelsWithPrograms(it.id, System.currentTimeMillis(), System.currentTimeMillis() + 6 * 3_600_000L).toHashSet() }
             val from = System.currentTimeMillis() - 6 * 3_600_000L
             for (p in lists) {
-                val plan = GuideBorrow.plan(streams.getValue(p.id), have.getValue(p.id),
-                    lists.filter { it.id != p.id }.map { Triple(it.id, streams.getValue(it.id), have.getValue(it.id)) })
+                // primero otra versión del canal en la misma lista, después las otras listas
+                val sources = (listOf(p) + lists.filter { it.id != p.id }).map { Triple(it.id, streams.getValue(it.id), have.getValue(it.id)) }
+                val ids = GuideBorrow.missingIds(streams.getValue(p.id), sources)
+                val plan = GuideBorrow.plan(streams.getValue(p.id), have.getValue(p.id), sources) +
+                    ids.values.distinct().associateBy { GuideBorrow.lentId(it) }.filterKeys { it !in have.getValue(p.id) }
+                android.util.Log.i("FluxEpg", "${p.name}: ${streams.getValue(p.id).count { it.epgId.isNullOrBlank() }} canales no traen id de guía; ${ids.size} la toman de otro")
+                ids.entries.chunked(400).forEach { part ->
+                    db.withTransaction { part.forEach { (id, src) -> db.library().setEpgId(p.id, id, GuideBorrow.lentId(src)) } }
+                }
+                // para el registro: por qué no se encontró (nombre limpio y lo parecido en las otras listas)
+                val missing = streams.getValue(p.id).filter { s -> s.epgId !in have.getValue(p.id) && s.epgId !in plan && s.streamId !in ids }
+                val sample = missing.filter { s -> s.name.uppercase().let { "TNT" in it || "ESPN" in it || "CANAL 13" in it } && WebChannel.key(s.name) != null }.distinctBy { WebChannel.key(it.name) }.take(8)
+                android.util.Log.i("FluxEpg", "${p.name}: ${missing.size} canales siguen sin guía. Ej: " + sample.joinToString("  ·  ") { m ->
+                    val k = WebChannel.key(m.name)
+                    val alike = lists.flatMap { o -> streams.getValue(o.id).filter { WebChannel.key(it.name) == k && it.epgId in have.getValue(o.id) }.take(1)
+                        .map { "${o.name.trim()}:${it.name}" } }
+                    "${m.name}→$k → $alike"
+                })
                 if (plan.isEmpty()) {
-                    // para el registro: por qué no se encontró (nombre limpio y lo parecido en las otras listas)
-                    val missing = streams.getValue(p.id).filter { it.epgId != null && it.epgId !in have.getValue(p.id) }
-                    val sample = missing.filter { "TNT" in it.name.uppercase() || "ESPN" in it.name.uppercase() }.take(3)
-                    android.util.Log.i("FluxEpg", "${p.name}: ${missing.size} canales sin guía, ninguno en otra lista. Ej: " + sample.joinToString(" | ") { m ->
-                        val k = WebChannel.key(m.name)
-                        val alike = lists.filter { it.id != p.id }.flatMap { o -> streams.getValue(o.id).filter { WebChannel.key(it.name) == k }.take(2)
-                            .map { "${o.name.trim()}:${it.name}[${it.epgId}${if (it.epgId in have.getValue(o.id)) "+" else "-"}]" } }
-                        "${m.name}→$k → $alike"
-                    })
                     continue
                 }
                 val gen = System.currentTimeMillis()
-                for ((dstEpg, src) in plan) db.epg().copyChannel(p.id, dstEpg, src.first, src.second, gen, from)
+                // copiar y recién ahí borrar lo anterior de ese canal (si no, quedaba repetido)
+                plan.entries.chunked(20).forEach { part ->
+                    db.withTransaction {
+                        for ((dstEpg, src) in part) {
+                            db.epg().copyChannel(p.id, dstEpg, src.first, src.second, gen, from)
+                            db.epg().deleteChannel(p.id, dstEpg, gen)
+                        }
+                    }
+                }
                 android.util.Log.i("FluxEpg", "${p.name}: ${plan.size} canales sin guía usan la de otra lista (${db.epg().count(p.id)} programas)")
             }
         } catch (e: Exception) {
@@ -563,7 +588,7 @@ class Repository(
                     shiftMs = store.epgShiftMin(p.id) * 60_000L,
                 ) { batch -> db.epg().insertPrograms(batch) }
             }
-            db.epg().deleteStale(p.id, gen)
+            db.epg().deleteReplaced(p.id, gen, now)
             db.playlists().setEpgUpdated(p.id, System.currentTimeMillis())
             android.util.Log.i("FluxEpg", "${p.name}: guía lista, ${db.epg().count(p.id)} programas")
             scheduleBorrow()

@@ -68,11 +68,53 @@ object CrossCatalog {
 
     /** Búsqueda por texto: películas y series de todas las listas, agrupadas por título */
     suspend fun search(vm: MainViewModel, q: String): List<TitleGroup> = withContext(Dispatchers.Default) {
-        val order = lists(vm).withIndex().associate { (i, p) -> p.id to i }
-        val found = vm.repo.library.searchVodAll(q).filter { it.playlistId in order && visible(vm, it) }
+        val pls = lists(vm)
+        val order = pls.withIndex().associate { (i, p) -> p.id to i }
+        val (clean, year) = TitleSearch.query(q)
+        // solo un año o una marca («1917», «4K»): no queda nombre limpio, se busca el texto tal cual
+        if (clean.isEmpty()) return@withContext group(vm.repo.library.searchVodAll(q).filter { it.playlistId in order && visible(vm, it) }, order)
+        val out = listOf(Kind.MOVIE, Kind.SERIES).flatMap { kind ->
+            val idx = pls.map { it.id to indexOf(vm, it.id, kind) }
+            val keys = TitleSearch.pick(idx.flatMapTo(HashSet()) { it.second.keys }, q, 100)
+            group(load(vm, kind, idx, keys).filter { sameYear(yearOf(it.name), year) }, order, keys)
+        }
+        out.take(200)
+    }
+
+    /**
+     * Lo mismo con otro nombre: «Vaiana» en unas listas es «Moana» en otras. Los nombres los da TMDB; se agregan los
+     * títulos que no salieron ya en [have].
+     */
+    suspend fun searchOtherNames(vm: MainViewModel, q: String, have: List<TitleGroup>): List<TitleGroup> = withContext(Dispatchers.Default) {
+        val names = Tmdb.otherNames(vm.settings.value.tmdbKey, q)
+        if (names.isEmpty()) return@withContext have
+        val seen = have.flatMapTo(HashSet()) { g -> g.sources.map { "${it.playlistId}:${it.kind}:${it.streamId}" } }
+        val extra = listOf(Kind.MOVIE, Kind.SERIES).flatMap { kind ->
+            val t = names.filter { it.first == (kind == Kind.SERIES) }.map { it.second }
+            inLists(vm, kind, t.map { it.names }) { i, s ->
+                "${s.playlistId}:${s.kind}:${s.streamId}" !in seen && sameYear(yearOf(s.name), t[i].year)
+            }
+        }
+        // los que se llaman justo como se escribió, después los del otro nombre, y al final los demás
+        val clean = TitleSearch.query(q).first
+        val (exact, rest) = have.partition { g -> matchKey(g.sources[0].name) == clean }
+        exact + extra + rest
+    }
+
+    /** Los títulos con esos nombres limpios, en todas las listas */
+    private suspend fun load(vm: MainViewModel, kind: String, idx: List<Pair<Long, Map<String, List<String>>>>, keys: List<String>): List<Stream> =
+        idx.flatMap { (pid, m) ->
+            keys.flatMap { m[it].orEmpty() }.distinct().chunked(500).flatMap { vm.repo.library.listByIds(pid, kind, it) }
+        }.filter { visible(vm, it) }
+
+    /** Agrupa por título; con [keys], en ese orden */
+    private fun group(found: List<Stream>, order: Map<Long, Int>, keys: List<String>? = null): List<TitleGroup> {
         val groups = LinkedHashMap<String, MutableList<Stream>>()
         for (s in found) groups.getOrPut(s.kind + ":" + matchKey(s.name).ifEmpty { s.name.lowercase() }) { ArrayList() } += s
-        groups.values.flatMap { splitByYear(it) }.map { l -> TitleGroup(l[0].kind, l[0].name, sortSources(l, order)) }
+        val sorted = if (keys == null) groups.values.toList() else keys.withIndex().associate { (i, k) -> k to i }.let { at ->
+            groups.values.sortedBy { at[matchKey(it[0].name)] ?: Int.MAX_VALUE }
+        }
+        return sorted.flatMap { splitByYear(it) }.map { l -> TitleGroup(l[0].kind, l[0].name, sortSources(l, order)) }
             .sortedBy { if (it.kind == Kind.MOVIE) 0 else 1 }   // estable: dentro de cada tipo, el orden del panel
             .take(150)
     }
@@ -87,7 +129,16 @@ object CrossCatalog {
     // (entra un estreno y sale otro título: la cantidad queda igual)
     private val index = HashMap<String, Pair<String, Map<String, List<String>>>>()
 
+    // armarlo toma segundos en la TV: si la búsqueda y Tendencias lo piden a la vez, se arma una sola vez
+    private val building = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+
     private suspend fun indexOf(vm: MainViewModel, pid: Long, kind: String): Map<String, List<String>> {
+        val lock = building.getOrPut("$pid:$kind") { kotlinx.coroutines.sync.Mutex() }
+        lock.lock()
+        try { return buildIndex(vm, pid, kind) } finally { lock.unlock() }
+    }
+
+    private suspend fun buildIndex(vm: MainViewModel, pid: Long, kind: String): Map<String, List<String>> {
         val k = "$pid:$kind"
         val n = "${vm.repo.library.countOfKind(pid, kind)}:${vm.playlists.value?.find { it.id == pid }?.lastUpdated}"
         synchronized(index) { index[k]?.let { if (it.first == n) return it.second } }
@@ -150,6 +201,12 @@ object CrossCatalog {
         return added <= 0 || added >= air - 30 * 86_400L
     }
 
+    /**
+     * Los que no están ya en otro título, y los anota en [used]. Un «Moana» sin año calza con la de 2016 y con la de
+     * 2026: en las dos, la fila tenía dos veces la misma clave y la app se cerraba (26/12/2026, buscando «vaiana»).
+     */
+    internal fun fresh(l: List<Stream>, used: MutableSet<String>): List<Stream> = l.filter { used.add("${it.playlistId}:${it.streamId}") }
+
     /** Los títulos (cada uno con sus nombres posibles) que están en alguna lista, en el mismo orden; máximo 30 */
     private suspend fun inLists(vm: MainViewModel, kind: String, titles: List<List<String>>, keep: (Int, Stream) -> Boolean = { _, _ -> true }): List<TitleGroup> {
         if (titles.isEmpty()) return emptyList()
@@ -163,8 +220,8 @@ object CrossCatalog {
             val streams = idx.flatMap { (pid, m) ->
                 val ids = keys.flatMap { m[it].orEmpty() }.distinct()
                 if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(pid, kind, ids)
-            }.filter { visible(vm, it) && keep(i, it) }
-            if (streams.isEmpty() || !used.addAll(streams.map { "${it.playlistId}:${it.streamId}" })) continue
+            }.filter { visible(vm, it) && keep(i, it) }.let { fresh(it, used) }
+            if (streams.isEmpty()) continue
             out += TitleGroup(kind, names.first(), sortSources(streams, order))
             if (out.size >= 30) break
         }

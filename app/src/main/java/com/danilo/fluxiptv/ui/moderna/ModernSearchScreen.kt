@@ -184,7 +184,7 @@ private fun Results(vm: MainViewModel, q: String) {
                 LazyRow(state = rememberLazyListState(startAt(channels) { "c:" + it.streamId }),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                     items(channels, key = { it.streamId }) { s ->
-                        ChannelTile(s.name, s.logo, mark("c:" + s.streamId)) { open("c:" + s.streamId); PlayerActivity.startStream(ctx, s, s.categoryId) }
+                        ChannelTile(remember(s.name) { com.danilo.fluxiptv.ui.channelLabel(s.name) }, s.logo, mark("c:" + s.streamId)) { open("c:" + s.streamId); PlayerActivity.startStream(ctx, s, s.categoryId) }
                     }
                 }
             }

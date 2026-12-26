@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -742,8 +743,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .mapLatest { (q, p) ->
             if (q.length < 2 || p == null) emptyList()
             else {
-                val hide = listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES).associateWith { k -> store.blocked(p.id, k) }
-                store.decorate(p.id, repo.library.search(p.id, q).filter { it.categoryId !in (hide[it.kind] ?: emptySet()) })
+                // solo canales (las películas y series van en crossResults), por el índice y sin importar tildes
+                val hide = store.blocked(p.id, Kind.LIVE)
+                val ids = repo.library.namesOfKind(p.id, Kind.LIVE).filter { TitleSearch.channelMatches(it.name, q) }.map { it.streamId }.take(500)
+                store.decorate(p.id, repo.library.listByIds(p.id, Kind.LIVE, ids).filter { it.categoryId !in hide }.sortedBy { it.sortOrder }.take(300))
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -1185,8 +1188,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Búsqueda de películas y series en todas las listas, agrupadas por título */
     /** el texto cuya búsqueda en todas las listas ya terminó (mientras tanto se dice «Buscando…») */
     val crossDone = MutableStateFlow("")
-    val crossResults: StateFlow<List<TitleGroup>> = combine(query.debounce(350), playlists) { q, pl -> q.trim() to pl }
-        .mapLatest { (q, pl) -> if (q.length < 2 || pl == null) emptyList() else CrossCatalog.search(this, q).also { crossDone.value = q } }
+    val crossResults: StateFlow<List<TitleGroup>> = combine(query.debounce(250), playlists) { q, pl -> q.trim() to pl }
+        .transformLatest { (q, pl) ->
+            if (q.length < 2 || pl == null) { emit(emptyList()); return@transformLatest }
+            val here = CrossCatalog.search(this@MainViewModel, q)
+            emit(here)
+            if (here.isNotEmpty()) crossDone.value = q
+            // después, con sus otros nombres (TMDB), cuando se deja de escribir
+            if (q.length >= 3) {
+                delay(500)
+                val all = CrossCatalog.searchOtherNames(this@MainViewModel, q, here)
+                if (all.size > here.size) emit(all)
+            }
+            crossDone.value = q
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Tendencias de TMDB que están en alguna de las listas: películas y series */

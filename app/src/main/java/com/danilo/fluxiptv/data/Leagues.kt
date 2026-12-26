@@ -143,13 +143,44 @@ object Leagues {
             val key = "$id|$d"
             val hit = synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < (maxAge ?: cacheAge(it.second)) }?.second }
             if (hit != null) { all += hit; continue }
-            val body = fetch("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/$id/scoreboard?dates=$d&limit=200&lang=es&region=cl", key)
+            // «site.web.api»: la misma respuesta que «site.api», pero ~1 min más al día (medido el 26/12/2026)
+            val body = fetch("https://site.web.api.espn.com/apis/site/v2/sports/${league.sport}/$id/scoreboard?dates=$d&limit=200&lang=es&region=cl", key)
             val list = body?.let { withContext(Dispatchers.Default) { try { parse(it) } catch (_: Exception) { null } } }
             if (list == null) { all += synchronized(cache) { cache[key]?.second.orEmpty() }; continue }
-            synchronized(cache) { cache[key] = System.currentTimeMillis() to list }
-            all += list
+            val now = if (id == "all" && league.sport == "soccer") withLeagueScores(list, d) else list
+            synchronized(cache) { cache[key] = System.currentTimeMillis() to now }
+            all += now
         }
         return pick(all.distinctBy { it.id }, from, to)
+    }
+
+    /**
+     * El marcador general de ESPN en español va 1-3 min atrás del de cada liga (26/12/2026: Aston Villa seguía 0-0 con
+     * el gol ya en el otro). Para los partidos en juego de las ligas conocidas se pide además el de la liga (~7 KB).
+     */
+    private suspend fun withLeagueScores(list: List<Game>, day: String): List<Game> = kotlinx.coroutines.coroutineScope {
+        val now = System.currentTimeMillis()
+        val ids = list.filter { it.live || (!it.done && now - it.start in 0..30 * 60_000L) }
+            .mapNotNull { uidToId[it.league] }.distinct().filter { ',' !in it }.take(6)
+        val fresh = ids.map { id ->
+            async {
+                val body = fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/$id/scoreboard?dates=$day&limit=100", "$id|$day vivo")
+                body?.let { withContext(Dispatchers.Default) { runCatching { parse(it) }.getOrNull() } }.orEmpty()
+            }
+        }.flatMap { it.await() }
+        freshest(list, fresh)
+    }
+
+    /** [base] con el marcador, el minuto y el estado de [fresh] (mismo partido), sin volver nunca atrás */
+    internal fun freshest(base: List<Game>, fresh: List<Game>): List<Game> {
+        if (fresh.isEmpty()) return base
+        val byId = fresh.associateBy { it.id }
+        fun step(g: Game) = when { g.done -> 2; g.live -> 1; else -> 0 }
+        return base.map { g ->
+            val f = byId[g.id]
+            if (f == null || step(f) == 0 || step(f) < step(g)) g
+            else g.copy(state = f.state, detail = f.detail, scoreHome = f.scoreHome, scoreAway = f.scoreAway, statusName = f.statusName, at = f.at)
+        }
     }
 
     /**
@@ -182,11 +213,11 @@ object Leagues {
         if (anyLive || failedAt >= since) 2 * 60_000L else 10 * 60_000L
 
     /**
-     * Cuánto sirve lo guardado: 90 s si hay partidos en juego (los marcadores llegan en ~2 min), si no 5 min.
-     * A la hora del pitazo también 90 s: 26/12/2026, Aston Villa–Leeds iba en el 4' y salía «Por empezar».
+     * Cuánto sirve lo guardado: 55 s si hay partidos en juego (la ficha pregunta cada minuto), si no 5 min.
+     * A la hora del pitazo también 55 s: 26/12/2026, Aston Villa–Leeds iba en el 4' y salía «Por empezar».
      */
     internal fun cacheAge(games: List<Game>, now: Long = System.currentTimeMillis()): Long =
-        if (games.any { it.live || (!it.done && now - it.start in 0..30 * 60_000L) }) 90_000L else 5 * 60_000L
+        if (games.any { it.live || (!it.done && now - it.start in 0..30 * 60_000L) }) 55_000L else 5 * 60_000L
 
     private fun pick(l: List<Game>, from: Long, to: Long) = l.filter { it.start in from until to }.sortedBy { it.start }
 

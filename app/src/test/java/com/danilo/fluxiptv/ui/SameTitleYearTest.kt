@@ -68,4 +68,10 @@ class SameTitleYearTest {
         for (t in listOf(Tmdb.Trend(listOf("Vaiana", "Moana"), 2026), Tmdb.Trend(listOf("X"), null)))
             assertEquals(t, Tmdb.Trend.parse(t.encode()))
     }
+
+    @Test fun aTitleWithoutYearGoesInOnlyOneMovie() {
+        val used = HashSet<String>()
+        assertEquals(listOf("Moana", "Moana (2016)"), names(CrossCatalog.fresh(listOf(m(1, "Moana"), m(2, "Moana (2016)")), used)))
+        assertEquals(listOf("Moana (2026)"), names(CrossCatalog.fresh(listOf(m(1, "Moana"), m(3, "Moana (2026)")), used)))
+    }
 }

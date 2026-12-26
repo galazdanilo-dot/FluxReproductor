@@ -60,15 +60,26 @@ class MatchStatusTest {
     }
 
     @Test fun liveGamesAreCachedShorter() {
-        assertEquals(90_000L, Leagues.cacheAge(listOf(live("57'", "STATUS_SECOND_HALF", 1L))))
+        assertEquals(55_000L, Leagues.cacheAge(listOf(live("57'", "STATUS_SECOND_HALF", 1L))))
         assertEquals(5 * 60_000L, Leagues.cacheAge(listOf(g("post", "F", "STATUS_FULL_TIME"))))
     }
 
     @Test fun kickoffIsNoticedSoon() {
         val pre = g("pre", "", "STATUS_SCHEDULED"); val min = 60_000L
         assertEquals(5 * min, Leagues.cacheAge(listOf(pre), pre.start - min))
-        assertEquals(90_000L, Leagues.cacheAge(listOf(pre), pre.start + min))
+        assertEquals(55_000L, Leagues.cacheAge(listOf(pre), pre.start + min))
         // aplazado: no se pregunta cada rato toda la tarde
         assertEquals(5 * min, Leagues.cacheAge(listOf(pre), pre.start + 60 * min))
+    }
+
+    /** 26/12/2026: el marcador general iba 0-0 en el 15' cuando el de la liga ya decía 1-0 en el 17' */
+    @Test fun leagueScoreboardIsAheadOfTheGeneralOne() {
+        val base = live("15'", "STATUS_FIRST_HALF", 1L).copy(id = "1", scoreHome = "0", scoreAway = "0", homeLogo = "logo")
+        val fresh = live("17'", "STATUS_FIRST_HALF", 2L).copy(id = "1", scoreHome = "1", scoreAway = "0", homeLogo = null)
+        val r = Leagues.freshest(listOf(base), listOf(fresh)).single()
+        assertEquals("17'", r.detail); assertEquals("1", r.scoreHome); assertEquals("logo", r.homeLogo); assertEquals(2L, r.at)
+        // y nunca hacia atrás
+        assertEquals(base, Leagues.freshest(listOf(base), listOf(fresh.copy(state = "pre", detail = ""))).single())
+        assertEquals(listOf(base), Leagues.freshest(listOf(base), emptyList()))
     }
 }

@@ -15,4 +15,10 @@ class MatchLabelsTest {
         assertEquals(listOf("FHD", "Normal"), versionLabels(listOf("ESPN FHD", "ESPN")))
         assertEquals(listOf("Ver"), versionLabels(listOf("ESPN")))
     }
+
+    @Test fun listMarksAreCleaned() {
+        assertEquals("ESPN", channelName("FCL• ESPN (HD) »2«"))
+        assertEquals("HD op2", versionLabel("FCL• ESPN (HD) »2«"))
+        assertEquals("HD", versionLabel("CANAL 13Cᴴᴰ"))
+    }
 }
