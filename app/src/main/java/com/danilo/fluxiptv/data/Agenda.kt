@@ -30,6 +30,8 @@ object Agenda {
     const val EVENT_EPG = "__evento__"
     /** marca de los partidos que vienen de la página de partidos */
     const val WEB_EPG = "__web__"
+    /** el mismo canal de otra lista, donde la guía sí dice que da el partido */
+    const val TWIN_EPG = "__gemelo__"
     /** canal que eligió el usuario en la ficha del partido */
     const val PICK_EPG = "__elegido__"
     /** duración supuesta de un canal-evento (el nombre solo trae la hora de inicio) */

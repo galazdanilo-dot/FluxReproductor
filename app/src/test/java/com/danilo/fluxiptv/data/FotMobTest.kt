@@ -5,25 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FotMobTest {
-    private val json = """{"20261125":[{"key":1,"leagueId":42,"leagueName":"Champions League","matches":[
-        {"id":1,"utcTime":"2026-11-25T20:00:00.000Z","home":{"id":1,"name":"Club Brugge"},"away":{"id":2,"name":"Liverpool"},
-         "leagueName":"Champions League","channels":[{"name":"ESPN 2","imageUrl":null},{"name":"Disney+ Premium","imageUrl":null}]},
-        {"id":2,"utcTime":"2026-11-25T20:00:00.000Z","home":{"id":3,"name":"Lille"},"away":{"id":4,"name":"Bayern München"},
-         "leagueName":"Champions League","channels":[]}]}],
-       "20261126":[{"key":2,"leagueName":"Primera División","matches":[
-        {"id":3,"utcTime":"2026-11-26T23:30:00.000Z","home":{"id":5,"name":"Colo-Colo"},"away":{"id":6,"name":"Universidad Católica"},
-         "leagueName":"Primera División","channels":[{"name":"TNT Sports Premium"}]}]}]}"""
-
-    @Test fun readsMatchesWithChileanChannels() {
-        val l = WebAgenda.FotMob.parse(json)
-        // el de Lille no tiene canal en Chile: no sirve para buscar
-        assertEquals(2, l.size)
-        val m = l.first { it.home == "Club Brugge" }
-        assertEquals("Liverpool", m.away)
-        assertEquals("Champions League", m.competition)
-        assertEquals(listOf("ESPN 2", "Disney+ Premium"), m.channels)
-        assertEquals(1795636800000L, m.start) // 2026-11-25 20:00 UTC = 17:00 en Chile
-    }
+    private val other = listOf(
+        WebAgenda.Match("Club Brugge", "Liverpool", "Champions League", 1795636800000L, listOf("ESPN 2", "Disney+ Premium"), "otra"),
+        WebAgenda.Match("Colo-Colo", "Universidad Católica", "Primera División", 1795735800000L, listOf("TNT Sports Premium"), "otra"))
 
     @Test fun channelNamesMatchListNames() {
         assertEquals(WebChannel.key("ESPN 2 CL *FHD"), WebChannel.key("ESPN 2"))
@@ -32,7 +16,7 @@ class FotMobTest {
 
     @Test fun sameMatchInPageAndFotMobIsOneWithBothChannels() {
         val page = listOf(WebAgenda.Match("Colo Colo", "U. Católica", "Primera División", 1795735800000L, listOf("TNT Sports Premium", "HBO Max")))
-        val all = WebAgenda.merge(page, WebAgenda.FotMob.parse(json))
+        val all = WebAgenda.merge(page, other)
         assertEquals(2, all.size)
         assertEquals(listOf("TNT Sports Premium", "HBO Max"), all.first { it.home == "Colo Colo" }.channels)
         assertTrue(all.any { it.home == "Club Brugge" })
@@ -58,10 +42,10 @@ class FotMobTest {
     @Test fun eachChannelKeepsWhereItCameFrom() {
         val page = listOf(WebAgenda.Match("Colo Colo", "U. Católica", "Primera División", 1795735800000L, listOf("TNT Sports Premium")))
         val fm = listOf(WebAgenda.Match("Colo-Colo", "Universidad Católica", "Primera División", 1795735800000L,
-            listOf("TNT Sports Premium", "HBO Max"), WebAgenda.SRC_FOTMOB))
+            listOf("TNT Sports Premium", "HBO Max"), "otra"))
         val m = WebAgenda.merge(page, fm).single()
         assertEquals(WebAgenda.SRC_PAGE, WebAgenda.sourceOf(m, "TNT Sports Premium"))
-        assertEquals(WebAgenda.SRC_FOTMOB, WebAgenda.sourceOf(m, "HBO Max"))
-        assertEquals(WebAgenda.SRC_FOTMOB, WebAgenda.sourceOf(WebAgenda.FotMob.parse(json).first(), "ESPN 2"))
+        assertEquals("otra", WebAgenda.sourceOf(m, "HBO Max"))
+        assertEquals("otra", WebAgenda.sourceOf(other.first(), "ESPN 2"))
     }
 }

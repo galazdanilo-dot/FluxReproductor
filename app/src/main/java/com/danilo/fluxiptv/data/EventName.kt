@@ -54,6 +54,21 @@ object EventName {
     private val clubTags = setOf("FC", "CF", "AC", "SC", "CD", "CA", "AFC", "RC", "UD", "SD", "AS", "SS", "US", "PSV", "AZ", "SV")
     private val spacesRx = Regex("\\s+")
 
+    // «12:00 - Everton - Sunderland (TNT MX)»: hora, dos equipos separados por guion y, si acaso, el canal
+    private val dashedRx = Regex("(?i)^(\\W*(?:$DATE\\s*[-|,·]?\\s*)?$TIME)\\s*[-|·]?\\s+([^-–|]*[^-–|\\s])\\s+[-–]\\s+([^-–|(]*[^-–|(\\s])(\\s*[(|].*)?$")
+
+    /**
+     * El nombre con «vs» en vez del guion, o null si no tiene esa forma. Solo para buscar un partido conocido: suelto,
+     * «20:00 | AEW Collision - Holiday Bash» también la tiene y no es un partido.
+     */
+    fun dashed(name: String): String? {
+        // barato primero: son miles de nombres por lista y casi ninguno la tiene
+        if ((!name.contains(" - ") && !name.contains(" – ")) || name.none { it.isDigit() } || hasVs(name)) return null
+        val g = dashedRx.find(name.replace('\u00A0', ' '))?.groupValues ?: return null
+        val n = g.size
+        return "${g[1].trim()} | ${g[n - 3].trim()} vs ${g[n - 2].trim()}${g[n - 1]}"
+    }
+
     fun parse(name: String, now: Long, listZone: String = ""): Parsed? {
         val n = name.replace('\u00A0', ' ')
         val long = longDateRx.find(n)

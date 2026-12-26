@@ -24,18 +24,17 @@ object WebAgenda {
      */
     data class Match(val home: String, val away: String, val competition: String, val start: Long, val channels: List<String>,
                      val source: String = SRC_PAGE, val chanSource: Map<String, String> = emptyMap(),
-                     /** canales del mismo partido en otros países, según FotMob de cada uno ("AR" -> ["TNT Sports Premium"]) */
+                     /** canales del mismo partido en otros países, según la página de cada uno ("AR" -> ["TNT Sports Premium"]) */
                      val abroad: Map<String, List<String>> = emptyMap())
 
     const val SRC_PAGE = "futbolenvivochile.com"
-    const val SRC_FOTMOB = "FotMob"
     const val SRC_PROBABLE = "canal probable"
 
     /** Países (además de Chile) cuyos canales se buscan en las listas */
-    val COUNTRIES = listOf("AR", "BR", "MX", "US", "ES")
+    val COUNTRIES = listOf("AR", "MX", "ES", "BR", "CO", "PE")
 
     fun countryName(code: String): String = when (code) {
-        "AR" -> "Argentina"; "BR" -> "Brasil"; "MX" -> "México"; "US" -> "EE.UU."; "ES" -> "España"; "CL" -> "Chile"
+        "AR" -> "Argentina"; "BR" -> "Brasil"; "MX" -> "México"; "US" -> "EE.UU."; "ES" -> "España"; "CL" -> "Chile"; "CO" -> "Colombia"; "PE" -> "Perú"
         else -> code
     }
 
@@ -64,22 +63,18 @@ object WebAgenda {
         return list
     }
 
-    fun isStale(ctx: Context): Boolean = pageStale(ctx) || FotMob.isStale(ctx)
+    fun isStale(ctx: Context): Boolean = pageStale(ctx) || Sisters.isStale(ctx)
 
     private fun pageStale(ctx: Context): Boolean { cached(ctx); return System.currentTimeMillis() - memAt > MAX_AGE }
 
-    /**
-     * Para buscar canales: los partidos de la página y, además, los de la guía de FotMob para Chile
-     * (Champions, ligas europeas, etc. con su canal chileno). El mismo partido en las dos queda uno
-     * solo con los canales de ambas. Las ligas y la pantalla Deportes siguen usando solo [cached].
-     */
-    fun all(ctx: Context): List<Match> = merge(cached(ctx), FotMob.cached(ctx))
+    /** Los partidos con canal en Chile */
+    fun all(ctx: Context): List<Match> = cached(ctx)
 
     /**
      * Para buscar canales en las listas: [all] más los canales de otros países. Incluye partidos que
      * en Chile no pasa nadie. Deportes y las repeticiones siguen usando [all].
      */
-    fun forChannels(ctx: Context): List<Match> = mergeAbroad(all(ctx), FotMob.cachedAbroad(ctx))
+    fun forChannels(ctx: Context): List<Match> = mergeAbroad(all(ctx), Sisters.cached(ctx))
 
     /** [abroad] sumado a [base]: mismo partido = mismos equipos a ±30 min (se juntan los países) */
     fun mergeAbroad(base: List<Match>, abroad: List<Match>): List<Match> {
@@ -110,23 +105,16 @@ object WebAgenda {
         return out
     }
 
-    /** Lee la página y FotMob si lo guardado tiene más de 3 h. Devuelve true si alguna trajo datos nuevos. */
+    /** Lee la página y las de otros países si lo guardado tiene más de 3 h. Devuelve true si alguna trajo datos nuevos. */
     suspend fun refresh(ctx: Context): Boolean {
-        val fm = FotMob.refresh(ctx)
-        return refreshPage(ctx) || fm
+        val page = refreshPage(ctx)
+        return Sisters.refresh(ctx) || page
     }
 
     private suspend fun refreshPage(ctx: Context): Boolean = lock.withLock {
         if (!pageStale(ctx)) return false
         val list = withContext(Dispatchers.IO) {
-            withTimeoutOrNull(25_000) {
-                try {
-                    val req = Request.Builder().url(URL)
-                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
-                        .build()
-                    Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-                } catch (_: Exception) { null }
-            }
+            withTimeoutOrNull(25_000) { download(URL) }
         }?.let { html -> withContext(Dispatchers.Default) { parse(html) } }
         val now = System.currentTimeMillis()
         if (list.isNullOrEmpty()) {
@@ -139,10 +127,17 @@ object WebAgenda {
         true
     }
 
+    private fun download(url: String): String? = try {
+        val req = Request.Builder().url(url)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36").build()
+        Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+    } catch (_: Exception) { null }
+
     // ---------------------------------------------------------------- lectura de la página
 
     private val markRx = Regex("cabeceraTabla|cabeceraCompericion|<td class=\"hora")
-    private val dateRx = Regex("(\\d{2})-(\\d{2})-(\\d{4})")
+    // Chile escribe 26-12-2026 y los demás países 26/12/2026
+    private val dateRx = Regex("(\\d{2})[-/](\\d{2})[-/](\\d{4})")
     private val titleRx = Regex("title=\"([^\"]*)\"")
     private val compRx = Regex("<td colspan=\"\\d+\">(.*?)</td>", RegexOption.DOT_MATCHES_ALL)
     private val tagRx = Regex("<[^>]*>")
@@ -152,8 +147,7 @@ object WebAgenda {
     private val chanRx = Regex("class=\"listaCanales\">(.*?)</ul>", RegexOption.DOT_MATCHES_ALL)
 
     /** La página: un encabezado por día ("07-11-2026"), uno por torneo y una fila por partido */
-    fun parse(html: String): List<Match> {
-        val zone = TimeZone.getTimeZone("America/Santiago")
+    fun parse(html: String, zone: TimeZone = TimeZone.getTimeZone("America/Santiago")): List<Match> {
         // UN solo Matcher para toda la página. Regex.findAll de Kotlin crea un Matcher nuevo por cada
         // resultado y en Android cada uno copia la página ENTERA a memoria nativa (ICU): con miles de
         // filas eran ~1 GB en segundos y el sistema cerraba la app (Mi Box y TCL, 14/11).
@@ -224,116 +218,67 @@ object WebAgenda {
         }
     }
 
-    // ---------------------------------------------------------------- FotMob
+    // ---------------------------------------------------------------- otros países
+
+    /** Los de la página de otro país: sin canales de Chile y con los suyos en [Match.abroad] */
+    fun abroad(list: List<Match>, country: String): List<Match> = list.mapNotNull { m ->
+        val ch = tvChannels(m).map { it.replace(watchRx, "").trim() }.filter { it.isNotEmpty() && !appRx.matches(it) }.distinct()
+        if (ch.isEmpty()) null else m.copy(channels = emptyList(), abroad = mapOf(country to ch))
+    }
+
+    private val watchRx = Regex("\\s*:\\s*VER PARTIDO\\s*$", RegexOption.IGNORE_CASE)
+    // aplicaciones y YouTube: no son canales de una lista («DAZN 1» sí)
+    private val appRx = Regex("(?i)DAZN|DAZN App.*|Replay|OneFootball.*|.*YouTube|.*\\.com|Amazon Prime Video|DGO")
 
     /**
-     * Guía de TV de FotMob para Chile (lo que usa su página fotmob.com/tv-guide/cl): una semana de
-     * partidos de fútbol con los canales chilenos ("ESPN 3", "Disney+ Premium", "DSports 2"). No es
-     * un servicio oficial para otras apps: si deja de responder, queda lo último guardado y la página.
-     * Sin "country=CL" responde según el país que adivina (dio canales del Reino Unido).
+     * Las páginas hermanas de futbolenvivochile.com (mismo formato, cada una con la hora de su país). Antes los
+     * canales de afuera salían de FotMob, que desde diciembre de 2026 pide una firma (401) y ya no daba ninguno.
      */
-    object FotMob {
-        private fun url(country: String) = "https://www.fotmob.com/api/data/tvguide?country=$country"
-        private const val URL = "https://www.fotmob.com/api/data/tvguide?country=CL"
-        @Volatile private var abroadMem: List<Match>? = null
+    object Sisters {
+        private class Site(val host: String, val zone: String)
+        private val sites = linkedMapOf(
+            "AR" to Site("futbolenvivoargentina.com", "America/Argentina/Buenos_Aires"),
+            "MX" to Site("futbolenvivomexico.com", "America/Mexico_City"),
+            "ES" to Site("futbolenlatv.es", "Europe/Madrid"),
+            "BR" to Site("futebolaovivobrasil.com", "America/Sao_Paulo"),
+            "CO" to Site("futbolenvivocolombia.com", "America/Bogota"),
+            "PE" to Site("futbolenvivoperu.com", "America/Lima"),
+        )
+        fun host(country: String): String = sites[country]?.host ?: countryName(country)
+
         @Volatile private var mem: List<Match>? = null
-        @Volatile private var memAt = 0L
         private val lock = Mutex()
 
-        private fun sp(ctx: Context) = ctx.getSharedPreferences("webagenda", Context.MODE_PRIVATE)
+        fun isStale(ctx: Context) = System.currentTimeMillis() - sp(ctx).getLong("sis_at", 0) > MAX_AGE
 
         fun cached(ctx: Context): List<Match> {
             mem?.let { return it }
             val s = sp(ctx)
-            val list = try { fromJson(s.getString("fm_json", null) ?: return emptyList()).map { it.copy(source = SRC_FOTMOB) } } catch (_: Exception) { emptyList() }
-            mem = list; memAt = s.getLong("fm_at", 0)
-            return list
+            return sites.keys.flatMap { c ->
+                try { fromJson(s.getString("sis_$c", null) ?: return@flatMap emptyList()) } catch (_: Exception) { emptyList() }
+            }.also { mem = it }
         }
 
-        fun isStale(ctx: Context): Boolean { cached(ctx); return System.currentTimeMillis() - memAt > MAX_AGE || abroadStale(ctx) }
-
-        private fun abroadStale(ctx: Context) = System.currentTimeMillis() - sp(ctx).getLong("fm_ab_at", 0) > MAX_AGE
-
-        /** Lo guardado de los otros países ([COUNTRIES]), cada canal bajo su país */
-        fun cachedAbroad(ctx: Context): List<Match> {
-            abroadMem?.let { return it }
-            val s = sp(ctx)
-            val list = COUNTRIES.flatMap { c ->
-                try { fromJson(s.getString("fm_json_$c", null) ?: return@flatMap emptyList()) } catch (_: Exception) { emptyList() }
-            }
-            abroadMem = list
-            return list
-        }
-
-        /** Canales de [country]: los partidos quedan sin canales de Chile y con los de ese país en [Match.abroad] */
-        fun parseAbroad(json: String, country: String): List<Match> =
-            parse(json).map { it.copy(channels = emptyList(), abroad = mapOf(country to it.channels)) }
-
-        private fun download(country: String): String? = try {
-            val req = Request.Builder().url(url(country)).header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36").build()
-            Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-        } catch (_: Exception) { null }
-
-        /** Baja los otros países uno por uno; el que falla se queda con lo último guardado */
-        private suspend fun refreshAbroad(ctx: Context): Boolean = withContext(Dispatchers.IO) {
-            val e = sp(ctx).edit()
-            var got = 0
-            for (c in COUNTRIES) {
-                val list = withTimeoutOrNull(20_000) { download(c) }?.let { try { parseAbroad(it, c) } catch (_: Exception) { null } }
-                android.util.Log.i("FluxWeb", "FotMob $c: ${list?.size ?: "sin respuesta"} partidos con canal")
-                if (!list.isNullOrEmpty()) { e.putString("fm_json_$c", toJson(list)); got++ }
-            }
-            // sin red: se vuelve a probar en 20 min, no a cada rato
-            val now = System.currentTimeMillis()
-            e.putLong("fm_ab_at", if (got > 0) now else now - MAX_AGE + 20 * 60_000L).apply()
-            abroadMem = null
-            got > 0
-        }
-
+        /** Una por una (cada página pesa ~0,5 MB abierta); la que falla se queda con lo último guardado */
         suspend fun refresh(ctx: Context): Boolean = lock.withLock {
             if (!isStale(ctx)) return false
-            // Chile al día: solo faltan los otros países
-            if (System.currentTimeMillis() - memAt <= MAX_AGE) return refreshAbroad(ctx)
-            val list = withContext(Dispatchers.IO) {
-                withTimeoutOrNull(20_000) {
-                    try {
-                        val req = Request.Builder().url(URL).header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36").build()
-                        Net.api.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-                    } catch (_: Exception) { null }
+            withContext(Dispatchers.IO) {
+                val e = sp(ctx).edit()
+                // lo que dejó FotMob
+                (COUNTRIES + "US").forEach { e.remove("fm_json_$it") }; e.remove("fm_json").remove("fm_at").remove("fm_ab_at")
+                var got = 0
+                for ((c, site) in sites) {
+                    val list = withTimeoutOrNull(25_000) { download("https://www.${site.host}/") }
+                        ?.let { runCatching { abroad(parse(it, TimeZone.getTimeZone(site.zone)), c) }.getOrNull() }
+                    android.util.Log.i("FluxWeb", "${site.host}: ${list?.size ?: "sin respuesta"} partidos con canal")
+                    if (!list.isNullOrEmpty()) { e.putString("sis_$c", toJson(list)); got++ }
                 }
-            }?.let { body -> try { parse(body) } catch (_: Exception) { null } }
-            val now = System.currentTimeMillis()
-            if (list.isNullOrEmpty()) { memAt = now - MAX_AGE + 20 * 60_000L; return false }
-            refreshAbroad(ctx)
-            mem = list; memAt = now
-            sp(ctx).edit().putString("fm_json", toJson(list)).putLong("fm_at", now).apply()
-            true
-        }
-
-        private val utc = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-
-        /** {"20261125": [{"leagueName": …, "matches": [{"utcTime", "home": {"name"}, "away", "channels": [{"name"}]}]}], …} */
-        fun parse(json: String): List<Match> {
-            val root = JSONObject(json)
-            val out = ArrayList<Match>()
-            for (day in root.keys()) {
-                val groups = root.optJSONArray(day) ?: continue
-                for (g in 0 until groups.length()) {
-                    val grp = groups.getJSONObject(g)
-                    val ms = grp.optJSONArray("matches") ?: continue
-                    for (i in 0 until ms.length()) {
-                        val m = ms.getJSONObject(i)
-                        val ch = m.optJSONArray("channels") ?: continue
-                        val chans = (0 until ch.length()).mapNotNull { ch.optJSONObject(it)?.optString("name")?.trim()?.takeIf { n -> n.isNotEmpty() } }
-                        if (chans.isEmpty()) continue
-                        val start = synchronized(utc) { utc.parse(m.optString("utcTime").take(19)) }?.time ?: continue
-                        val home = m.optJSONObject("home")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
-                        val away = m.optJSONObject("away")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
-                        out += Match(home, away, m.optString("leagueName", grp.optString("leagueName")), start, chans, SRC_FOTMOB)
-                    }
-                }
+                // sin red: se vuelve a probar en 20 min, no a cada rato
+                val now = System.currentTimeMillis()
+                e.putLong("sis_at", if (got > 0) now else now - MAX_AGE + 20 * 60_000L).apply()
+                mem = null
+                got > 0
             }
-            return out
         }
     }
 }

@@ -3,17 +3,9 @@ package com.danilo.fluxiptv.data
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class FotMobAbroadTest {
-    private val json = """{"20261125":[{"leagueName":"Champions League","matches":[
-        {"utcTime":"2026-11-25T20:00:00.000Z","home":{"name":"Club Brugge"},"away":{"name":"Liverpool"},
-         "leagueName":"Champions League","channels":[{"name":"ESPN 2"},{"name":"Disney+ Premium"}]}]}]}"""
+/** Canales de otros países, de las páginas hermanas */
+class AbroadTest {
     private val t = 1795735800000L
-
-    @Test fun parseAbroad_putsChannelsUnderCountry() {
-        val m = WebAgenda.FotMob.parseAbroad(json, "AR").single()
-        assertEquals(emptyList<String>(), m.channels)
-        assertEquals(mapOf("AR" to listOf("ESPN 2", "Disney+ Premium")), m.abroad)
-    }
 
     @Test fun mergeAbroad_joinsSameMatch() {
         val base = listOf(WebAgenda.Match("Colo Colo", "U. Católica", "Primera", t, listOf("TNT Sports Premium")))

@@ -28,6 +28,96 @@ object MatchChannels {
             .map { same -> same.minBy { kotlin.math.abs(it.program.start - g.start) } }
     }
 
+    /** Un partido entero: los resúmenes y las previas duran menos */
+    const val MATCH_MIN_MS = 80 * 60_000L
+
+    // títulos que no dicen los equipos: «Fútbol Premier League», «Live: Saturday Night Football», «Premier League Soccer»
+    private val genericWords = listOf("f_tbol", "futebol", "football", "soccer", "premier", "liga", "league", "copa", "cup", "champions", "serie a",
+        "bundesliga", "ligue", "eredivisie", "libertadores", "sudamericana", "campeonato", "nba", "nfl", "basket", "b_squet", "snf", "mnf")
+    private val genericRx = Regex(genericWords.joinToString("|") { it.replace("_", ".") }, RegexOption.IGNORE_CASE)
+    private val notLiveRx = Regex("(?i)repetici|diferido|highlights|resumen|\\breplay|lo mejor|re-?live|magazine|preview|\\bprevia\\b")
+    fun isGeneric(title: String) = genericRx.containsMatchIn(title)
+
+    /**
+     * El título dice solo el torneo y la descripción, los dos equipos («Everton se enfrenta a Sunderland»): 26/12/2026,
+     * así salían ESPN Sur, ESPN 6, Universo, USA Network y Sky Sports, y ninguno aparecía en la ficha. Aquí se pide el
+     * nombre escrito igual (no por palabras: «Manchester City» no es «Manchester United») y que cubra el partido.
+     */
+    fun inDescription(g: Leagues.Game, p: Program): Boolean = p.desc != null && covers(g, p) && describes(g, p, descText(p))
+
+    /** El programa va a la hora del partido (barato: antes de leer la descripción) */
+    fun covers(g: Leagues.Game, p: Program): Boolean =
+        p.stop - p.start >= MATCH_MIN_MS && p.start >= g.start - BEFORE_MS && p.start <= g.start + 30 * 60_000L && p.stop >= g.start + 45 * 60_000L
+
+    /** La descripción lista para buscar equipos, o "" si es una repetición o un resumen (una vez por programa) */
+    fun descText(p: Program): String {
+        val d = p.desc ?: return ""
+        if (notLiveRx.containsMatchIn(p.title) || notLiveRx.containsMatchIn(d) || Agenda.isReplay(p.title)) return ""
+        return " ${MyTeam.norm(d)} "
+    }
+
+    fun describes(g: Leagues.Game, p: Program, text: String): Boolean {
+        if (text.isEmpty()) return false
+        fun named(names: List<String>) = names.take(4).any { n -> MyTeam.norm(n).let { it.length >= 4 && text.contains(" $it ") } }
+        return named(g.home) && named(g.away)
+    }
+
+    private val spanishRx = Regex("(?i)\\b(se enfrenta|de la|del|desde el|jornada)\\b")
+
+    /**
+     * Los canales de una misma guía a los que se les puede creer. Hay listas que ponen una sola guía a todos los ESPN
+     * (26/12/2026: «espn hdtv» en 28 canales, del ESPN 2 al ESPN 3 y los de NBA) o la de Sudamérica a los de EE. UU.:
+     * esos dan otra cosa. «ESPN» y «ESPN 1» son el mismo.
+     */
+    fun trusted(same: List<ProgramHit>): List<ProgramHit> {
+        val keys = same.associateWith { (WebChannel.key(it.sName) ?: it.sName).removeSuffix(" 1") }
+        if (keys.values.distinct().size > 2) return emptyList()
+        val spanish = same.firstOrNull()?.program?.desc?.let { spanishRx.containsMatchIn(it) } == true
+        return if (!spanish) same else same.filterNot { h ->
+            val k = keys.getValue(h)
+            k == "ESPN U" || (k.startsWith("ESPN") && WebChannel.placeOf(h.sName) == "US")
+        }
+    }
+
+    private fun espnKey(name: String): String? = WebChannel.key(name)?.removeSuffix(" 1")?.takeIf { it.startsWith("ESPN") }
+
+    /**
+     * La página (la de cualquier país) dice por qué ESPN va el partido: otro número no se acepta solo porque la
+     * descripción de la guía lo diga. 26/12/2026: casi todas las listas ponían Everton en ESPN 6 y ESPN 6 daba Moto2.
+     */
+    fun pageAgrees(name: String, page: List<String>): Boolean {
+        val k = espnKey(name) ?: return true
+        val said = page.mapNotNull { espnKey(it) }.filterNot { it.contains("YOUTUBE") }
+        return said.isEmpty() || k in said
+    }
+
+    // «Fulham se enfrenta a Brighton», «Fulham play host to Brighton»: la descripción nombra un partido
+    private val otherMatchRx = Regex("(?i)se enfrenta|\\bplay host\\b|\\bhosts?\\b|\\bv(s\\.?)?\\s|\\bcontra\\b|\\bface\\b")
+
+    /** La guía de ese canal dice otra cosa a la hora del partido: aunque se llame igual, no es la misma señal */
+    fun contradicts(g: Leagues.Game, p: Program): Boolean {
+        val t = Agenda.teamsOf(p.title)
+        if (t != null) return gameTeams(g).none { Agenda.sameTeams(it, t) }
+        if (!isGeneric(p.title)) return true
+        return p.desc?.let { otherMatchRx.containsMatchIn(it) } == true && !describes(g, p, descText(p))
+    }
+
+    /** Los programas largos con título de torneo y descripción entre [from] y [to] (después los filtra [inDescription]) */
+    fun genericQuery(pid: Long, from: Long, to: Long): Pair<String, Array<Any>> =
+        """SELECT p.*, s.streamId AS sStreamId, s.name AS sName, s.logo AS sLogo, s.num AS sNum,
+                  s.categoryId AS sCategoryId, s.archiveDays AS sArchiveDays
+           FROM programs p INNER JOIN streams s
+             ON s.playlistId = p.playlistId AND s.kind = 'live' AND s.epgId = p.channelEpgId
+           WHERE p.playlistId = ? AND p.start >= ? AND p.start <= ? AND p.stop - p.start >= $MATCH_MIN_MS AND length(p.`desc`) > 8
+             AND (${genericWords.joinToString(" OR ") { "p.title LIKE '%$it%'" }})
+           GROUP BY p.id, s.streamId LIMIT $LIMIT""" to arrayOf(pid, from, to)
+
+    /** Lo que dan esos canales a la hora [at], para no ofrecer un canal cuya guía dice otra cosa */
+    fun airingQuery(pid: Long, epgIds: List<String>, at: Long): Pair<String, Array<Any>> =
+        "SELECT p.*, '' AS sStreamId, '' AS sName, NULL AS sLogo, 0 AS sNum, '' AS sCategoryId, 0 AS sArchiveDays FROM programs p " +
+            "WHERE p.playlistId = ? AND p.channelEpgId IN (${epgIds.joinToString(",") { "?" }}) AND p.start <= ? AND p.stop > ?" to
+            (listOf<Any>(pid) + epgIds + listOf(at, at)).toTypedArray()
+
     /** Las palabras de los equipos de cada forma de escribir el partido ("Tottenham Hotspur vs Arsenal", "Tottenham vs Arsenal") */
     fun gameTeams(g: Leagues.Game): List<Pair<Set<String>, Set<String>>> =
         g.home.take(3).flatMap { h -> g.away.take(3).map { a -> "$h vs $a" } }.mapNotNull { Agenda.teamsOf(it) }

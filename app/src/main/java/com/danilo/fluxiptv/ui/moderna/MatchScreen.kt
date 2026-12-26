@@ -282,7 +282,8 @@ private fun ChannelLine(versions: List<ProgramHit>, play: (ProgramHit) -> Unit) 
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             val guide = head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.WEB_EPG &&
                 head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG &&
-                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG
+                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG &&
+                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.TWIN_EPG
             Text(if (guide) "${hhmm(head.program.start)} · ${head.program.title}" else sourceLabel(head),
                 color = ModernColors.TextDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

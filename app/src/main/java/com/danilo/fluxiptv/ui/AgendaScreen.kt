@@ -35,9 +35,13 @@ import kotlinx.coroutines.launch
 
 private val eventTimeRx = Regex("\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?\\s*[-|,·]?\\s*\\d{1,2}[:h]\\d{2}")
 
+// «12:00 ◘ Everton vs. Sunderland ◘ Premier League ◘»: la hora ya sale en la ficha y el ◘ se veía como un cuadro vacío
+private val startTimeRx = Regex("^\\s*\\d{1,2}:\\d{2}\\s*(?=[◘|-])")
+private val boxRx = Regex("\\s*[◘|]*◘[◘|]*\\s*")
+
 /** Nombre del canal sin la fecha/hora de los canales-evento ni marcas de calidad, para mostrar */
 internal fun channelName(name: String): String =
-    Variants.base(tidyChannel(name).replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> if (w.uppercase() in INITIALS) w.uppercase() else w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
+    Variants.base(tidyChannel(name).replace(eventTimeRx, " ").replace(startTimeRx, "").replace(boxRx, " · ").trim(' ', '·')).split(' ').joinToString(" ") { w -> if (w.uppercase() in INITIALS) w.uppercase() else w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
 
 /** Como [channelName], pero un canal-evento lleva el partido en el nombre y al lado del partido no dice nada nuevo */
 internal fun matchChannelName(name: String): String = if (eventNameRx.containsMatchIn(name)) "Canal del evento" else channelName(name)
@@ -85,6 +89,7 @@ internal fun channelScore(h: ProgramHit): Int {
 internal fun sourceLabel(h: ProgramHit): String = when (h.program.channelEpgId) {
     com.danilo.fluxiptv.data.Agenda.EVENT_EPG -> "canal del evento"
     com.danilo.fluxiptv.data.Agenda.PICK_EPG -> "elegido por ti"
+    com.danilo.fluxiptv.data.Agenda.TWIN_EPG -> "según la guía de otra lista"
     com.danilo.fluxiptv.data.Agenda.WEB_EPG -> h.program.desc?.split(" · ")?.lastOrNull { it.startsWith("según") || it.startsWith("canal probable") }
         ?.let { if (it.startsWith("canal probable")) "canal probable (TNT da los de NBC)" else it } ?: "según la página de partidos"
     else -> "según la guía"

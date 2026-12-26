@@ -6,7 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Los partidos de la agenda (futbolenvivochile.com y FotMob) como programación de su canal. ESPN Premium y
+ * Los partidos de la agenda (futbolenvivochile.com y las de otros países) como programación de su canal. ESPN Premium y
  * TNT Sports no tienen guía en ninguna fuente: en vez de «Sin guía» muestran «Boca vs River» a su hora.
  * Se calcula en memoria, no se guarda con la guía: así no cuenta como guía propia (la prestada y la de
  * internet siguen buscando) ni confunde a la corrección de hora.
@@ -64,7 +64,7 @@ object MatchGuide {
     @Volatile private var last: Pair<List<Any>, Index>? = null
 
     suspend fun index(ctx: Context): Index = withContext(Dispatchers.Default) {
-        val src = listOf<Any>(WebAgenda.cached(ctx), WebAgenda.FotMob.cached(ctx), WebAgenda.FotMob.cachedAbroad(ctx))
+        val src = listOf<Any>(WebAgenda.cached(ctx), WebAgenda.Sisters.cached(ctx))
         last?.takeIf { (s, _) -> s.indices.all { s[it] === src[it] } }?.let { return@withContext it.second }
         Index(WebAgenda.forChannels(ctx)).also { last = src to it }
     }

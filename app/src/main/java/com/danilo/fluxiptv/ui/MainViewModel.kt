@@ -391,7 +391,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val sportsChannels = com.danilo.fluxiptv.data.SportsBoard.channels
 
     /**
-     * Hora de la guía de cada lista: se compara con los partidos de la página y FotMob (hora real) y,
+     * Hora de la guía de cada lista: se compara con los partidos de la página (hora real) y,
      * si viene corrida horas, se corrige sola y se vuelve a descargar (una vez por guía descargada).
      * Si el usuario la corrigió a mano en Ajustes, no se toca.
      */
@@ -447,6 +447,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // índice entre ellas y cada búsqueda lo volvía a armar (3-4 s por lista)
     private val webIndex = java.util.concurrent.ConcurrentHashMap<Long, Pair<Int, HashMap<String, MutableList<Stream>>>>()
 
+    /** Nombre limpio -> canales de la lista: se arma una vez (son miles de canales) */
+    private fun channelIndex(p: Playlist, streams: List<Stream>): Map<String, List<Stream>> =
+        webIndex[p.id]?.takeIf { it.first == streams.size }?.second
+            ?: HashMap<String, MutableList<Stream>>().also { m ->
+                streams.forEach { s -> com.danilo.fluxiptv.data.WebChannel.key(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
+                webIndex[p.id] = streams.size to m
+            }
+
     /**
      * Partidos de la página pasados a los canales de esta lista: "ESPN 4" calza con "ESPN 4 HD" o
      * "ESPN 4 CL *FHD", nunca con "ESPN 2". Si la lista trae el mismo canal de varios países, se
@@ -457,12 +465,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val matches = (given ?: com.danilo.fluxiptv.data.WebAgenda.forChannels(getApplication()))
             .filter { it.start < to && it.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN > from }
         if (matches.isEmpty()) return emptyList()
-        // índice de nombres: se arma una vez por lista (son miles de canales)
-        val byKey = webIndex[p.id]?.takeIf { it.first == streams.size }?.second
-            ?: HashMap<String, MutableList<Stream>>().also { m ->
-                streams.forEach { s -> com.danilo.fluxiptv.data.WebChannel.key(s.name)?.let { k -> m.getOrPut(k) { mutableListOf() } += s } }
-                webIndex[p.id] = streams.size to m
-            }
+        val byKey = channelIndex(p, streams)
         val found = HashMap<String, List<Stream>>()
         val choices = com.danilo.fluxiptv.data.ChannelChoices.get(getApplication())
         fun streamsFor(ch: String) = found.getOrPut(ch) {
@@ -493,7 +496,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             for ((country, chans) in m.abroad) for (ch in chans) for (s in abroadFor(country, ch)) {
                 out += com.danilo.fluxiptv.data.ProgramHit(
                     Program(playlistId = p.id, channelEpgId = WEB_EPG, start = m.start, stop = m.start + com.danilo.fluxiptv.data.WebAgenda.MATCH_LEN,
-                        title = title, desc = "${m.competition} · según FotMob (${com.danilo.fluxiptv.data.WebAgenda.countryName(country)})", gen = 0),
+                        title = title, desc = "${m.competition} · según la página de ${com.danilo.fluxiptv.data.WebAgenda.countryName(country)}", gen = 0),
                     sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
                 )
             }
@@ -502,7 +505,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     private val chileRx = Regex("(?i)(^\\W*(CL|CHI)\\b|\\b(CL|CHI)\\W*$|chile)")
 
-    /** Descripción del canal de la página: la competición y de dónde salió ("Champions League · según FotMob") */
+    /** Descripción del canal de la página: la competición y de dónde salió ("Champions League · según futbolenvivochile.com") */
     private fun webDesc(m: com.danilo.fluxiptv.data.WebAgenda.Match, ch: String): String {
         val src = com.danilo.fluxiptv.data.WebAgenda.sourceOf(m, ch)
         val how = if (src == com.danilo.fluxiptv.data.WebAgenda.SRC_PROBABLE) com.danilo.fluxiptv.data.Leagues.probableWhy(m.competition) else "según $src"
@@ -1014,17 +1017,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // NBA sin canal en ninguna página: el canal chileno probable (ver Leagues.probableChannels)
             val probable = games.mapNotNull { g -> com.danilo.fluxiptv.data.Leagues.probableMatch(g) }
             val pls = playlists.value.orEmpty().filter { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
+            // los canales que nombra la página para cada partido, de todos los países
+            val pageMatches = com.danilo.fluxiptv.data.WebAgenda.forChannels(getApplication())
+            val pageNames = games.associateWith { g ->
+                pageMatches.filter { kotlin.math.abs(it.start - g.start) < 2 * 3_600_000L && A.teamsOf("${it.home} vs ${it.away}")?.let { t -> teams.getValue(g).any { A.sameTeams(it, t) } } == true }
+                    .flatMap { it.channels + it.abroad.values.flatten() }
+            }
+            val byList = HashMap<Long, Triple<Playlist, List<Stream>, Map<String, String>>>()
             for (p in pls) {
                 val streams = try { repo.library.listAllOfKind(p.id, Kind.LIVE) } catch (_: Exception) { continue }
                 val names = repo.library.categoriesOf(p.id, Kind.LIVE).associate { it.categoryId to it.name }
                 val blocked = store.blocked(p.id, Kind.LIVE) + store.hidden(p.id, Kind.LIVE)
                 val ok = streams.filter { it.categoryId !in blocked }
+                byList[p.id] = Triple(p, ok, names)
+                // «12:00 - Everton - Sunderland (TNT MX)» se lee como «Everton vs Sunderland»
+                val dated = ok.map { s -> com.danilo.fluxiptv.data.EventName.dashed(s.name)?.let { s.copy(name = it) } ?: s }
                 // canales-evento con fecha y hora en el nombre
                 val tz = store.nameTz(p.id)
                 // el horario de la lista: sus eventos (sin corregir) contra la hora real de los partidos del mismo nombre
-                val rawEvents = A.events(ok, from - 12 * 3_600_000L, dayStart - 12 * 3_600_000L, dayEnd + 12 * 3_600_000L, tz)
+                val rawEvents = A.events(dated, from - 12 * 3_600_000L, dayStart - 12 * 3_600_000L, dayEnd + 12 * 3_600_000L, tz)
                 if (tz.isBlank()) {
-                    val original = ok.associate { it.streamId to it.name }
+                    val original = dated.associate { it.streamId to it.name }
                     val pairs = rawEvents.mapNotNull { e ->
                         // los que dicen su zona («20:00 CL») ya están bien: no enseñan nada del horario de la lista
                         val name = original[e.sStreamId] ?: return@mapNotNull null
@@ -1038,7 +1051,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         android.util.Log.i("FluxBuf", "horario de ${p.name.trim()} · ${names[cat] ?: cat}: corre sus eventos $h h (${pairs.count { it.first == cat }} partidos)")
                     store.learnEventShift(p.id, learned)
                 }
-                val events = A.events(ok, from, dayStart, dayEnd, tz, store.eventShift(p.id))
+                val events = A.events(dated, from, dayStart, dayEnd, tz, store.eventShift(p.id))
                 // canales-evento sin hora ("⭐️ SANTA CRUZ VS RANGERS ⭐️"): solo para hoy, se suponen en vivo
                 val bare = if (dayOffset != 0) emptyList() else ok.filter { vsNameRx.containsMatchIn(it.name) && A.matchSides(it.name) != null }
                     .mapNotNull { s -> A.teamsOf(s.name)?.let { s to it } }
@@ -1056,6 +1069,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                     .distinctBy { it.program.id to it.sStreamId }.filter { it.sCategoryId !in blocked }
+                // el título dice solo el torneo y los equipos van en la descripción
+                if (guide) {
+                    val (sql, args) = com.danilo.fluxiptv.data.MatchChannels.genericQuery(p.id, guideFrom, games.maxOf { it.start } + 30 * 60_000L)
+                    val rows = try { repo.epg.hitsRaw(androidx.sqlite.db.SimpleSQLiteQuery(sql, args)) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                            android.util.Log.w("FluxBuf", "guía por descripción: falló en ${p.name.trim()}: ${e.javaClass.simpleName}"); emptyList()
+                        }
+                    for (rowsOf in rows.groupBy { it.program.id }.values) {
+                        val prog = rowsOf.first().program
+                        val near = games.filter { com.danilo.fluxiptv.data.MatchChannels.covers(it, prog) }
+                        if (near.isEmpty()) continue
+                        val text = com.danilo.fluxiptv.data.MatchChannels.descText(prog)
+                        if (near.none { com.danilo.fluxiptv.data.MatchChannels.describes(it, prog, text) }) continue
+                        val same = com.danilo.fluxiptv.data.MatchChannels.trusted(rowsOf).filter { it.sCategoryId !in blocked }
+                        for (g in near) if (com.danilo.fluxiptv.data.MatchChannels.describes(g, prog, text))
+                            out.getValue(g) += same.filter { com.danilo.fluxiptv.data.MatchChannels.pageAgrees(it.sName, pageNames.getValue(g)) }
+                    }
+                }
                 val web = webHits(p, ok, names, from, dayEnd) + webHits(p, ok, names, from, dayEnd, probable)
                 val bareOf = com.danilo.fluxiptv.data.MatchChannels.bareMatches(teams, bare)
                 for (g in games) {
@@ -1073,6 +1104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            if (guide) for (g in games) out.getValue(g).let { it += twins(g, it, byList) }
             // el canal que elegiste para ese partido, primero
             val picks = com.danilo.fluxiptv.data.ChannelChoices.get(getApplication()).picks
             for (g in games) {
@@ -1082,12 +1114,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 out.getValue(g).add(0, pickHit(pk.playlistId, s, g))
             }
             val act = active.value?.id
+            android.util.Log.i("FluxBuf", "canales de ${games.size} partidos (guía: $guide) en ${(System.currentTimeMillis() - now) / 1000} s: " +
+                games.take(25).joinToString { g ->
+                    val l = out.getValue(g).distinctBy { it.program.playlistId to it.sStreamId }
+                    fun n(e: String) = l.count { it.program.channelEpgId == e }
+                    "${g.title} ${l.size} (página ${n(A.WEB_EPG)}, evento ${n(A.EVENT_EPG)}, otra lista ${n(A.TWIN_EPG)})"
+                })
             games.associate { g ->
                 g.id to out.getValue(g).distinctBy { it.program.playlistId to it.sStreamId }
                     // la lista en uso primero, luego la mejor señal
                     .sortedWith(compareByDescending<com.danilo.fluxiptv.data.ProgramHit> { it.program.playlistId == act }.thenByDescending { channelScore(it) })
             }
         }
+
+    /**
+     * El mismo canal en las otras listas (y sus otras calidades): hay listas sin guía, y ahí el canal no salía
+     * aunque la guía de otra lista dijera que da el partido. Se deja fuera el que en su propia guía dice otra cosa.
+     */
+    private suspend fun twins(g: com.danilo.fluxiptv.data.Leagues.Game, found: List<com.danilo.fluxiptv.data.ProgramHit>,
+                              lists: Map<Long, Triple<Playlist, List<Stream>, Map<String, String>>>): List<com.danilo.fluxiptv.data.ProgramHit> {
+        val A = com.danilo.fluxiptv.data.Agenda
+        val W = com.danilo.fluxiptv.data.WebChannel
+        // solo los que dice una guía de verdad
+        val sure = found.filter { it.program.channelEpgId !in setOf(A.WEB_EPG, A.EVENT_EPG, A.PICK_EPG) }
+            .distinctBy { it.sName to it.sCategoryId }.groupBy { W.key(it.sName) }
+        val have = found.mapTo(HashSet()) { it.program.playlistId to it.sStreamId }
+        val out = ArrayList<com.danilo.fluxiptv.data.ProgramHit>()
+        for ((pid, l) in lists) {
+            val (p, streams, names) = l
+            val index = channelIndex(p, streams)
+            val cand = sure.flatMap { (k, hits) ->
+                index[k ?: return@flatMap emptyList()].orEmpty().filter { s ->
+                    (pid to s.streamId) !in have && hits.any { h ->
+                        W.sameSignal(h.sName, lists[h.program.playlistId]?.third?.get(h.sCategoryId).orEmpty(), s.name, names[s.categoryId].orEmpty())
+                    }
+                }
+            }
+            if (cand.isEmpty()) continue
+            val other = HashSet<String>()
+            for (ids in cand.mapNotNull { it.epgId?.takeIf { e -> e.isNotBlank() } }.distinct().chunked(400)) {
+                // media hora después del pitazo: ahí la previa ya terminó
+                val (sql, args) = com.danilo.fluxiptv.data.MatchChannels.airingQuery(pid, ids, g.start + 30 * 60_000L)
+                try {
+                    repo.epg.hitsRaw(androidx.sqlite.db.SimpleSQLiteQuery(sql, args))
+                        .filter { com.danilo.fluxiptv.data.MatchChannels.contradicts(g, it.program) }.mapTo(other) { it.program.channelEpgId }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+            }
+            for (s in cand) if (s.epgId !in other) out += com.danilo.fluxiptv.data.ProgramHit(
+                Program(playlistId = pid, channelEpgId = A.TWIN_EPG, start = g.start, stop = g.start + 2 * 3_600_000L, title = g.title, desc = null, gen = 0),
+                sStreamId = s.streamId, sName = s.name, sLogo = s.logo, sNum = s.num, sCategoryId = s.categoryId, sArchiveDays = s.archiveDays,
+            )
+        }
+        return out
+    }
 
     private fun pickHit(pid: Long, s: Stream, g: com.danilo.fluxiptv.data.Leagues.Game) = com.danilo.fluxiptv.data.ProgramHit(
         Program(playlistId = pid, channelEpgId = com.danilo.fluxiptv.data.Agenda.PICK_EPG, start = g.start, stop = g.start + 2 * 3_600_000L,

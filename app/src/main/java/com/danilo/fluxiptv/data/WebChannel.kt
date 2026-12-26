@@ -27,14 +27,39 @@ object WebChannel {
         "MX" to "MX", "MEX" to "MX", "MEXICO" to "MX", "MÉXICO" to "MX",
         "US" to "US", "USA" to "US", "EEUU" to "US",
         "ES" to "ES", "ESP" to "ES", "ESPAÑA" to "ES", "ESPANA" to "ES", "SPAIN" to "ES",
+        "CO" to "CO", "COL" to "CO", "COLOMBIA" to "CO", "PE" to "PE", "PER" to "PE", "PERU" to "PE", "PERÚ" to "PE",
     )
     private val wordSplit = Regex("[^\\p{L}]+")
 
     private fun countryIn(s: String): String? =
         s.uppercase().split(wordSplit).firstNotNullOfOrNull { countryWords[it] }
 
-    /** País del canal (CL/AR/BR/MX/US/ES) por su nombre o, si no dice, por su categoría; null si ninguno lo dice */
+    /** País del canal (CL/AR/BR/MX/US/ES/CO/PE) por su nombre o, si no dice, por su categoría; null si ninguno lo dice */
     fun countryOf(name: String, category: String): String? = countryIn(name) ?: countryIn(category)
+
+    // para reconocer el mismo canal en otra lista cuentan más países y las señales «Sur» y «Norte» («DE» no: es una palabra)
+    private val placeWords = countryWords + mapOf(
+        "UY" to "UY", "URU" to "UY", "URUGUAY" to "UY", "EC" to "EC", "ECUADOR" to "EC", "VE" to "VE", "VENEZUELA" to "VE",
+        "UK" to "UK", "PT" to "PT", "PORTUGAL" to "PT", "CA" to "CA", "CANADA" to "CA", "IT" to "IT", "ITALIA" to "IT", "FR" to "FR", "FRANCIA" to "FR",
+        "SUR" to "SUR", "NORTE" to "NORTE",
+    )
+    private fun placeIn(s: String): String? = s.uppercase().split(wordSplit).firstNotNullOfOrNull { placeWords[it] }
+    private val placeMemo = StrMemo { placeIn(it) }
+    fun placeOf(name: String): String? = placeMemo(name)
+
+    // marcas con una señal distinta en cada país: sin saber el país no se puede decir que es la misma
+    private val manyCountriesRx = Regex("^(ESPN|FOX|TNT|SKY|DAZN|BEIN|CANAL|STAR|ELEVEN|CLARO|D ?SPORT|SPORT|TUDN|HBO|MAX|DISNEY|PARAMOUNT|PRIME|EVENTO|LIVE|TV)\\b")
+
+    /** ¿Los dos nombres son la misma señal? (otra lista u otra calidad): mismo nombre limpio y mismo país */
+    fun sameSignal(a: String, categoryA: String, b: String, categoryB: String): Boolean {
+        val k = key(a) ?: return false
+        if (key(b) != k) return false
+        // «SKY SPORTS MAIN EVENT» solo existe en un país; «SKY SPORTS» no
+        val known = !manyCountriesRx.containsMatchIn(k) || oneCountryRx.containsMatchIn(k)
+        val x = placeMemo(a) ?: placeMemo(categoryA); val y = placeMemo(b) ?: placeMemo(categoryB)
+        return if (known) x == null || y == null || x == y else x != null && x == y
+    }
+    private val oneCountryRx = Regex("^SKY SPORTS (MAIN EVENT|PREMIER LEAGUE|FOOTBALL|PLUS|ARENA)\\b")
 
     /** ¿[current] es el mismo canal que alguno de [channels]? (otra lista u otra versión cuentan) */
     fun isAnyOf(current: String?, channels: List<String>): Boolean {
