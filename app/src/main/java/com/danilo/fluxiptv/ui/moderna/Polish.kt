@@ -119,15 +119,15 @@ fun SkeletonList(modifier: Modifier = Modifier, rows: Int = 7) {
 /**
  * Fondo de cine: la imagen a la derecha, que se pierde hacia la izquierda y hacia abajo. El difuminado se hace UNA vez,
  * al cargarla, y queda en la imagen: así la TV dibuja una sola capa (dos degradés grandes encima ahogaban a la Mi Box).
- * La anterior se queda hasta que la nueva está lista.
+ * La anterior se queda hasta que la nueva está lista. [bothSides]: también se pierde hacia la derecha (Inicio, con el partido ahí).
  */
 @Composable
-fun CineImage(url: String?, modifier: Modifier) {
+fun CineImage(url: String?, modifier: Modifier, bothSides: Boolean = false) {
     val ctx = LocalContext.current
     var img by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url) {
+    LaunchedEffect(url, bothSides) {
         if (url == null) { img = null; return@LaunchedEffect }
-        val r = ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(url).size(Size.ORIGINAL).transformations(CineFade).build())
+        val r = ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(url).size(Size.ORIGINAL).transformations(if (bothSides) CineFade.Both else CineFade.Left).build())
         img = ((r as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.asImageBitmap()
     }
     if (Perf.lite) img?.let { Image(it, null, modifier, contentScale = ContentScale.FillBounds) }
@@ -136,8 +136,9 @@ fun CineImage(url: String?, modifier: Modifier) {
     }
 }
 
-private object CineFade : Transformation {
-    override val cacheKey = "cine3"
+private class CineFade(private val both: Boolean) : Transformation {
+    companion object { val Left = CineFade(false); val Both = CineFade(true) }
+    override val cacheKey = if (both) "cine3b" else "cine3"
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val w = 640; val h = 360
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -152,7 +153,8 @@ private object CineFade : Transformation {
         val full = 0xFF000000.toInt(); val soft = 0x44000000
         // arriba un poco más oscuro: ahí van la hora y el nombre de la lista
         fade(PorterDuff.Mode.SRC_ATOP, 0f, h.toFloat(), intArrayOf(0x99000000.toInt(), 0x22000000, 0x22000000), floatArrayOf(0f, 0.35f, 1f))
-        fade(PorterDuff.Mode.DST_IN, w.toFloat(), 0f, intArrayOf(0, soft, full, full), floatArrayOf(0f, 0.34f, 0.68f, 1f))
+        if (both) fade(PorterDuff.Mode.DST_IN, w.toFloat(), 0f, intArrayOf(0, soft, full, full, 0), floatArrayOf(0f, 0.22f, 0.48f, 0.8f, 1f))
+        else fade(PorterDuff.Mode.DST_IN, w.toFloat(), 0f, intArrayOf(0, soft, full, full), floatArrayOf(0f, 0.34f, 0.68f, 1f))
         fade(PorterDuff.Mode.DST_IN, 0f, h.toFloat(), intArrayOf(full, full, 0), floatArrayOf(0f, 0.5f, 0.97f))
         return out
     }

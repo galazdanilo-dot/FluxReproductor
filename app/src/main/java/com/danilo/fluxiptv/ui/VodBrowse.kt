@@ -124,7 +124,7 @@ private fun fmtRating(r: String?): String? =
  * la pestaña aparecen al tiro y no se relee el catálogo; el cálculo corre una sola vez aunque se
  * cambie de pestaña rápido (antes se acumulaban y ocupaban los 4 núcleos: tirones de 60-90 ms).
  */
-private val topRowsCache = com.danilo.fluxiptv.data.ScreenCache<Pair<Int, Map<String, Pair<String, List<Stream>>>>>(30 * 60_000L)
+private val topRowsCache = com.danilo.fluxiptv.data.ScreenCache<Pair<Int, Map<String, Pair<String, List<Stream>?>>>>(30 * 60_000L)
 private val autoRowsCache = com.danilo.fluxiptv.data.ScreenCache<Pair<Int, Map<String, Pair<String, List<String>>>>>(30 * 60_000L)
 private val rowsInFlight = HashMap<String, kotlinx.coroutines.Deferred<Any?>>()
 @Suppress("UNCHECKED_CAST")
@@ -137,19 +137,37 @@ private suspend fun <T> onceAtATime(vm: MainViewModel, key: String, block: suspe
     return d.await() as T
 }
 
-private val nameIndexCache = HashMap<String, Pair<Int, Map<String, String>>>()
-/** nombre limpio → streamId */
-private suspend fun nameIndex(vm: MainViewModel, pid: Long, kind: String): Map<String, String> {
+private val nameIndexCache = HashMap<String, Pair<Int, Map<String, List<com.danilo.fluxiptv.data.StreamName>>>>()
+/** De los que se llaman igual, el de [year]: primero el que lo dice, después uno que no diga el año; los de otro año, no */
+internal fun pickByYear(l: List<com.danilo.fluxiptv.data.StreamName>, year: Int?): com.danilo.fluxiptv.data.StreamName? {
+    if (year == null) return l.firstOrNull()
+    val ok = l.filter { CrossCatalog.sameYear(CrossCatalog.yearOf(it.name), year) }
+    return ok.firstOrNull { CrossCatalog.yearOf(it.name) != null } ?: ok.firstOrNull()
+}
+
+/** nombre limpio → títulos que se llaman así */
+private suspend fun nameIndex(vm: MainViewModel, pid: Long, kind: String): Map<String, List<com.danilo.fluxiptv.data.StreamName>> {
     val k = "$pid:$kind"
     val n = vm.repo.library.countOfKind(pid, kind)
     synchronized(nameIndexCache) { nameIndexCache[k]?.let { if (it.first == n) return it.second } }
     // se arma fuera de la pantalla: si la pantalla deja de esperar (3 s), igual termina y queda guardado
     return vm.viewModelScope.async(kotlinx.coroutines.Dispatchers.Default) {
-        val m = HashMap<String, String>()
-        for (st in vm.repo.library.namesOfKind(pid, kind)) m.putIfAbsent(matchKey(st.name), st.streamId)
+        val m = HashMap<String, MutableList<com.danilo.fluxiptv.data.StreamName>>()
+        for (st in vm.repo.library.namesOfKind(pid, kind)) m.getOrPut(matchKey(st.name)) { ArrayList(1) } += st
         synchronized(nameIndexCache) { nameIndexCache[k] = n to m }
-        m as Map<String, String>
+        m as Map<String, List<com.danilo.fluxiptv.data.StreamName>>
     }.await()
+}
+
+/**
+ * Las filas de arriba. Tendencias que no alcanza a llegar ([trend] = null) guarda su lugar con siluetas: al llegar se
+ * llena ahí mismo y las demás no se corren. Si al final no trae nada, queda vacía (sin alto) en el mismo lugar.
+ */
+internal fun topRowsOf(trend: List<Stream>?, waitTrend: Boolean, newest: List<Stream>): Map<String, Pair<String, List<Stream>?>> {
+    val out = LinkedHashMap<String, Pair<String, List<Stream>?>>()
+    if (waitTrend) out[TOP_PREFIX + "trend"] = "Tendencias" to trend?.takeIf { it.size >= 3 }.let { if (trend != null) it.orEmpty() else null }
+    if (newest.size >= 3) out[TOP_PREFIX + "new"] = "Recién agregados" to newest
+    return out
 }
 
 /** id de las filas automáticas que van arriba de todo */
@@ -189,7 +207,7 @@ private val cardCache = java.util.concurrent.ConcurrentHashMap<String, VodCard>(
 private fun cardKey(s: Stream) = "${s.playlistId}:${s.kind}:${s.streamId}"
 
 // sin imagen de fondo hasta tener la buena (antes salía el póster recortado y luego cambiaba: dos saltos y dos descargas)
-private fun basicCard(s: Stream) = VodCard(s.name, null, fmtRating(s.rating), null, null, null, null, s.plot, null,
+private fun basicCard(s: Stream) = VodCard(VodName.of(s.name).title, null, fmtRating(s.rating), null, null, null, null, s.plot, null,
     quality = videoQuality(0, 0, s.name))
 
 /** Ficha completa: el panel y TMDB se piden A LA VEZ (antes uno tras otro: el doble de espera) */
@@ -201,7 +219,7 @@ private suspend fun loadVodCard(vm: MainViewModel, s: Stream, isSeries: Boolean)
     val prov = provJob.await()
     val tm = tmJob.await()
     val card = VodCard(
-        title = tm?.title ?: prov?.title?.takeIf { it.isNotBlank() } ?: s.name,
+        title = tm?.title ?: VodName.of(prov?.title?.takeIf { it.isNotBlank() } ?: s.name).title,
         year = prov?.year ?: tm?.year,
         rating = fmtRating(prov?.rating) ?: tm?.rating?.let { fmtRating(it.toString()) } ?: fmtRating(s.rating),
         duration = fmtDuration(prov?.durationMin ?: tm?.runtime),
@@ -255,7 +273,7 @@ internal fun betterQuality(a: String?, b: String?): String? {
 private fun VodCard.withQuality(s: Stream) = qualityCache[cardKey(s)]?.takeIf { it.isNotEmpty() }?.let { copy(quality = it) } ?: this
 
 /** Fondo de TMDB en 780 px en vez de 1280: la mitad de datos y de trabajo para la TV, y se ve igual */
-private fun heroImage(url: String?): String? = url?.replace("/t/p/w1280/", "/t/p/w780/")?.replace("/t/p/original/", "/t/p/w780/")
+internal fun heroImage(url: String?): String? = url?.replace("/t/p/w1280/", "/t/p/w780/")?.replace("/t/p/original/", "/t/p/w780/")
 
 /** Ficha del título: lo básico de la lista al tiro; luego la completa (o la guardada, si ya se vio) */
 @Composable
@@ -303,24 +321,30 @@ fun VodBrowse(
     val topRows by produceState(topRowsCache.get(topKey)?.second, pid, b.kind) {
         val n = vm.repo.library.countOfKind(pid, b.kind)
         topRowsCache.get(topKey)?.takeIf { it.first == n }?.let { value = it.second; return@produceState }
-        value = onceAtATime(vm, "top:$topKey:$n") {
-            val out = LinkedHashMap<String, Pair<String, List<Stream>>>()
-            kotlinx.coroutines.withTimeoutOrNull(3_000) {
-                val trend = com.danilo.fluxiptv.data.Tmdb.trending(ctx, vm.settings.value.tmdbKey, b.kind == com.danilo.fluxiptv.data.Kind.SERIES)
-                if (trend.isNotEmpty()) {
-                    val byName = nameIndex(vm, pid, b.kind)
-                    val ids = trend.mapNotNull { names -> names.firstNotNullOfOrNull { byName[matchKey(it)] } }.distinct().take(40)
-                    val found = vm.repo.library.listByIds(pid, b.kind, ids).associateBy { it.streamId }
-                    val l = ids.mapNotNull { found[it] }   // en el orden de TMDB
-                    if (l.size >= 3) out[TOP_PREFIX + "trend"] = "Tendencias" to l
-                }
-            }
-            vm.repo.library.listNewest(pid, b.kind, 40).takeIf { it.size >= 3 }
-                ?.let { out[TOP_PREFIX + "new"] = "Recién agregados" to it }
-            // sin Tendencias (TMDB tardó o falló) no se guarda: la próxima vez se reintenta
-            if (TOP_PREFIX + "trend" in out) topRowsCache.put(topKey, n to out)
-            out
+        val key = vm.settings.value.tmdbKey
+        val newest = vm.repo.library.listNewest(pid, b.kind, 40)
+        suspend fun trend(): List<Stream> = onceAtATime(vm, "trend:$topKey:$n") {
+            val names = com.danilo.fluxiptv.data.Tmdb.trending(ctx, key, b.kind == com.danilo.fluxiptv.data.Kind.SERIES)
+            if (names.isEmpty()) return@onceAtATime emptyList()
+            val byName = nameIndex(vm, pid, b.kind)
+            val ids = names.mapNotNull { t -> t.names.firstNotNullOfOrNull { byName[matchKey(it)]?.let { l -> pickByYear(l, t.year) } }?.streamId }.distinct().take(40)
+            val found = vm.repo.library.listByIds(pid, b.kind, ids).associateBy { it.streamId }
+            ids.mapNotNull { found[it] }   // en el orden de TMDB
         }
+        if (key.isBlank()) { value = topRowsOf(null, false, newest); return@produceState }
+        // si tarda más de 3 s (la primera vez se arma el índice de nombres) se muestra lo demás y se sigue esperando
+        var got = kotlinx.coroutines.withTimeoutOrNull(3_000) { trend() }?.ifEmpty { null }
+        if (got == null) {
+            value = topRowsOf(null, true, newest)
+            for (wait in longArrayOf(0, 5_000, 20_000)) {   // TMDB pudo fallar: se intenta un par de veces más
+                kotlinx.coroutines.delay(wait)
+                got = trend().ifEmpty { null }
+                if (got != null) break
+            }
+        }
+        value = topRowsOf(got.orEmpty(), true, newest)
+        // sin Tendencias no se guarda: la próxima vez se reintenta
+        if (got != null) topRowsCache.put(topKey, n to value!!)
     }
     // filas por género (lo informa el panel), debajo de las categorías del panel. Consulta liviana
     // (id y género, sin sinopsis ni nada más); cada fila trae sus títulos recién al aparecer
@@ -464,6 +488,7 @@ fun VodBrowse(
                 val rowKey = "$pid:${b.kind}:${c.categoryId}:$tick:${top?.map { it.streamId }?.hashCode()}:${genreIds?.hashCode()}"
                 val list by produceState(rowListCache.get(rowKey), pid, c.categoryId, tick, top, genreIds) {
                     if (value != null) return@produceState
+                    if (top == null && topRows?.containsKey(c.categoryId) == true) return@produceState   // Tendencias aún no llega: siluetas
                     val raw = when {
                         top != null -> top
                         // fila de género: sus títulos recién ahora (hasta 60), en el orden del panel
@@ -744,11 +769,18 @@ private fun RowPoster(
                 if (progress == 1f) WatchedBadge(Modifier.align(Alignment.BottomEnd).padding(5.dp))
                 else if (progress != null) WatchBar(progress, Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp))   // dentro de las esquinas
             }
-            Text(
-                s.name, color = if (focused) Color.White else com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim, fontSize = 13.sp, maxLines = 1,
-                fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, start = 2.dp, end = 2.dp),
-            )
+            val name = remember(s.name) { VodName.of(s.name) }
+            Row(Modifier.padding(top = 5.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name.title, color = if (focused) Color.White else com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim, fontSize = 13.sp, maxLines = 1,
+                    fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                name.lang?.let {
+                    Text(it, color = com.danilo.fluxiptv.ui.moderna.Neon.Cyan, fontSize = 11.sp, maxLines = 1, softWrap = false,
+                        fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
         }
     }
 }

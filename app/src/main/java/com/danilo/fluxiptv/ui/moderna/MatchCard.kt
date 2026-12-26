@@ -56,6 +56,13 @@ internal fun rememberCrests(game: Leagues.Game?, home: String, away: String): Pa
 /** Nombre corto del equipo ("U Católica"), salvo siglas de 3 letras ("ROS"): ahí el nombre completo */
 internal fun shortName(names: List<String>): String = names.getOrNull(1)?.takeIf { it.length > 3 } ?: names.first()
 
+/** Los colores de los dos equipos (local, visita), un poco apagados: el rojo y el azul puros encandilan en la tele */
+internal fun matchTones(game: Leagues.Game?, home: String, away: String, hc: TeamCrests.Team?, ac: TeamCrests.Team?): List<Color> {
+    val h = MatchArt.cardColor(game?.homeColor ?: hc?.color, game?.homeAlt ?: hc?.alt) ?: MatchArt.nameColor(home)
+    val a = MatchArt.cardColor(game?.awayColor ?: ac?.color, game?.awayAlt ?: ac?.alt) ?: MatchArt.nameColor(away.ifBlank { home })
+    return listOf(h, a).map { androidx.compose.ui.graphics.lerp(Color(it), Neon.Panel, 0.32f) }
+}
+
 /**
  * Tarjeta de partido: fondo con los colores de los dos equipos, escudos a los lados y al centro el
  * marcador (o la hora si no empieza), logo de la liga arriba a la izquierda y "EN DIRECTO" en rojo.
@@ -85,13 +92,7 @@ fun MatchCard(
     val homeName = game?.home?.let { shortName(it) } ?: sides?.getOrNull(0)?.trim() ?: title
     val awayName = game?.away?.let { shortName(it) } ?: sides?.getOrNull(1)?.trim().orEmpty()
     val (hc, ac) = rememberCrests(game, homeName, awayName)
-    val bg = remember(game?.id, homeName, awayName, hc, ac) {
-        val h = MatchArt.cardColor(game?.homeColor ?: hc?.color, game?.homeAlt ?: hc?.alt) ?: MatchArt.nameColor(homeName)
-        val a = MatchArt.cardColor(game?.awayColor ?: ac?.color, game?.awayAlt ?: ac?.alt) ?: MatchArt.nameColor(awayName.ifBlank { homeName })
-        // un poco apagados: el rojo y el azul puros encandilan en la tele
-        fun tone(c: Int) = androidx.compose.ui.graphics.lerp(Color(c), Neon.Panel, 0.32f)
-        Brush.horizontalGradient(listOf(tone(h), tone(a)))
-    }
+    val bg = remember(game?.id, homeName, awayName, hc, ac) { Brush.horizontalGradient(matchTones(game, homeName, awayName, hc, ac)) }
     val center = when {
         game != null && (game.live || game.done) && game.scoreHome != null && game.scoreAway != null -> "${game.scoreHome} – ${game.scoreAway}"
         else -> hhmm(start)
@@ -154,11 +155,11 @@ private fun Name(s: String, align: TextAlign, modifier: Modifier) =
         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align, modifier = modifier)
 
 @Composable
-internal fun Crest(url: String?, name: String) {
-    val m = Modifier.size(48.dp)
+internal fun Crest(url: String?, name: String, size: androidx.compose.ui.unit.Dp = 48.dp) {
+    val m = Modifier.size(size)
     if (url != null) Logo(url, m)
     else Box(m.clip(CircleShape).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
-        Text(MatchArt.initials(name), color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(MatchArt.initials(name), color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.375f).sp)
     }
 }
 

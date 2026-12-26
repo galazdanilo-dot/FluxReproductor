@@ -121,6 +121,8 @@ fun Logo(
      * dibujo, y al bajar entre filas la GPU va al límite (16-20 ms por cuadro).
      */
     corner: androidx.compose.ui.unit.Dp? = null,
+    /** Fondo a pantalla completa: se pide a 1280×720 (a 300 px, estirado en la tele, se veía borroso) */
+    wide: Boolean = false,
 ) {
     // logos de canales (Fit): todos en la misma tarjeta, con aire alrededor; los oscuros con fondo
     // transparente (se perdían sobre el fondo de la app) van sobre una tarjeta clara
@@ -133,7 +135,7 @@ fun Logo(
     // carátulas: el fondo gris solo mientras carga; ya cargada la tapa entera y dibujarlo debajo en cada
     // cuadro era trabajo perdido (la GPU de la Mi Box va justa: ~16 ms por cuadro con las filas)
     var loaded by remember(url) { androidx.compose.runtime.mutableStateOf(false) }
-    val shape = RoundedCornerShape(corner ?: 12.dp)
+    val shape = RoundedCornerShape(corner ?: if (wide) 0.dp else 12.dp)
     Box(
         modifier.then(if (corner == null) Modifier.clip(shape) else Modifier)
             .then(if (!tile && loaded) Modifier else Modifier.background(if (dark) LogoLightBg else FluxColors.SurfaceHi, shape)),
@@ -146,10 +148,11 @@ fun Logo(
             val ctx = LocalContext.current
             val lite = Perf.lite
             val radius = corner?.let { with(androidx.compose.ui.platform.LocalDensity.current) { it.toPx() } }
-            val request = remember(url, lite, tile, radius) {
+            val request = remember(url, lite, tile, radius, wide) {
                 ImageRequest.Builder(ctx).data(url)
                     .apply {
-                        if (radius == null) size(if (lite) 200 else 300)
+                        if (wide) { if (lite) size(854, 480) else size(1280, 720) }
+                        else if (radius == null) size(if (lite) 200 else 300)
                         else {
                             // tamaño 2:3 exacto (si no, el redondeo recorta la imagen a un cuadrado); el radio va
                             // en píxeles de la imagen, que se ve a ~280x420 en la tele

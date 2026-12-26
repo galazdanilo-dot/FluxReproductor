@@ -128,6 +128,9 @@ interface LibraryDao {
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind AND streamId IN (:ids)")
     suspend fun listByIds(p: Long, kind: String, ids: List<String>): List<Stream>
 
+    @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind AND name = :name LIMIT 1")
+    suspend fun byName(p: Long, kind: String, name: String): Stream?
+
     @Query("SELECT * FROM streams WHERE playlistId = :p AND kind = :kind AND streamId IN (:ids)")
     fun observeByIds(p: Long, kind: String, ids: List<String>): Flow<List<Stream>>
 

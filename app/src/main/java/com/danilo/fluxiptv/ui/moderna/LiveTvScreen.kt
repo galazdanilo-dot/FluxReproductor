@@ -101,6 +101,20 @@ object LiveTv {
     /** Relleno de horas («Programación exclusiva 24/7»): el tiempo que queda no dice nada */
     fun isFiller(p: Program): Boolean = p.stop - p.start > 6 * 3_600_000L
 
+    /** Cuándo es el programa elegido en la guía: «quedan 20 min», «empieza en 1 h 05 min», «ya terminó» */
+    fun whenIs(p: Program, t: Long): String {
+        fun span(ms: Long): String {
+            val m = (ms + 59_999) / 60_000
+            return if (m >= 60) "${m / 60} h ${(m % 60).toString().padStart(2, '0')} min" else "$m min"
+        }
+        return when {
+            p.stop <= t -> "ya terminó"
+            p.start > t -> if (p.start - t < 60_000) "empieza ahora" else "empieza en " + span(p.start - t)
+            isFiller(p) -> "ahora"
+            else -> "quedan " + span(p.stop - t)
+        }
+    }
+
     fun progress(p: Program, t: Long): Float = ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
@@ -128,6 +142,8 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
     val allCats = remember(cats, hasRecents) { LiveTv.categories(hasRecents, cats) }
     var detail by remember { mutableStateOf<Pair<Stream, Program>?>(null) }
     var menu by remember { mutableStateOf<Stream?>(null) }
+    // el programa con el foco en la Guía: lo lee SOLO la cabecera (si no, cada flecha rearmaba la cuadrícula)
+    val chosen = remember { mutableStateOf<Pair<String, Program?>?>(null) }
 
     // en el celular la tarjeta muestra el último canal que abriste
     val play: (Stream) -> Unit = { s -> vm.focusedChannel.value = s; PlayerActivity.startStream(ctx, s, selected) }
@@ -147,7 +163,8 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
     val counts by b.counts.collectAsState()
     val bottom: @Composable (Modifier, Boolean) -> Unit = { m, columns ->
         if (guide) GuideGrid(vm, streams, m, play, replay, onProgram = { s, p -> detail = s to p },
-            onFocusChannel = if (wide) focus else null, onChannelLong = { menu = it })
+            onFocusChannel = if (wide) focus else null, onChannelLong = { menu = it },
+            onFocusProgram = if (wide) ({ s, p -> chosen.value = s.streamId to p }) else null)
         else ChannelList(streams, favIds, now, play, onFav = { menu = it }, modifier = m, onFocus = if (wide) focus else null,
             scan = scan?.takeIf { it.catId == selected },
             row = if (columns) { s, nav -> LiveRow(s, s.streamId in favIds, s.epgId?.let { now[it] }, nav, { play(s) }, { menu = s }) { focus(s) } } else null)
@@ -183,8 +200,8 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
                         ChannelSide(vm, streams?.firstOrNull(), preview, Modifier.width(288.dp).fillMaxHeight())
                     }
                 } else Column(Modifier.fillMaxSize()) {
-                    ChannelHeader(vm, streams?.firstOrNull(), preview, Modifier.fillMaxWidth().height(110.dp))
-                    Spacer(Modifier.height(2.dp))
+                    ChannelHeader(vm, streams?.firstOrNull(), preview, Modifier.fillMaxWidth().height(118.dp), if (guide) chosen else null)
+                    Spacer(Modifier.height(4.dp))
                     bottom(Modifier.weight(1f).fillMaxWidth(), false)
                 }
             }
@@ -345,8 +362,29 @@ private fun Side(text: String, modifier: Modifier = Modifier, lines: Int = 1) =
     Text(text, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 13.sp, lineHeight = 18.sp, maxLines = lines,
         overflow = TextOverflow.Ellipsis, modifier = modifier)
 
+/** Guía: el programa elegido, con su canal, su hora y de qué se trata */
 @Composable
-private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, modifier: Modifier) {
+private fun ChosenProgram(ch: Stream, p: Program, t: Long) {
+    val live = p.start <= t && p.stop > t
+    val parts = remember(ch.name) { channelParts(ch.name) }
+    Text(parts.title, color = Neon.Cyan, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(p.title, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        val day = com.danilo.fluxiptv.ui.dayLabel(p.start).takeIf { it != "Hoy" }?.let { "$it " }.orEmpty()
+        Text("$day${hhmm(p.start)} – ${hhmm(p.stop)}  ·  ${LiveTv.whenIs(p, t)}", color = Color(0xCCFFFFFF), fontFamily = ModernFonts.Inter,
+            fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
+        if (live && !LiveTv.isFiller(p)) { Spacer(Modifier.width(12.dp)); ProgressLine(LiveTv.progress(p, t), Modifier.width(120.dp)) }
+    }
+    if (!p.desc.isNullOrBlank()) Side(p.desc, Modifier.padding(top = 4.dp), lines = 2)
+}
+
+@Composable
+private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, modifier: Modifier,
+    /** Guía: el programa con el foco (canal → programa); null en el programa = el canal mismo */
+    chosen: androidx.compose.runtime.State<Pair<String, Program?>?>? = null,
+) {
     val ch = rememberShownChannel(vm, first)
     val schedule by vm.focusedSchedule.collectAsState()
     val now by vm.nowPlaying.collectAsState()
@@ -368,6 +406,8 @@ private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, m
             }
             val t = System.currentTimeMillis()
             val (cur, next) = LiveTv.nowNext(schedule, ch.epgId?.let { now[it] }, t)
+            val p = chosen?.let { c -> c.value?.takeIf { it.first == ch.streamId }?.second ?: cur }
+            if (p != null) { ChosenProgram(ch, p, t); return@Column }
             Text(ch.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 22.sp,
                 lineHeight = 26.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))

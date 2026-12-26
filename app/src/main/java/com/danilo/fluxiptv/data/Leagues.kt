@@ -181,8 +181,12 @@ object Leagues {
     fun refreshDelay(anyLive: Boolean, failedAt: Long, since: Long): Long =
         if (anyLive || failedAt >= since) 2 * 60_000L else 10 * 60_000L
 
-    /** Cuánto sirve lo guardado: 90 s si hay partidos en juego (los marcadores llegan en ~2 min), si no 5 min */
-    internal fun cacheAge(games: List<Game>): Long = if (games.any { it.live }) 90_000L else 5 * 60_000L
+    /**
+     * Cuánto sirve lo guardado: 90 s si hay partidos en juego (los marcadores llegan en ~2 min), si no 5 min.
+     * A la hora del pitazo también 90 s: 26/12/2026, Aston Villa–Leeds iba en el 4' y salía «Por empezar».
+     */
+    internal fun cacheAge(games: List<Game>, now: Long = System.currentTimeMillis()): Long =
+        if (games.any { it.live || (!it.done && now - it.start in 0..30 * 60_000L) }) 90_000L else 5 * 60_000L
 
     private fun pick(l: List<Game>, from: Long, to: Long) = l.filter { it.start in from until to }.sortedBy { it.start }
 

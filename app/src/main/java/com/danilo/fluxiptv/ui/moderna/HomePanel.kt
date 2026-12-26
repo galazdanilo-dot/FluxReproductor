@@ -34,7 +34,6 @@ import com.danilo.fluxiptv.data.Leagues
 import com.danilo.fluxiptv.data.MatchArt
 import com.danilo.fluxiptv.data.Program
 import com.danilo.fluxiptv.data.Stream
-import com.danilo.fluxiptv.data.WatchProgress
 import com.danilo.fluxiptv.ui.FocusBox
 import com.danilo.fluxiptv.ui.Logo
 import com.danilo.fluxiptv.ui.ProgressLine
@@ -63,6 +62,10 @@ object HomePanel {
             ?: today.filter { it.start > now - LATE }.minByOrNull { it.start }
             ?: team.minByOrNull { it.start }
 
+    /** El partido de tu equipo que va debajo del destacado: el que sigue, si no es el mismo ([next]: el del calendario, sin canal aún) */
+    fun side(team: List<AgendaItem>, next: AgendaItem?, match: AgendaItem?): AgendaItem? =
+        team.ifEmpty { listOfNotNull(next) }.filter { it != match }.minByOrNull { it.start }
+
     /**
      * ¿Se puede destacar como partido de hoy? Solo si lo confirma ESPN/365 (y no terminó), la agenda de la página o un canal-evento.
      * La guía sola no basta: pasa repeticiones como si fueran en vivo (25/12/2026, onn: «Morelia – Venados»).
@@ -88,16 +91,16 @@ object HomePanel {
 private val PanelShape = RoundedCornerShape(18.dp)
 
 @Composable
-private fun PanelBox(onClick: () -> Unit, modifier: Modifier, bright: Boolean = false, content: @Composable () -> Unit) {
+private fun PanelBox(onClick: () -> Unit, modifier: Modifier, bright: Boolean = false, pad: androidx.compose.ui.unit.Dp = 10.dp, content: @Composable () -> Unit) {
     FocusBox(onClick = onClick, shape = PanelShape, modifier = modifier.fillMaxHeight()) { focused ->
-        Box(Modifier.fillMaxSize().then(if (focused) Modifier else Modifier.background(Neon.Panel, PanelShape)
-            .border(1.dp, if (bright) Neon.Cyan.copy(alpha = 0.6f) else Neon.Line, PanelShape)).padding(horizontal = 16.dp, vertical = 12.dp)) { content() }
+        Box(Modifier.fillMaxSize().then(if (focused) Modifier.background(Neon.Soft, PanelShape) else Modifier.background(Neon.Panel, PanelShape)
+            .border(1.dp, if (bright) Neon.Cyan.copy(alpha = 0.6f) else Neon.Line, PanelShape)).padding(horizontal = 16.dp, vertical = pad)) { content() }
     }
 }
 
 @Composable
 private fun Tag(text: String, color: Color = Neon.Cyan) =
-    Text(text, color = color, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, color = color, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** Partido destacado: en vivo con marcador y minuto, o la hora en que empieza */
 @Composable
@@ -121,16 +124,18 @@ fun MatchPanel(m: AgendaItem, game: Leagues.Game?, live: Boolean, dateLabel: Str
                 else -> "Próximo partido" + (dateLabel?.let { " · $it" } ?: " · hoy")
             })
             Spacer(Modifier.weight(1f))
+            // en el costado del Inicio (310 dp): los nombres van debajo de los escudos, donde caben enteros
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Crest(game?.homeLogo ?: hc?.logo, home)
-                PanelName(home, TextAlign.Start, Modifier.weight(1f))
                 Text(score ?: hhmm(m.start), color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp, maxLines = 1, softWrap = false)
-                PanelName(away, TextAlign.End, Modifier.weight(1f))
+                    fontSize = 28.sp, lineHeight = 32.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 Crest(game?.awayLogo ?: ac?.logo, away)
             }
-            Spacer(Modifier.weight(1f))
-            Text(channel, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                PanelName(home, TextAlign.Start, Modifier.weight(1f))
+                PanelName(away, TextAlign.End, Modifier.weight(1f).padding(start = 10.dp))
+            }
+            Text(channel, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (live) ProgressLine((now - m.start).toFloat() / (m.stop - m.start).coerceAtLeast(1), Modifier.padding(top = 6.dp))
         }
     }
@@ -138,44 +143,38 @@ fun MatchPanel(m: AgendaItem, game: Leagues.Game?, live: Boolean, dateLabel: Str
 
 @Composable
 private fun PanelName(s: String, align: TextAlign, modifier: Modifier) =
-    Text(s, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2,
-        overflow = TextOverflow.Ellipsis, textAlign = align, modifier = modifier.padding(horizontal = 10.dp))
+    Text(s, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, textAlign = align, modifier = modifier)
 
-/** Sin partido (o mientras llega): el último canal que viste, con lo que dan ahora */
 @Composable
-fun ChannelPanel(s: Stream, p: Program?, modifier: Modifier, onClick: () -> Unit) {
-    val parts = channelParts(s.name)
-    PanelBox(onClick, modifier) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Logo(s.logo, Modifier.size(width = 104.dp, height = 64.dp), fallback = s.name)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Tag("Tu último canal")
-                Text(parts.title, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 4.dp))
-                Text(p?.title ?: "Sin guía", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (p != null) ProgressLine((System.currentTimeMillis() - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1), Modifier.padding(top = 8.dp))
-            }
+private fun PanelLine(s: String) =
+    Text(s, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+
+/** El próximo partido de tu equipo, en una tarjeta baja */
+@Composable
+fun TeamPanel(m: AgendaItem, game: Leagues.Game?, live: Boolean, dateLabel: String, modifier: Modifier, onClick: () -> Unit) {
+    val sides = com.danilo.fluxiptv.data.Agenda.matchSides(m.title)
+    val home = game?.home?.let { shortName(it) } ?: sides?.getOrNull(0)?.trim() ?: m.title
+    val away = game?.away?.let { shortName(it) } ?: sides?.getOrNull(1)?.trim()
+    PanelBox(onClick, modifier, bright = live, pad = 6.dp) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+            Tag("Tu equipo · " + if (live) "en vivo" else "$dateLabel ${hhmm(m.start)}")
+            PanelLine(listOfNotNull(home, away).joinToString(" – "))
         }
     }
 }
 
-/** La película o serie que dejaste a medias */
+/** El último canal que viste, con lo que dan ahora, en una tarjeta baja */
 @Composable
-fun ResumePanel(w: WatchProgress, logo: String?, modifier: Modifier, onClick: () -> Unit) {
-    val (name, detail) = com.danilo.fluxiptv.player.PlayerLook.vodTitle(w.title)
-    PanelBox(onClick, modifier) {
+fun ChannelPanel(s: Stream, p: Program?, modifier: Modifier, onClick: () -> Unit) {
+    PanelBox(onClick, modifier, pad = 6.dp) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Logo(logo, Modifier.width(72.dp).height(104.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop, fallback = w.title)
-            Spacer(Modifier.width(14.dp))
+            Logo(s.logo, Modifier.size(width = 60.dp, height = 38.dp), fallback = s.name)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Tag("Sigue viendo")
-                Text(name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
-                    lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 4.dp))
-                listOfNotNull(HomePanel.left(w.positionMs, w.durationMs), detail?.let(HomePanel::shortEpisode)).takeIf { it.isNotEmpty() }?.let {
-                    Text(it.joinToString(" · "), color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (w.durationMs > 0) ProgressLine(w.positionMs.toFloat() / w.durationMs, Modifier.fillMaxWidth().padding(top = 8.dp))
+                Tag(p?.title ?: "Tu último canal")
+                PanelLine(channelParts(s.name).title)
             }
         }
     }

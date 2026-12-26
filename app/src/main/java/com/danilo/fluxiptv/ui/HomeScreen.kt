@@ -40,12 +40,26 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.danilo.fluxiptv.data.Program
 import com.danilo.fluxiptv.data.Stream
 import com.danilo.fluxiptv.data.VirtualCat
 import com.danilo.fluxiptv.player.PlayerActivity
+
+/** Los partidos ya encontrados: al volver de una ficha siguen a la vista (antes desaparecían unos segundos y se buscaban de nuevo) */
+private object HomeMemo {
+    var pid: Long? = null
+    var today = emptyList<com.danilo.fluxiptv.data.AgendaItem>()
+    var espnToday = emptyList<com.danilo.fluxiptv.data.Leagues.Game>()
+    var espnTeam = emptyList<com.danilo.fluxiptv.data.Leagues.Game>()
+    /** equipos elegidos → su próximo partido */
+    var next: Pair<String, com.danilo.fluxiptv.data.Leagues.Game>? = null
+}
 
 /** Pantalla de Inicio: continuar viendo, favoritos, recientes y deportes en vivo */
 @Composable
@@ -66,7 +80,7 @@ fun HomeScreen(vm: MainViewModel) {
     val trendMovies = trend.first
     val trendSeries = trend.second
     val newSeries by vm.crossNewSeries.collectAsState()
-    val todayMatches by produceState<List<com.danilo.fluxiptv.data.AgendaItem>>(emptyList(), active?.id, sync.epgRunning) {
+    val todayMatches by produceState(HomeMemo.today.takeIf { HomeMemo.pid == active?.id }.orEmpty(), active?.id, sync.epgRunning) {
         // primero se quitan los que ya terminaron (si no, los de la tarde ocupaban la fila y los de la noche no salían)
         // se rehace cada 20 min para que entren los que van empezando. Primero se deja dibujar Inicio (la
         // fila está más abajo) y se reusa la agenda si la Agenda la armó hace poco
@@ -80,11 +94,12 @@ fun HomeScreen(vm: MainViewModel) {
             // y sin la repetición del mismo día (el mismo partido otra vez más tarde)
             value = all.filter { it.stop > t && com.danilo.fluxiptv.data.SportsBoard.replayOf(it, past) == null &&
                 com.danilo.fluxiptv.data.SportsBoard.sameDayReplayOf(it, all) == null }.take(15)
+            HomeMemo.pid = active?.id; HomeMemo.today = value
             kotlinx.coroutines.delay(20 * 60_000L)
         }
     }
     // escudos, colores y marcadores de ESPN para las tarjetas de partido (más seguido si hay uno en juego)
-    val espnToday by produceState<List<com.danilo.fluxiptv.data.Leagues.Game>>(emptyList()) {
+    val espnToday by produceState(HomeMemo.espnToday) {
         kotlinx.coroutines.delay(3_000)
         while (true) {
             val day = java.util.Calendar.getInstance().apply {
@@ -93,7 +108,7 @@ fun HomeScreen(vm: MainViewModel) {
             }.timeInMillis
             val got = try { com.danilo.fluxiptv.data.Leagues.allGames(day - 6 * 3_600_000L, day + 30 * 3_600_000L) } catch (_: Exception) { emptyList() } +
                 chileExtra(day - 6 * 3_600_000L, day + 30 * 3_600_000L)
-            if (got.isNotEmpty()) value = got
+            if (got.isNotEmpty()) { value = got; HomeMemo.espnToday = got }
             kotlinx.coroutines.delay(if (com.danilo.fluxiptv.ui.moderna.HomePanel.watchClosely(value, System.currentTimeMillis())) 2 * 60_000L else 10 * 60_000L)
         }
     }
@@ -139,20 +154,20 @@ fun HomeScreen(vm: MainViewModel) {
             set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis }.distinct()
     }
-    val espnTeam by produceState<List<com.danilo.fluxiptv.data.Leagues.Game>>(emptyList(), teamDays) {
+    val espnTeam by produceState(HomeMemo.espnTeam, teamDays) {
         if (teamDays.isEmpty()) return@produceState
         kotlinx.coroutines.delay(4_000)
         while (true) {
             val got = teamDays.flatMap { d -> try { com.danilo.fluxiptv.data.Leagues.allGames(d, d + 86_400_000L) } catch (_: Exception) { emptyList() } +
                 chileExtra(d, d + 86_400_000L) }
-            if (got.isNotEmpty()) value = got
+            if (got.isNotEmpty()) { value = got; HomeMemo.espnTeam = got }
             kotlinx.coroutines.delay(if (com.danilo.fluxiptv.ui.moderna.HomePanel.watchClosely(value, System.currentTimeMillis())) 2 * 60_000L else 15 * 60_000L)
         }
     }
     // hoy no juega (o la guía todavía no lo trae): el próximo partido de los calendarios, sin canal todavía
     val myTeamsText = vm.settings.collectAsState().value.myTeams
     val nextTeam by produceState<com.danilo.fluxiptv.data.Leagues.Game?>(null, team.isEmpty(), myTeamsText) {
-        value = null
+        value = HomeMemo.next?.takeIf { team.isEmpty() && it.first == myTeamsText && it.second.start > System.currentTimeMillis() }?.second
         if (team.isNotEmpty()) return@produceState
         val favs = vm.myTeamList()
         if (favs.isEmpty()) return@produceState
@@ -173,6 +188,7 @@ fun HomeScreen(vm: MainViewModel) {
                 if (found != null) break
             }
             value = found
+            HomeMemo.next = found?.let { myTeamsText to it }
             android.util.Log.i("FluxBuf", "próximo partido de tu equipo: ${found?.title ?: "ninguno en 14 días"}")
             kotlinx.coroutines.delay(30 * 60_000L)
         }
@@ -236,6 +252,28 @@ fun HomeScreen(vm: MainViewModel) {
     }
     val panelCont = cont.firstOrNull()?.takeIf { "cont" in shownRows }
     val panelChan = recents.firstOrNull()?.takeIf { "rec" in shownRows }
+    // al costado, debajo del partido: el que sigue de tu equipo; si no hay, tu último canal
+    val sideTeam = if ("team" in shownRows) com.danilo.fluxiptv.ui.moderna.HomePanel.side(team, nextItem, panelMatch) else null
+    // la portada sin nada a medias: una serie nueva o lo más visto de la semana
+    val heroTitle = if (panelCont != null) null else newSeries.firstOrNull()?.takeIf { "news" in shownRows }?.let { "Serie nueva" to it }
+        ?: trendSeries.firstOrNull()?.takeIf { "trs" in shownRows }?.let { "En tendencia esta semana" to it }
+        ?: trendMovies.firstOrNull()?.takeIf { "trm" in shownRows }?.let { "En tendencia esta semana" to it }
+    // nombre con el que se busca su ficha (TMDB) y si es serie
+    val heroKey = panelCont?.let { c ->
+        val ep = vm.store.unscoped(c.progress.key)?.startsWith("ep:") == true
+        (if (ep) com.danilo.fluxiptv.player.PlayerLook.vodTitle(c.progress.title).first else c.progress.title) to ep
+    } ?: heroTitle?.second?.let { it.sources[0].name to (it.kind == com.danilo.fluxiptv.data.Kind.SERIES) }
+    // null: todavía buscando (la imagen anterior se queda hasta saber cuál va)
+    val heroMeta by produceState<Pair<Pair<String, Boolean>, com.danilo.fluxiptv.data.Tmdb.Meta?>?>(null, heroKey) {
+        value = heroKey?.let { k -> k to (try { vm.meta(k.first, k.second) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }) }
+    }
+    val heroInfo = heroMeta?.takeIf { it.first == heroKey }?.second
+    var heroImg by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(heroMeta, heroKey) {
+        if (heroKey == null) heroImg = null
+        else if (heroMeta?.first == heroKey) heroImg = heroImage(heroInfo?.backdrop ?: heroInfo?.poster ?: panelCont?.info?.logo ?: heroTitle?.second?.sources?.get(0)?.logo)
+    }
+    val heroStream by produceState<Stream?>(null, panelCont?.progress?.key) { value = null; value = panelCont?.let { vm.titleOf(it) } }
     // OK en una tarjeta de partido: la ficha (escudos, todos los canales, estadísticas, tabla), también en vivo
     var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<com.danilo.fluxiptv.data.AgendaItem, com.danilo.fluxiptv.data.Leagues.Game?>?>(null) }
     teamDetail?.let { (m, g) -> com.danilo.fluxiptv.ui.moderna.MatchScreen(vm, m, g) { teamDetail = null } }
@@ -246,6 +284,8 @@ fun HomeScreen(vm: MainViewModel) {
 
     // al llegar a la portada se ve entera (si no, el foco en un botón la dejaba cortada bajo la barra)
     // (con una pausa: el desplazamiento propio del foco llega después y la volvía a cortar)
+    val heroFocus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    val heroOn = panelCont != null || heroTitle != null || panelChan != null
     val heroTop = Modifier.onFocusChanged {
         if (it.hasFocus && vm.homeReturn == null) scope.launch { kotlinx.coroutines.delay(180); listState.animateScrollToItem(0) }
     }
@@ -270,7 +310,7 @@ fun HomeScreen(vm: MainViewModel) {
     // principio, la lista vuelve arriba para mostrarlas (si no, quedaban fuera de la vista)
     // «Tu equipo» (el próximo partido llega ~10 s después: 6 s de espera + calendarios) también va arriba:
     // sin esto quedaba sobre «Visto recientemente», fuera de la vista (09/12/2026, Colo Colo–O'Higgins)
-    androidx.compose.runtime.LaunchedEffect(panelMatch != null, forYou.isNotEmpty(), trendMovies.isNotEmpty(), newSeries.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
+    androidx.compose.runtime.LaunchedEffect(panelMatch != null, heroTitle != null, forYou.isNotEmpty(), trendMovies.isNotEmpty(), newSeries.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
         if (listState.firstVisibleItemIndex <= 2 && !listState.isScrollInProgress) listState.scrollToItem(0)
     }
     androidx.compose.runtime.LaunchedEffect(hasHero) {
@@ -282,6 +322,16 @@ fun HomeScreen(vm: MainViewModel) {
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides colSpec, LocalRowSpec provides rowSpec,
     ) {
+    Box(Modifier.fillMaxSize()) {
+    // la imagen de la portada: detrás de todo, llega hasta la línea de arriba (62 dp) y sube junto con la lista
+    // con el partido o el canal al costado se corre hacia el centro; sin nada ahí, llega al borde derecho
+    val aside = panelMatch != null || sideTeam != null || (panelChan != null && (panelCont != null || heroTitle != null))
+    if (wide) com.danilo.fluxiptv.ui.moderna.CineImage(heroImg, Modifier.align(Alignment.TopEnd)
+        .wrapContentSize(Alignment.TopEnd, unbounded = true).offset(x = if (aside) (-96).dp else 0.dp, y = (-62).dp).size(620.dp, 349.dp)
+        .graphicsLayer {
+            val panel = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "panel" }
+            if (panel == null) alpha = 0f else translationY = panel.offset.toFloat()
+        }, bothSides = aside)
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
@@ -301,22 +351,75 @@ fun HomeScreen(vm: MainViewModel) {
                 )
             }
         }
-        if (panelMatch != null || panelCont != null || panelChan != null) item(key = "panel", contentType = "panel") {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 24.dp).height(140.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                val big = Modifier.weight(1.5f)
-                if (panelMatch != null) {
-                    val game = gameOf(panelMatch); val m = withGuide(panelMatch, game); val day = dayLabel(m.start)
-                    com.danilo.fluxiptv.ui.moderna.MatchPanel(m, game, isLive(m, game), if (day == "Hoy") null else day, channelText(m), big) { teamDetail = m to game }
-                } else if (panelChan != null) com.danilo.fluxiptv.ui.moderna.ChannelPanel(panelChan, panelChan.epgId?.let { now[it] }, big) {
-                    PlayerActivity.startStream(ctx, panelChan, VirtualCat.RECENT)
+        if (panelMatch != null || panelCont != null || panelChan != null || heroTitle != null) item(key = "panel", contentType = "panel") {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 24.dp).height(204.dp).then(heroTop).focusProperties {
+                    // desde el menú o las pestañas: a «Continuar» (por cercanía caía en el partido)
+                    enter = { d ->
+                        if (heroOn && vm.homeReturn == null && (d == androidx.compose.ui.focus.FocusDirection.Right || d == androidx.compose.ui.focus.FocusDirection.Down)) heroFocus
+                        else androidx.compose.ui.focus.FocusRequester.Default
+                    }
+                    exit = { d ->
+                        when (d) {
+                            androidx.compose.ui.focus.FocusDirection.Left ->
+                                com.danilo.fluxiptv.ui.moderna.RailFocus.selected ?: androidx.compose.ui.focus.FocusRequester.Cancel
+                            androidx.compose.ui.focus.FocusDirection.Right -> androidx.compose.ui.focus.FocusRequester.Cancel
+                            else -> androidx.compose.ui.focus.FocusRequester.Default
+                        }
+                    }
+                }.focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                val hero = Modifier.weight(1f)
+                val chanHero = panelCont == null && heroTitle == null && panelChan != null
+                fun play(c: Stream) = PlayerActivity.startStream(ctx, c, VirtualCat.RECENT)
+                when {
+                    panelCont != null -> {
+                        val w = panelCont.progress
+                        val (name, detail) = com.danilo.fluxiptv.player.PlayerLook.vodTitle(w.title)
+                        com.danilo.fluxiptv.ui.moderna.HomeHero(
+                            tag = "Sigue viendo", title = heroInfo?.title ?: VodName.of(name).title,
+                            detail = detail?.let(com.danilo.fluxiptv.ui.moderna.HomePanel::shortEpisode), plot = null,
+                            progress = if (w.durationMs > 0) w.positionMs.toFloat() / w.durationMs else null,
+                            left = com.danilo.fluxiptv.ui.moderna.HomePanel.left(w.positionMs, w.durationMs)?.replaceFirstChar { it.uppercase() },
+                            action = "Continuar", actionModifier = Modifier.focusRequester(heroFocus), onAction = { resume(ctx, active?.id, panelCont) },
+                            second = heroStream?.let { "Ver ficha" }, secondModifier = back("hero"),
+                            onSecond = { heroStream?.let { vm.homeReturn = "hero"; CrossCatalog.open(vm, it) } }, modifier = hero,
+                        )
+                    }
+                    heroTitle != null -> com.danilo.fluxiptv.ui.moderna.HomeHero(
+                        tag = heroTitle.first, title = heroInfo?.title ?: VodName.of(heroTitle.second.title).title,
+                        detail = heroInfo?.let { com.danilo.fluxiptv.ui.moderna.DetailModel.facts(it.year, it.rating, null, it.genres) },
+                        plot = heroInfo?.overview, progress = null, left = null,
+                        action = "Ver ficha", actionModifier = Modifier.focusRequester(heroFocus).then(back("hero")),
+                        onAction = { vm.homeReturn = "hero"; CrossCatalog.openTitle(vm, heroTitle.second) },
+                        second = null, secondModifier = Modifier, onSecond = {}, modifier = hero,
+                    )
+                    panelChan != null -> com.danilo.fluxiptv.ui.moderna.HomeHero(
+                        tag = "Tu último canal", title = channelParts(panelChan.name).title, detail = panelChan.epgId?.let { now[it] }?.title,
+                        plot = null, progress = null, left = null, action = "Ver canal", actionModifier = Modifier.focusRequester(heroFocus), onAction = { play(panelChan) },
+                        second = null, secondModifier = Modifier, onSecond = {}, modifier = hero,
+                    )
+                    else -> Spacer(hero)
                 }
-                panelCont?.let { c -> com.danilo.fluxiptv.ui.moderna.ResumePanel(c.progress, c.info.logo, Modifier.weight(1f)) { resume(ctx, active?.id, c) } }
+                Column(Modifier.width(310.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+                    if (panelMatch != null) {
+                        val game = gameOf(panelMatch); val m = withGuide(panelMatch, game); val day = dayLabel(m.start)
+                        com.danilo.fluxiptv.ui.moderna.MatchPanel(m, game, isLive(m, game), if (day == "Hoy") null else day, channelText(m),
+                            Modifier.fillMaxWidth().height(136.dp)) { teamDetail = m to game }
+                    }
+                    val low = Modifier.fillMaxWidth().height(58.dp)
+                    if (sideTeam != null) {
+                        val game = gameOf(sideTeam); val m = withGuide(sideTeam, game)
+                        com.danilo.fluxiptv.ui.moderna.TeamPanel(m, game, isLive(m, game), dayLabel(m.start).lowercase(), low) { teamDetail = m to game }
+                    } else if (panelChan != null && !chanHero) com.danilo.fluxiptv.ui.moderna.ChannelPanel(panelChan, panelChan.epgId?.let { now[it] }, low) { play(panelChan) }
+                }
             }
         }
         // ⚽ partidos de mi equipo (hoy y mañana)
         blocks["team"] = {
             val next = nextTeam
-            if (team.isEmpty() && next != null && panelMatch !== nextItem) item(key = "team", contentType = "row") {
+            if (team.isEmpty() && next != null && panelMatch !== nextItem && sideTeam == null) item(key = "team", contentType = "row") {
                 HomeRow("Tu equipo", "próximo partido · tus listas todavía no traen el canal") {
                     item(key = "tm_next") {
                         val day = dayLabel(next.start)
@@ -331,7 +434,7 @@ fun HomeScreen(vm: MainViewModel) {
                     }
                 }
             }
-            val team = team.filter { it != panelMatch }
+            val team = team.filter { it != panelMatch && it != sideTeam }
             if (team.isNotEmpty()) item(key = "team", contentType = "row") {
                 HomeRow("Tu equipo", "próximos 7 días · te avisamos 10 min antes y al empezar") {
                     items(team.size, key = { "tm_$it" }) { i ->
@@ -397,7 +500,7 @@ fun HomeScreen(vm: MainViewModel) {
                 }
             }
         }
-        val todayLeft = todayMatches.filter { it.stop > minute && it != panelMatch }
+        val todayLeft = todayMatches.filter { it.stop > minute && it != panelMatch && it != sideTeam }
         blocks["matches"] = {
             if (todayLeft.isNotEmpty()) item(key = "matches") {
                 HomeRow("Partidos de hoy", "OK: la ficha con todos los canales, estadísticas y tabla") {
@@ -540,6 +643,7 @@ fun HomeScreen(vm: MainViewModel) {
         }
     }
     }
+    }
 }
 
 /** El comportamiento normal de las filas horizontales (la lista vertical usa [MarginBringIntoView]) */
@@ -615,7 +719,11 @@ private fun ContinueCard(c: MainViewModel.ContinueItem, onClick: () -> Unit) {
                 if (frac > 0) ProgressLine(frac, Modifier.align(Alignment.BottomStart))
             }
             Spacer(Modifier.height(6.dp))
-            Text(c.progress.title, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val name = androidx.compose.runtime.remember(c.progress.title) {
+                val (t, d) = com.danilo.fluxiptv.player.PlayerLook.vodTitle(c.progress.title)
+                listOfNotNull(VodName.of(t).title, d?.let(com.danilo.fluxiptv.ui.moderna.HomePanel::shortEpisode)).joinToString(" · ")
+            }
+            Text(name, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -660,7 +768,7 @@ private fun PosterMini(vm: MainViewModel, s: Stream, series: Boolean, modifier: 
                 Logo(meta?.poster ?: s.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = s.name)
             }
             Spacer(Modifier.height(4.dp))
-            Text(meta?.title ?: s.name, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(meta?.title ?: androidx.compose.runtime.remember(s.name) { VodName.of(s.name).title }, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

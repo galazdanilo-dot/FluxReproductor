@@ -19,6 +19,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,7 +56,7 @@ fun RecordingsScreen(vm: MainViewModel, onClose: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
             TvIconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver", tint = Color.White) }
             Column(Modifier.weight(1f)) {
-                Text("⏺ Grabaciones", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Grabaciones", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("Se guardan en: " + (if (runCatching { android.os.Environment.isExternalStorageRemovable(Recorder.folder(ctx)) }.getOrDefault(false))
                     "pendrive / tarjeta" else "memoria interna") + " · " +
                     "libre %.1f GB".format(Recorder.freeSpaceGb(ctx)), color = FluxColors.TextDim, fontSize = 12.sp)
@@ -91,7 +93,7 @@ fun RecordingsScreen(vm: MainViewModel, onClose: () -> Unit) {
             }
             item(key = "ft") { Text("Grabadas", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
             if (shownFiles.isEmpty()) item(key = "none") {
-                Text("Todavía no hay grabaciones. En la Guía o en Buscar → En la guía, elige un programa y toca ⏺ Grabar.",
+                Text("Todavía no hay grabaciones. En la Guía o en Buscar → En la guía, elige un programa y toca Grabar.",
                     color = FluxColors.TextDim, fontSize = 13.sp)
             }
             items(shownFiles, key = { "f" + it.absolutePath }) { f ->
@@ -153,7 +155,7 @@ fun RecordButton(pid: Long, streamId: String, categoryChannel: String, title: St
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
-    }) { Text(if (already) "⏹ No grabar" else "⏺ Grabar") }
+    }) { com.danilo.fluxiptv.ui.moderna.IconText(if (already) Icons.Outlined.StopCircle else Icons.Outlined.FiberManualRecord, if (already) "No grabar" else "Grabar") }
 }
 
 /** Muestra el informe de errores (para fotografiarlo o compartirlo) */

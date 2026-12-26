@@ -172,7 +172,8 @@ private fun Results(vm: MainViewModel, q: String) {
     fun <T> startAt(list: List<T>, key: (T) -> String) = list.indexOfFirst { key(it) == last }.coerceAtLeast(0)
 
     if (channels.isEmpty() && groups.isEmpty() && hits.isEmpty()) {
-        Text("Sin resultados para «${q.trim()}»", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 15.sp,
+        val done by vm.crossDone.collectAsState()
+        Text(if (done == q.trim()) "Sin resultados para «${q.trim()}»" else "Buscando «${q.trim()}»…", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 15.sp,
             modifier = Modifier.padding(top = 24.dp, start = 4.dp))
         return
     }
@@ -198,7 +199,7 @@ private fun Results(vm: MainViewModel, q: String) {
                         items(list, key = { gk(it) }) { g ->
                             PosterCard(g.sources[0], fav = false, progress = null,
                                 onOpen = { open(gk(g)); com.danilo.fluxiptv.ui.CrossCatalog.openTitle(vm, g) }, onFav = { vm.toggleFavorite(it) { } },
-                                modifier = mark(gk(g)).width(posterW()))
+                                modifier = mark(gk(g)).width(posterW()), label = remember(g) { g.label })
                         }
                     }
                 }

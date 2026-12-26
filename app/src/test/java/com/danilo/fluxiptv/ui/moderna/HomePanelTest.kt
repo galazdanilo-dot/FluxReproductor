@@ -81,4 +81,14 @@ class HomePanelTest {
         assertEquals("queda 1 min", HomePanel.left(hour - 20_000L, hour))
         assertNull(HomePanel.left(0, 0))
     }
+
+    @Test fun sideShowsMyTeamOnlyIfItIsNotTheMatchAbove() {
+        val a = m("Aston Villa – Leeds", hour); val mine = m("Real Madrid – Getafe", 24 * hour); val later = m("Real Madrid – Betis", 72 * hour)
+        assertEquals(mine, HomePanel.side(listOf(mine, later), null, a))
+        assertEquals(later, HomePanel.side(listOf(mine, later), null, mine))
+        assertNull(HomePanel.side(listOf(mine), null, mine))
+        // todavía sin canal: el próximo del calendario
+        assertEquals(mine, HomePanel.side(emptyList(), mine, a))
+        assertNull(HomePanel.side(emptyList(), mine, mine))
+    }
 }

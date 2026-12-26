@@ -156,8 +156,11 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
     // Serie: elegir otra versión la abre desde esa lista (temporadas y episodios son de cada lista)
     var chosen by remember(s) { mutableStateOf(s) }
     // por nombre limpio: al cambiar de versión de una serie la fila no se vacía ni parpadea
-    val versions by produceState(listOf(s), com.danilo.fluxiptv.ui.matchKey(s.name), s.kind) {
-        value = runCatching { CrossCatalog.versionsOf(vm, s) }.getOrDefault(listOf(s))
+    val versions by produceState(listOf(s), com.danilo.fluxiptv.ui.matchKey(s.name), s.kind, CrossCatalog.yearOf(s.name)) {
+        // si el nombre no dice el año vale el de la ficha: «Moana» de 2026 no es la de 2016
+        val year = if (CrossCatalog.yearOf(s.name) != null) null
+            else kotlinx.coroutines.withTimeoutOrNull(4_000) { vm.meta(s.name, series) }?.year?.toIntOrNull()
+        value = runCatching { CrossCatalog.versionsOf(vm, s, year) }.getOrDefault(listOf(s))
     }
     val chosenProgress by remember(chosen.playlistId) { vm.progressOf(chosen.playlistId) }.collectAsState(emptyMap())
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { playFocus.requestFocus() } }
@@ -204,14 +207,14 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
 
     Box(Modifier.fillMaxSize().background(Color(0xFF05070C)).softEnter()) {
         val heroH = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(300.dp)
-        Logo(meta?.backdrop ?: meta?.poster ?: s.logo, heroH, contentScale = ContentScale.Crop)
+        Logo(meta?.backdrop ?: meta?.poster ?: s.logo, heroH, contentScale = ContentScale.Crop, wide = true)
         Box(heroH.background(Brush.horizontalGradient(listOf(Color(0xF205070C), Color(0x9905070C), Color(0x3305070C)))))
         Box(heroH.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x8005070C), Color(0xFF05070C)))))
         Column(
             Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)
                 .padding(start = if (wide) 56.dp else 18.dp, end = if (wide) 40.dp else 18.dp, top = if (wide) 60.dp else 170.dp),
         ) {
-            Text(meta?.title ?: s.name, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
+            Text(meta?.title ?: com.danilo.fluxiptv.ui.VodName.of(s.name).title, color = Color.White, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.Bold,
                 fontSize = if (wide) 34.sp else 26.sp, lineHeight = if (wide) 38.sp else 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 760.dp))
             val facts = DetailModel.facts(meta?.year, meta?.rating ?: s.rating?.toDoubleOrNull(), meta?.runtime.takeIf { !series },

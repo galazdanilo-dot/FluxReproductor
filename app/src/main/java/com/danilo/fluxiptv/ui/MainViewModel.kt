@@ -172,6 +172,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Elemento de "Continuar viendo" */
     data class ContinueItem(val progress: com.danilo.fluxiptv.data.WatchProgress, val info: com.danilo.fluxiptv.data.UserStore.ResumeInfo)
 
+    /** La película o serie de algo a medias (para abrir su ficha); null si ya no está en la lista */
+    suspend fun titleOf(c: ContinueItem): Stream? {
+        val pid = c.progress.playlistId
+        val (kind, id) = store.unscoped(c.progress.key)?.split(':', limit = 2)?.takeIf { it.size == 2 } ?: return null
+        return when (kind) {
+            Kind.MOVIE -> repo.library.listByIds(pid, Kind.MOVIE, listOf(id)).firstOrNull()
+            // del episodio solo se guarda el título («Lost · T1E4 …»): la serie se busca por su nombre
+            "ep" -> repo.library.byName(pid, Kind.SERIES, com.danilo.fluxiptv.player.PlayerLook.vodTitle(c.progress.title).first)
+            else -> null
+        }
+    }
+
     val continueWatching: StateFlow<List<ContinueItem>> = combine(active, store.profileFlow, store.changes) { p, _, _ -> p }.flatMapLatest { p ->
         if (p == null) flowOf(emptyList()) else repo.progress.observeRecent(p.id).map { list ->
             list.mapNotNull { wp ->
@@ -1171,8 +1183,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ en todas las listas
     /** Búsqueda de películas y series en todas las listas, agrupadas por título */
+    /** el texto cuya búsqueda en todas las listas ya terminó (mientras tanto se dice «Buscando…») */
+    val crossDone = MutableStateFlow("")
     val crossResults: StateFlow<List<TitleGroup>> = combine(query.debounce(350), playlists) { q, pl -> q.trim() to pl }
-        .mapLatest { (q, pl) -> if (q.length < 2 || pl == null) emptyList() else CrossCatalog.search(this, q) }
+        .mapLatest { (q, pl) -> if (q.length < 2 || pl == null) emptyList() else CrossCatalog.search(this, q).also { crossDone.value = q } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Tendencias de TMDB que están en alguna de las listas: películas y series */

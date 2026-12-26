@@ -104,40 +104,53 @@ object Tmdb {
         }
     }
 
-    // tendencias: nombres (en español y originales) en orden, guardados unas horas
-    private val trendMem = ConcurrentHashMap<String, Pair<Long, List<List<String>>>>()
+    /** Un título de las tendencias: su nombre en español y el original, y el año (hay varias películas con el mismo nombre) */
+    data class Trend(val names: List<String>, val year: Int?) {
+        fun encode() = "${year ?: ""}|" + names.joinToString("|")
+        companion object { fun parse(s: String) = s.split('|').let { Trend(it.drop(1), it[0].toIntOrNull()) } }
+    }
+
+    fun parseTrending(json: String, series: Boolean): List<Trend> {
+        val res = JSONObject(json).optJSONArray("results") ?: return emptyList()
+        return (0 until res.length()).mapNotNull { i ->
+            val o = res.getJSONObject(i)
+            val names = listOf(o.optString(if (series) "name" else "title"), o.optString(if (series) "original_name" else "original_title"))
+                .filter { it.isNotBlank() }.distinct()
+            if (names.isEmpty()) null else Trend(names, o.optString(if (series) "first_air_date" else "release_date").take(4).toIntOrNull())
+        }
+    }
+
+    // tendencias en orden, guardadas unas horas
+    private val trendMem = ConcurrentHashMap<String, Pair<Long, List<Trend>>>()
 
     /**
      * Lo más visto de la semana en TMDB (unos 100 títulos, en orden). Cada uno con su nombre en
      * español y el original, para buscarlo en el catálogo. Se pide cada 6 h como máximo.
      */
-    suspend fun trending(ctx: Context, apiKey: String, series: Boolean): List<List<String>> = withContext(Dispatchers.IO) {
+    suspend fun trending(ctx: Context, apiKey: String, series: Boolean): List<Trend> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext emptyList()
         val k = if (series) "tv" else "movie"
         val now = System.currentTimeMillis()
         trendMem[k]?.let { if (now - it.first < 6 * 3_600_000L) return@withContext it.second }
         val sp = ctx.getSharedPreferences("tmdbtrend", Context.MODE_PRIVATE)
-        val saved = sp.getString(k, null)?.let { j ->
+        val sk = "$k.y"   // con año (lo guardado por versiones anteriores no lo trae)
+        val saved = sp.getString(sk, null)?.let { j ->
             try {
                 val o = JSONObject(j); val arr = o.getJSONArray("l")
-                o.getLong("at") to (0 until arr.length()).map { i -> arr.getString(i).split('|') }
+                o.getLong("at") to (0 until arr.length()).map { i -> Trend.parse(arr.getString(i)) }
             } catch (_: Exception) { null }
         }
         if (saved != null && now - saved.first < 6 * 3_600_000L) { trendMem[k] = saved; return@withContext saved.second }
         try {
-            val out = ArrayList<List<String>>()
+            val out = ArrayList<Trend>()
             for (page in 1..5) {
-                val res = get(apiKey, "trending/$k/week?language=es-ES&page=$page").optJSONArray("results") ?: break
-                for (i in 0 until res.length()) {
-                    val o = res.getJSONObject(i)
-                    val names = listOf(o.optString(if (series) "name" else "title"), o.optString(if (series) "original_name" else "original_title"))
-                        .filter { it.isNotBlank() }.distinct()
-                    if (names.isNotEmpty()) out += names
-                }
+                val l = parseTrending(get(apiKey, "trending/$k/week?language=es-ES&page=$page").toString(), series)
+                if (l.isEmpty()) break
+                out += l
             }
             trendMem[k] = now to out
-            sp.edit().putString(k, JSONObject().put("at", now)
-                .put("l", org.json.JSONArray(out.map { it.joinToString("|") })).toString()).apply()
+            sp.edit().remove(k).putString(sk, JSONObject().put("at", now)
+                .put("l", org.json.JSONArray(out.map { it.encode() })).toString()).apply()
             out
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (_: Exception) { saved?.second ?: emptyList() }   // sin internet: las últimas que se tenían

@@ -120,6 +120,8 @@ internal fun PosterCard(
     s: Stream, fav: Boolean, progress: Float?, onOpen: (Stream) -> Unit, onFav: (Stream) -> Unit,
     onFocus: ((Stream) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** otro texto en vez del nombre (la búsqueda le pone el año) */
+    label: String? = null,
 ) {
     val inProgress = progress != null && progress < 1f
     val shape = RoundedCornerShape(16.dp)
@@ -137,7 +139,7 @@ internal fun PosterCard(
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF005060A))))
             )
             Text(
-                s.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                label ?: remember(s.name) { VodName.of(s.name).title }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = if (inProgress) 10.dp else 8.dp),
             )

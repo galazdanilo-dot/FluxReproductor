@@ -48,6 +48,9 @@ import kotlinx.coroutines.withContext
 /** Un título (película o serie) con todas las versiones encontradas en las listas */
 data class TitleGroup(val kind: String, val title: String, val sources: List<Stream>) {
     val listCount get() = sources.distinctBy { it.playlistId }.size
+
+    /** «Moana (2016)»: con el año si alguna lista lo dice, para distinguir las que se llaman igual */
+    val label: String get() = VodName.of(sources[0].name).title + (sources.firstNotNullOfOrNull { CrossCatalog.yearOf(it.name) }?.let { " ($it)" } ?: "")
 }
 
 /**
@@ -69,7 +72,7 @@ object CrossCatalog {
         val found = vm.repo.library.searchVodAll(q).filter { it.playlistId in order && visible(vm, it) }
         val groups = LinkedHashMap<String, MutableList<Stream>>()
         for (s in found) groups.getOrPut(s.kind + ":" + matchKey(s.name).ifEmpty { s.name.lowercase() }) { ArrayList() } += s
-        groups.values.map { l -> TitleGroup(l[0].kind, l[0].name, sortSources(l, order)) }
+        groups.values.flatMap { splitByYear(it) }.map { l -> TitleGroup(l[0].kind, l[0].name, sortSources(l, order)) }
             .sortedBy { if (it.kind == Kind.MOVIE) 0 else 1 }   // estable: dentro de cada tipo, el orden del panel
             .take(150)
     }
@@ -99,7 +102,8 @@ object CrossCatalog {
 
     /** Lo más visto de la semana (TMDB) que esté en alguna lista, en el orden de TMDB */
     suspend fun trending(vm: MainViewModel, kind: String): List<TitleGroup> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
-        inLists(vm, kind, Tmdb.trending(vm.getApplication<android.app.Application>(), vm.settings.value.tmdbKey, kind == Kind.SERIES))
+        val t = Tmdb.trending(vm.getApplication<android.app.Application>(), vm.settings.value.tmdbKey, kind == Kind.SERIES)
+        inLists(vm, kind, t.map { it.names }) { i, s -> sameYear(yearOf(s.name), t[i].year) }
     }
 
     /** Series estrenadas en los últimos 90 días (TMDB) que estén en alguna lista: la más reciente primero */
@@ -109,6 +113,31 @@ object CrossCatalog {
     }
 
     private val YEAR_TAG = Regex("[(\\[]((?:19|20)\\d{2})[)\\]]")
+
+    private val YEAR_END = Regex("\\s[-–|]\\s*((?:19|20)\\d{2})\\s*$")
+
+    /** El año que la lista le puso al título: «Moana (2016)». Suelto no cuenta: «Blade Runner 2049» */
+    fun yearOf(name: String): Int? = (YEAR_TAG.findAll(name).lastOrNull() ?: YEAR_END.find(name))?.groupValues?.get(1)?.toInt()
+
+    /** ¿Puede ser la misma? Un año de diferencia sí (festivales, otro país); si uno no se sabe, también */
+    fun sameYear(a: Int?, b: Int?): Boolean = a == null || b == null || kotlin.math.abs(a - b) <= 1
+
+    /** Las que pueden ser la película de [year] (las que se llaman igual y dicen otro año son otras) */
+    fun sameWork(l: List<Stream>, year: Int?): List<Stream> = l.filter { sameYear(yearOf(it.name), year) }
+
+    /**
+     * Títulos con el mismo nombre, separados por película: un grupo por año. Los que no dicen el año van con el
+     * único que haya; si hay varios no se sabe de cuál son y quedan aparte (así no se pierde ninguno).
+     */
+    fun splitByYear(l: List<Stream>): List<List<Stream>> {
+        val years = l.mapNotNull { yearOf(it.name) }.distinct().sorted()
+        // años seguidos = la misma película
+        val first = HashMap<Int, Int>()
+        var start = 0
+        for (y in years) { if (first.isEmpty() || y - start > 1) start = y; first[y] = start }
+        if (first.values.distinct().size < 2) return listOf(l)
+        return l.groupBy { s -> yearOf(s.name)?.let { first[it] } }.values.toList()
+    }
 
     /**
      * ¿Es la serie que se estrenó el día [air] y no una antigua que se llama igual? No, si el nombre trae otro
@@ -144,6 +173,13 @@ object CrossCatalog {
 
     /** "Latino", "Subtitulada"… según lo que diga el nombre de esa versión */
     fun versionTags(name: String): List<String> {
+        // las palabras largas valen en cualquier parte; las cortas, solo en las marcas («Emily en París» no es inglés)
+        val long = Regex("[^\\p{L}]+").split(name).filter { it.length >= 6 && it.uppercase() in LONG_LANG }
+        return langTags(VodName.marksOf(name) + " " + long.joinToString(" "))
+    }
+    private val LONG_LANG = setOf("LATINO", "CASTELLANO", "SUBTITULADA", "SUBTITULADO", "INGLES")
+
+    internal fun langTags(name: String): List<String> {
         val words = HashSet<String>()
         val sb = StringBuilder()
         for (c in name.uppercase() + " ") if (c.isLetterOrDigit()) sb.append(c) else { if (sb.isNotEmpty()) words += sb.toString(); sb.setLength(0) }
@@ -167,8 +203,11 @@ object CrossCatalog {
     /** La mejor versión de un título: la de mejor calidad conocida; a igual calidad, la primera (orden de "Mis listas") */
     fun best(sources: List<Stream>, quality: (Stream) -> String?): Stream? = sources.minByOrNull { qualityRank(quality(it)) }
 
-    /** La misma película o serie en todas las listas (por nombre limpio), para elegir versión en la ficha */
-    suspend fun versionsOf(vm: MainViewModel, s: Stream): List<Stream> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
+    /**
+     * La misma película o serie en todas las listas (por nombre limpio), para elegir versión en la ficha.
+     * [year]: el que muestra la ficha, por si el nombre no lo dice; las de otro año no son la misma.
+     */
+    suspend fun versionsOf(vm: MainViewModel, s: Stream, year: Int?): List<Stream> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
         val key = matchKey(s.name)
         if (key.isEmpty()) return@withContext listOf(s)
         val pls = lists(vm)
@@ -177,7 +216,7 @@ object CrossCatalog {
             val ids = indexOf(vm, p.id, s.kind)[key].orEmpty()
             if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(p.id, s.kind, ids)
         }.filter { visible(vm, it) }
-        orderVersions(found, s, order, ::knownQuality)
+        orderVersions(sameWork(found, yearOf(s.name) ?: year), s, order, ::knownQuality)
     }
 
     /** Un título de la búsqueda o de Tendencias: abre la ficha con su mejor versión (ahí se elige otra) */
@@ -276,7 +315,7 @@ fun TitlePoster(vm: MainViewModel, g: TitleGroup, modifier: Modifier = Modifier,
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Text(meta?.title ?: g.title, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(meta?.title ?: remember(g.title) { VodName.of(g.title).title }, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

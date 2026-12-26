@@ -3,6 +3,7 @@ package com.danilo.fluxiptv.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.focusProperties
@@ -71,7 +72,7 @@ internal fun GuideDetail(vm: MainViewModel, s: Stream, p: Program, onDismiss: ()
         val hasRem = remember(remTick, p.id) { Reminders.has(ctx, s.playlistId, s.streamId, p.start) }
         AlertDialog(
             onDismissRequest = onDismiss,
-            containerColor = FluxColors.Surface,
+            containerColor = com.danilo.fluxiptv.ui.moderna.Neon.Panel,
             title = { Text(p.title, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
@@ -113,6 +114,8 @@ internal fun GuideGrid(
     onProgram: (Stream, Program) -> Unit,
     onFocusChannel: ((Stream) -> Unit)? = null,
     onChannelLong: ((Stream) -> Unit)? = null,
+    /** programa con el foco; null: el canal (o un canal sin guía) */
+    onFocusProgram: ((Stream, Program?) -> Unit)? = null,
 ) {
     val wide = isWide()
     val start = remember { floor30(System.currentTimeMillis()) - PAST_HOURS * 3_600_000L }
@@ -137,7 +140,7 @@ internal fun GuideGrid(
     LaunchedEffect(streams?.firstOrNull()?.streamId) { if (streams != null) listState.scrollToItem(0) }
 
     Column(modifier.fillMaxHeight().padding(start = 10.dp, end = 4.dp)) {
-        TimeHeader(start, end, perMin, chanW, hScroll)
+        TimeHeader(start, end, now, perMin, chanW, hScroll)
         when {
             streams == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = FluxColors.Accent)
@@ -167,7 +170,7 @@ internal fun GuideGrid(
                         onChannel = { onPlay(s) },
                         onReplay = { p -> onReplay(s, p) },
                         onProgram = { p -> onProgram(s, p) },
-                        onFocus = onFocusChannel?.let { f -> { f(s) } },
+                        onFocus = { p -> onFocusChannel?.invoke(s); onFocusProgram?.invoke(s, p) },
                         onChannelLong = onChannelLong?.let { f -> { f(s) } },
                     )
                 }
@@ -177,22 +180,24 @@ internal fun GuideGrid(
 }
 
 @Composable
-private fun TimeHeader(start: Long, end: Long, perMin: Dp, chanW: Dp, hScroll: ScrollState) {
+private fun TimeHeader(start: Long, end: Long, now: Long, perMin: Dp, chanW: Dp, hScroll: ScrollState) {
     Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(chanW), verticalAlignment = Alignment.CenterVertically) {
             Text("Hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
-            Text(hhmm(System.currentTimeMillis()), color = com.danilo.fluxiptv.ui.moderna.Neon.OnCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.background(com.danilo.fluxiptv.ui.moderna.ModernColors.Accent, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
-        Row(Modifier.horizontalScroll(hScroll)) {
-            val slots = ((end - start) / (SLOT_MIN * 60_000L)).toInt()
+        Box(Modifier.horizontalScroll(hScroll)) {
+            Row { val slots = ((end - start) / (SLOT_MIN * 60_000L)).toInt()
             repeat(slots) { i ->
                 val t = start + i * SLOT_MIN * 60_000L
                 Box(Modifier.width(perMin * SLOT_MIN.toFloat()).height(32.dp), contentAlignment = Alignment.CenterStart) {
                     Text(hhmm(t), color = FluxColors.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(start = 6.dp))
                 }
+            } }
+            // la hora de ahora, sobre su línea (se corre con la cuadrícula)
+            if (now in start until end) Box(Modifier.offset(x = perMin * ((now - start) / 60_000f) - 23.dp).width(48.dp).height(32.dp), contentAlignment = Alignment.Center) {
+                Text(hhmm(now), color = com.danilo.fluxiptv.ui.moderna.Neon.OnCyan, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    modifier = Modifier.background(com.danilo.fluxiptv.ui.moderna.Neon.Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
         }
     }
@@ -213,7 +218,7 @@ private fun GuideRow(
     onChannel: () -> Unit,
     onReplay: (Program) -> Unit,
     onProgram: (Program) -> Unit,
-    onFocus: (() -> Unit)? = null,
+    onFocus: (Program?) -> Unit = {},
     onChannelLong: (() -> Unit)? = null,
 ) {
     val epg = s.epgId
@@ -232,16 +237,16 @@ private fun GuideRow(
     Row(Modifier.fillMaxWidth().height(60.dp).padding(vertical = 2.dp)) {
         // canal (fijo a la izquierda)
         FocusBox(
-            onClick = onChannel, onLongClick = onChannelLong, onFocus = onFocus, shape = cell,
-            modifier = Modifier.width(chanW).fillMaxHeight().padding(end = 4.dp).glass(cell),
+            onClick = onChannel, onLongClick = onChannelLong, onFocus = { onFocus(null) }, shape = cell,
+            modifier = Modifier.width(chanW).fillMaxHeight().padding(end = 4.dp).background(com.danilo.fluxiptv.ui.moderna.Neon.Panel, cell),
         ) { _ ->
             Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Logo(s.logo, Modifier.size(width = 42.dp, height = 30.dp), fallback = s.name)
                 Spacer(Modifier.width(6.dp))
                 Column {
-                    Text(s.num.toString(), color = FluxColors.TextDim, fontSize = 9.sp)
-                    Text(s.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-                        overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+                    if (s.num > 0) Text(s.num.toString(), color = FluxColors.TextDim, fontSize = 10.sp, lineHeight = 12.sp)
+                    Text(remember(s.name) { channelParts(s.name).title }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
                 }
             }
         }
@@ -250,13 +255,13 @@ private fun GuideRow(
             Box(Modifier.width(perMin * ((end - start) / 60_000f)).fillMaxHeight()) {
                 val list = progs
                 if (list == null || !ready) {
-                    Box(Modifier.fillMaxSize().padding(1.dp).glass(cell))
+                    Box(Modifier.fillMaxSize().padding(1.dp).background(com.danilo.fluxiptv.ui.moderna.Neon.Panel, cell))
                 } else if (list.isEmpty()) {
                     // empieza un poco antes de ahora: al enfocarla, la cuadrícula no se va 6 horas atrás (y se ve la línea de ahora)
                     val from = (now - 20 * 60_000L).coerceIn(start, end)
-                    FocusBox(onClick = onChannel, onLongClick = onChannelLong, onFocus = onFocus, shape = cell,
+                    FocusBox(onClick = onChannel, onLongClick = onChannelLong, onFocus = { onFocus(null) }, shape = cell,
                         modifier = Modifier.offset(x = perMin * ((from - start) / 60_000f)).width(perMin * ((end - from) / 60_000f))
-                            .fillMaxHeight().padding(1.dp).glass(cell)) { _ ->
+                            .fillMaxHeight().padding(1.dp).background(com.danilo.fluxiptv.ui.moderna.Neon.Panel, cell)) { _ ->
                         Text("Sin guía · toca para ver el canal", color = FluxColors.TextDim, fontSize = 11.sp,
                             modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp))
                     }
@@ -271,7 +276,7 @@ private fun GuideRow(
                             FocusBox(
                                 onClick = { if (live) onChannel() else if (replayable) onReplay(p) else onProgram(p) },
                                 onLongClick = { onProgram(p) },
-                                onFocus = onFocus,
+                                onFocus = { onFocus(p) },
                                 shape = cell,
                                 modifier = Modifier
                                     .offset(x = perMin * ((ps - start) / 60_000f))
@@ -279,18 +284,21 @@ private fun GuideRow(
                                     .fillMaxHeight()
                                     .padding(1.dp)
                                     .then(
-                                        if (live) Modifier.background(FluxColors.AccentSoft, cell)
+                                        if (live) Modifier.background(com.danilo.fluxiptv.ui.moderna.Neon.Soft, cell)
                                             .border(1.dp, FluxColors.Accent.copy(alpha = 0.55f), cell)
-                                        else Modifier.glass(cell)
+                                        else Modifier.background(com.danilo.fluxiptv.ui.moderna.Neon.Panel, cell)
                                     ),
                             ) { _ ->
                                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                                    Text(
-                                        (if (replayable) "↺ " else if (hasReminder(p)) "🔔 " else "") + p.title,
-                                        color = if (past && !replayable) FluxColors.TextDim else Color.White, fontSize = 12.sp,
+                                    val mark = if (replayable) Icons.Outlined.Replay else if (hasReminder(p)) Icons.Outlined.NotificationsNone else null
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (mark != null) { androidx.compose.material3.Icon(mark, null, tint = com.danilo.fluxiptv.ui.moderna.Neon.Cyan, modifier = Modifier.size(13.dp)); Spacer(Modifier.width(4.dp)) }
+                                    Text(p.title,
+                                        color = if (past && !replayable) FluxColors.TextDim else Color.White, fontSize = 13.sp, lineHeight = 17.sp,
                                         fontWeight = if (live) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${hhmm(p.start)} - ${hhmm(p.stop)}", color = FluxColors.TextDim, fontSize = 10.sp,
+                                    }
+                                    Text("${hhmm(p.start)} – ${hhmm(p.stop)}", color = FluxColors.TextDim, fontSize = 11.sp, lineHeight = 15.sp,
                                         maxLines = 1)
                                 }
                                 // programa en curso: barra de progreso abajo

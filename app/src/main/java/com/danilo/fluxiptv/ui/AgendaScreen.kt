@@ -37,7 +37,14 @@ private val eventTimeRx = Regex("\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?\\s*[-|,·
 
 /** Nombre del canal sin la fecha/hora de los canales-evento ni marcas de calidad, para mostrar */
 internal fun channelName(name: String): String =
-    Variants.base(name.replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
+    Variants.base(name.replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> if (w.uppercase() in INITIALS) w.uppercase() else w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
+
+private val INITIALS = setOf("ESPN", "TNT", "TUDN", "TVN", "HBO", "DAZN", "TV", "CDF", "CDO", "CHV", "UCV", "CNN", "BBC", "NBA", "NFL", "MLB", "UFC", "WWE", "TYC", "FCL",
+    "CL", "AR", "MX", "PE", "CO", "UY", "US", "UK", "USA", "F1", "T13", "TVU", "NBC", "CBS", "ABC", "RCN", "VTV", "RTVE", "TVE", "LFP")
+
+/** Los botones de las versiones de un canal: la que no dice su calidad, «Normal» si hay más de una */
+internal fun versionLabels(names: List<String>): List<String> =
+    names.map { versionLabel(it) }.map { if (it == "Ver" && names.size > 1) "Normal" else it }
 
 /** Lo que distingue a una versión del canal: "D.SPORTS 1 *HD | op2" -> "HD op2" */
 internal fun versionLabel(name0: String): String {

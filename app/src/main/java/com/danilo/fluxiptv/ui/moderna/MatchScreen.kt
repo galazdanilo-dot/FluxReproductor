@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,11 +38,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -170,81 +173,57 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     }, onClose = { picking = false })
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(FluxColors.Bg)) {
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 56.dp, vertical = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                item(key = "head") { Header(vm, title, start, liveGame, detail) }
-                item(key = "chans") {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FluxColors.Surface).padding(18.dp)) {
-                        Text("En tus canales", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(10.dp))
-                        val rows = remember(channels, active?.id, lists) {
-                            channelRows(channels, active?.id, lists.orEmpty().withIndex().associate { (i, p) -> p.id to i })
-                        }
-                        if (rows.isEmpty()) {
-                            Text("No le encontré canal en tus listas", color = FluxColors.TextDim, fontSize = 14.sp)
-                            Spacer(Modifier.height(8.dp))
-                            if (game != null && !game.done) TvButton(onClick = {
-                                vm.query.value = com.danilo.fluxiptv.data.SportsBoard.searchTerm(game)
-                                vm.section.value = Section.SEARCH
-                                onClose()
-                            }, modifier = Modifier.focusRequester(firstFocus).onFocusChanged { searchFocused = it.isFocused }) { Text("Buscar") }
-                            if (canPick) TvButton(onClick = { picking = true }) { IconText(Icons.Outlined.Tv, "Elegir canal") }
-                        }
-                        var firstSet = false
-                        rows.forEach { (pid, groups) ->
-                            if (rows.size > 1) Text(vm.playlistName(pid), color = FluxColors.Accent, fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-                            // con clave: si llegan canales de la guía arriba, el foco se queda en el canal elegido
-                            // (sin clave Compose reusa por posición y OK daba otro canal)
-                            groups.take(if (rows.size > 1) 12 else 24).forEach { versions ->
-                                val head = versions.first()
-                                androidx.compose.runtime.key(pid, head.sStreamId) {
-                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(FluxColors.GlassHi), contentAlignment = Alignment.Center) {
-                                            if (!head.sLogo.isNullOrBlank()) AsyncImage(model = head.sLogo, contentDescription = null, modifier = Modifier.size(38.dp))
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(channelName(head.sName), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            val guide = head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.WEB_EPG &&
-                                                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG &&
-                                                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG
-                                            Text(if (guide) "${hhmm(head.program.start)} · ${head.program.title}" else sourceLabel(head),
-                                                color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                    // las versiones del canal (la mejor primero) debajo, a lo ancho
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.padding(start = 56.dp, top = 6.dp)) {
-                                        versions.forEach { h ->
-                                            val mod = if (!firstSet) { firstSet = true; Modifier.focusRequester(firstFocus) } else Modifier
-                                            // canal-evento: el nombre trae fecha y partido, no versiones («12 06», «F TBOL»)
-                                            val label = if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.EVENT_EPG) "Ver" else versionLabel(h.sName)
-                                            androidx.compose.runtime.key(h.program.playlistId, h.sStreamId) {
-                                                TvButton(onClick = { play(h) }, modifier = mod) { Text(label, fontSize = 13.sp) }
-                                            }
-                                        }
-                                    }
-                                }
-                                }
-                            }
-                        }
-                        if (channels.isNotEmpty()) {
+        Box(Modifier.fillMaxSize().background(Backdrop.BLUE.bottom)) {
+            val side = if (com.danilo.fluxiptv.ui.isWide()) 56.dp else 16.dp
+            val rows = remember(channels, active?.id, lists) {
+                channelRows(channels, active?.id, lists.orEmpty().withIndex().associate { (i, p) -> p.id to i })
+            }
+            // el canal del botón grande no cambia solo: si llegan otros mientras lo miras, OK abre el que decía
+            var main by remember(item) { mutableStateOf<ProgramHit?>(null) }
+            val top = main?.takeIf { m -> channels.any { it.program.playlistId == m.program.playlistId && it.sStreamId == m.sStreamId } }
+                ?: rows.firstOrNull()?.second?.firstOrNull()?.firstOrNull()
+            LaunchedEffect(top) { main = top }
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "head") { Header(vm, title, start, liveGame, detail, side) }
+                item(key = "actions") {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // al mismo centro: si no, ↓ desde el botón grande se iba al del lado y no a los canales
+                        val mid = Modifier.align(Alignment.CenterVertically)
+                        val live = start <= System.currentTimeMillis() && stop > System.currentTimeMillis()
+                        if (top != null) {
+                            val q = versionLabel(top.sName).takeIf { it != "Ver" && top.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG }
+                            DetailButton((if (live) "Ver en " else "Ir a ") + channelName(top.sName) + (q?.let { " · $it" } ?: ""), primary = true,
+                                modifier = mid.focusRequester(firstFocus)) { play(top) }
                             val best = remember(channels) { bestChannel(AgendaItem(title, start, stop, channels, isMatch = true)) }
                             val remTick by Reminders.changes.collectAsState()
                             val hasRem = remember(remTick, best) { Reminders.has(ctx, best.program.playlistId, best.sStreamId, start) }
-                            val live = start <= System.currentTimeMillis() && stop > System.currentTimeMillis()
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                RecordButton(best.program.playlistId, best.sStreamId, best.sName, title, start, stop)
-                                if (canPick) TvButton(onClick = { picking = true }) { IconText(Icons.Outlined.Tv, "Elegir canal") }
-                                if (!live && game?.done != true) TvButton(onClick = {
-                                    askNotif()
-                                    Reminders.toggle(ctx, Reminder(best.program.playlistId, best.sStreamId, best.sCategoryId, start, title, best.sName))
-                                }) { IconText(if (hasRem) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsNone, if (hasRem) "Quitar aviso" else "Recordarme") }
+                            if (!live && game?.done != true) TvButton(onClick = {
+                                askNotif()
+                                Reminders.toggle(ctx, Reminder(best.program.playlistId, best.sStreamId, best.sCategoryId, start, title, best.sName))
+                            }) { IconText(if (hasRem) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsNone, if (hasRem) "Quitar aviso" else "Recordarme") }
+                            RecordButton(best.program.playlistId, best.sStreamId, best.sName, title, start, stop)
+                        } else if (game != null && !game.done) DetailButton("Buscar canal", primary = true,
+                            modifier = mid.focusRequester(firstFocus).onFocusChanged { searchFocused = it.hasFocus }) {
+                            vm.query.value = com.danilo.fluxiptv.data.SportsBoard.searchTerm(game)
+                            vm.section.value = Section.SEARCH
+                            onClose()
+                        }
+                        if (canPick) TvButton(onClick = { picking = true }) { IconText(Icons.Outlined.Tv, "Elegir canal") }
+                    }
+                }
+                item(key = "chans") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = side)) {
+                        if (rows.isEmpty()) Text("No le encontré canal en tus listas", color = ModernColors.TextDim, fontSize = 14.sp)
+                        else SmallTitle("En tus canales")
+                        rows.forEach { (pid, groups) ->
+                            if (rows.size > 1) Text(vm.playlistName(pid), color = Neon.Cyan, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                            // con clave: si llegan canales de la guía arriba, el foco se queda en el canal elegido
+                            // (sin clave Compose reusa por posición y OK daba otro canal)
+                            groups.take(if (rows.size > 1) 12 else 24).forEach { versions ->
+                                androidx.compose.runtime.key(pid, versions.first().sStreamId) { ChannelLine(versions) { play(it) } }
                             }
                         }
                     }
@@ -255,10 +234,11 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                     if (tabs.isNotEmpty()) {
                         val cur = if (tab in tabs) tab else tabs.first()
                         item(key = "tabs") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { tabs.forEach { t -> Pill(t, t == cur) { tab = t } } }
+                            Row(Modifier.padding(horizontal = side), horizontalArrangement = Arrangement.spacedBy(10.dp)) { tabs.forEach { t -> Pill(t, t == cur) { tab = t } } }
                         }
                         item(key = "tab_$cur") {
-                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FluxColors.Surface).padding(18.dp)) {
+                            Box(Modifier.padding(horizontal = side).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Neon.Panel)
+                                .border(1.dp, Neon.Line, RoundedCornerShape(16.dp)).padding(18.dp)) {
                                 when (cur) {
                                     "Estadísticas" -> StatsTab(d.stats)
                                     "Alineación" -> LineupTab(d, game)
@@ -274,35 +254,91 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
 }
 
 @Composable
-private fun Header(vm: MainViewModel, title: String, start: Long, game: Leagues.Game?, d: MatchDetail.Detail?) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(FluxColors.Surface).padding(horizontal = 24.dp, vertical = 20.dp),
+private fun SmallTitle(t: String) = Text(t.uppercase(), color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
+    fontSize = 14.sp, letterSpacing = 1.sp, modifier = Modifier.padding(bottom = 4.dp))
+
+/** Un canal: logo, nombre y lo que anuncia su guía; a la derecha, un botón por calidad (la mejor primero) */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChannelLine(versions: List<ProgramHit>, play: (ProgramHit) -> Unit) {
+    val head = versions.first()
+    val wide = com.danilo.fluxiptv.ui.isWide()
+    val shape = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Neon.Panel, shape).border(1.dp, Neon.Line, shape).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (game == null) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("${dayLabel(start)} ${hhmm(start)}", color = FluxColors.Accent, fontSize = 15.sp)
+        com.danilo.fluxiptv.ui.Logo(head.sLogo, Modifier.size(width = 64.dp, height = 40.dp), fallback = head.sName)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(channelName(head.sName), color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val guide = head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.WEB_EPG &&
+                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.EVENT_EPG &&
+                head.program.channelEpgId != com.danilo.fluxiptv.data.Agenda.PICK_EPG
+            Text(if (guide) "${hhmm(head.program.start)} · ${head.program.title}" else sourceLabel(head),
+                color = ModernColors.TextDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 12.dp).widthIn(max = if (wide) 400.dp else 150.dp)) {
+            val labels = remember(versions) { com.danilo.fluxiptv.ui.versionLabels(versions.map { it.sName }) }
+            versions.forEachIndexed { i, h ->
+                // canal-evento: el nombre trae fecha y partido, no versiones («12 06», «F TBOL»)
+                val label = if (h.program.channelEpgId == com.danilo.fluxiptv.data.Agenda.EVENT_EPG) "Ver" else labels[i]
+                androidx.compose.runtime.key(h.program.playlistId, h.sStreamId) {
+                    val b = RoundedCornerShape(10.dp)
+                    FocusBox(onClick = { play(h) }, shape = b) { focused ->
+                        Text(label, color = if (focused) Neon.OnCyan else Color.White, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                            modifier = Modifier.background(if (focused) Neon.Cyan else Neon.Soft, b).widthIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 9.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Cabecera: los colores de los dos equipos de lado a lado, que se pierden hacia abajo, y los escudos grandes */
+@Composable
+private fun Header(vm: MainViewModel, title: String, start: Long, game: Leagues.Game?, d: MatchDetail.Detail?, pad: androidx.compose.ui.unit.Dp) {
+    val sides = remember(title) { com.danilo.fluxiptv.data.Agenda.matchSides(title) }
+    val home = game?.home?.first() ?: sides?.getOrNull(0)?.trim()
+    val away = game?.away?.first() ?: sides?.getOrNull(1)?.trim()
+    val (hc, ac) = rememberCrests(game, home.orEmpty(), away.orEmpty())
+    val tones = remember(game?.id, home, away, hc, ac) { matchTones(game, home ?: title, away.orEmpty(), hc, ac) }
+    val night = Backdrop.BLUE.bottom
+    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(tones[0], androidx.compose.ui.graphics.lerp(tones[0], night, 0.55f),
+        androidx.compose.ui.graphics.lerp(tones[1], night, 0.55f), tones[1])))
+        .background(Brush.verticalGradient(0f to Color(0x2205080F), 0.45f to Color(0x4405080F), 1f to night))
+        .padding(horizontal = pad).padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (home == null || away == null) {
+            Column(Modifier.weight(1f).padding(vertical = 30.dp)) {
+                Text(title, color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Text("${dayLabel(start)} ${hhmm(start)}", color = Neon.Cyan, fontSize = 16.sp)
             }
             return@Row
         }
-        TeamSide(vm, game.home.first(), game.homeLogo, d?.home, Modifier.weight(1f))
-        Column(Modifier.width(260.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Leagues.leagueLogo(game.league)?.let { AsyncImage(model = it, contentDescription = null, modifier = Modifier.size(40.dp)) }
-            com.danilo.fluxiptv.data.SportsBoard.leagueName(game.league, game.leagueSlug).takeIf { it.isNotBlank() }?.let {
-                Text(it, color = FluxColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TeamSide(vm, home, game?.homeLogo ?: hc?.logo, d?.home, Modifier.weight(1f))
+        Column(Modifier.widthIn(min = 120.dp, max = 260.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Leagues.leagueLogo(game?.league)?.let { AsyncImage(model = it, contentDescription = null, modifier = Modifier.size(40.dp)) }
+            game?.let { com.danilo.fluxiptv.data.SportsBoard.leagueName(it.league, it.leagueSlug) }?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color(0xCCFFFFFF), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // ESPN: el marcador del scoreboard (al día); 365: el de la ficha
-            val own = game.id.startsWith("365:")
-            val sh = (if (own) d?.scoreHome else null) ?: game.scoreHome
-            val sa = (if (own) d?.scoreAway else null) ?: game.scoreAway
-            if (game.state != "pre" && sh != null && sa != null) {
-                Text("$sh - $sa", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                Text(if (game.live) ((if (own) d?.clock else null) ?: game.detail) else "Final", color = if (game.live) FluxColors.Live else FluxColors.TextDim, fontSize = 14.sp)
+            val own = game?.id?.startsWith("365:") == true
+            val sh = (if (own) d?.scoreHome else null) ?: game?.scoreHome
+            val sa = (if (own) d?.scoreAway else null) ?: game?.scoreAway
+            if (game != null && game.state != "pre" && sh != null && sa != null) {
+                Text("$sh – $sa", color = Color.White, fontSize = 52.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                if (game.live) Row(verticalAlignment = Alignment.CenterVertically) {
+                    LivePill()
+                    Text((if (own) d?.clock else null) ?: game.detail, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                } else Text("Final", color = Color(0xCCFFFFFF), fontSize = 15.sp, lineHeight = 19.sp)
             } else {
-                Text(hhmm(start), color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                Text(dayLabel(start), color = FluxColors.TextDim, fontSize = 14.sp)
+                Text(hhmm(start), color = Color.White, fontSize = 48.sp, lineHeight = 56.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(dayLabel(start), color = Color(0xCCFFFFFF), fontSize = 15.sp, lineHeight = 19.sp)
             }
         }
-        TeamSide(vm, game.away.first(), game.awayLogo, d?.away, Modifier.weight(1f))
+        TeamSide(vm, away, game?.awayLogo ?: ac?.logo, d?.away, Modifier.weight(1f))
     }
 }
 
@@ -311,11 +347,10 @@ private fun TeamSide(vm: MainViewModel, name: String, logo: String?, side: Match
     val settings by vm.settings.collectAsState()
     val following = remember(settings.myTeams, name) { MyTeam.matches("$name vs ·", MyTeam.parse(settings.myTeams)) }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
-            if (!logo.isNullOrBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(80.dp))
-        }
-        Text(name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
-        side?.record?.let { Text(it, color = FluxColors.TextDim, fontSize = 13.sp) }
+        Crest(logo, name, 96.dp)
+        Text(name, color = Color.White, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
+            modifier = Modifier.padding(top = 6.dp))
+        side?.record?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 13.sp, lineHeight = 17.sp) }
         if (!side?.form.isNullOrEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
             side!!.form.forEach { r ->
                 Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).background(when (r) {
@@ -336,7 +371,7 @@ private fun TeamSide(vm: MainViewModel, name: String, logo: String?, side: Match
 @Composable
 private fun Modifier.focusRow(): Modifier {
     var f by remember { mutableStateOf(false) }
-    return this.clip(RoundedCornerShape(6.dp)).background(if (f) FluxColors.SurfaceHi else Color.Transparent)
+    return this.clip(RoundedCornerShape(6.dp)).background(if (f) Neon.Soft else Color.Transparent)
         .onFocusChanged { f = it.isFocused }.focusable()
 }
 
@@ -355,7 +390,7 @@ private fun StatsTab(stats: List<MatchDetail.Stat>) {
                     val share = s.homeShare.coerceIn(0.02f, 0.98f)
                     Box(Modifier.weight(share).fillMaxHeight().background(FluxColors.Accent))
                     Box(Modifier.width(3.dp).fillMaxHeight())
-                    Box(Modifier.weight(1f - share).fillMaxHeight().background(FluxColors.Accent2))
+                    Box(Modifier.weight(1f - share).fillMaxHeight().background(Color(0xB3FFFFFF)))
                 }
             }
         }
@@ -402,7 +437,7 @@ private fun TableTab(d: MatchDetail.Detail) {
             // cada fila recibe el foco: así el control baja por toda la tabla (si no, quedaba cortada en pantalla)
             var focused by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
-                .background(when { focused -> FluxColors.SurfaceHi; r.highlight -> FluxColors.AccentSoft; else -> Color.Transparent })
+                .background(when { focused -> Neon.Cyan.copy(alpha = 0.28f); r.highlight -> FluxColors.AccentSoft; else -> Color.Transparent })
                 .onFocusChanged { focused = it.isFocused }.focusable()
                 .padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(4.dp).height(18.dp).background(when {

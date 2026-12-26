@@ -40,4 +40,15 @@ class LiveTvTest {
         assertEquals(0.5f, LiveTv.progress(p(0, 100), 50), 0.001f)
         assertEquals(1f, LiveTv.progress(p(0, 100), 500), 0.001f)
     }
+
+    @Test fun whenTheChosenProgramIs() {
+        val min = 60_000L; val x = p(600 * min, 660 * min)
+        assertEquals("quedan 20 min", LiveTv.whenIs(x, 640 * min))
+        assertEquals("empieza en 45 min", LiveTv.whenIs(x, 555 * min))
+        assertEquals("empieza en 1 h 05 min", LiveTv.whenIs(x, 535 * min))
+        assertEquals("empieza ahora", LiveTv.whenIs(x, 600 * min - 1_000))
+        assertEquals("ya terminó", LiveTv.whenIs(x, 660 * min))
+        // «Programación exclusiva 24/7»: lo que queda no dice nada
+        assertEquals("ahora", LiveTv.whenIs(p(0, 1440 * min), 100 * min))
+    }
 }

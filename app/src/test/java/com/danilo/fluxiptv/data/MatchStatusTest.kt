@@ -63,4 +63,12 @@ class MatchStatusTest {
         assertEquals(90_000L, Leagues.cacheAge(listOf(live("57'", "STATUS_SECOND_HALF", 1L))))
         assertEquals(5 * 60_000L, Leagues.cacheAge(listOf(g("post", "F", "STATUS_FULL_TIME"))))
     }
+
+    @Test fun kickoffIsNoticedSoon() {
+        val pre = g("pre", "", "STATUS_SCHEDULED"); val min = 60_000L
+        assertEquals(5 * min, Leagues.cacheAge(listOf(pre), pre.start - min))
+        assertEquals(90_000L, Leagues.cacheAge(listOf(pre), pre.start + min))
+        // aplazado: no se pregunta cada rato toda la tarde
+        assertEquals(5 * min, Leagues.cacheAge(listOf(pre), pre.start + 60 * min))
+    }
 }
