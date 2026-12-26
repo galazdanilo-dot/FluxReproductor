@@ -479,9 +479,7 @@ class PlayerActivity : ComponentActivity() {
         val r = kickoff ?: return
         dismissKickoff()
         if (r.streamId.isEmpty()) return   // aviso de gol sin canal conocido
-        val i = if (r.pid == playlist.id) items.indexOfFirst { it.stream?.streamId == r.streamId } else -1
-        if (i >= 0) play(i)
-        else startActivity(intentFor(this, r.pid, Kind.LIVE, r.categoryId, r.streamId)) // singleTop: llega a onNewIntent
+        goToChannel(r.pid, r.streamId, r.categoryId)
     }
 
     // ---- imagen congelada (el audio sigue pero el video no avanza)
@@ -611,6 +609,7 @@ class PlayerActivity : ComponentActivity() {
                     tracksOpen -> closeTracks()
                     tsBarOpen -> closeTsBar()
                     quickOpen -> closeQuick()
+                    scoresOpen -> closeScores()
                     editOpen -> closeEdit()
                     optionsOpen -> closeOptions()
                     castOpen -> closeCast()
@@ -2251,12 +2250,117 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun loadNowNext(item: PlayItem) {
-        val epg = item.epgId ?: run { nowNext = emptyList(); return }
-        lifecycleScope.launch { nowNext = app.repo.epg.upcoming(playlist.id, epg, System.currentTimeMillis(), 2) }
+        lifecycleScope.launch {
+            val t = System.currentTimeMillis()
+            val list = item.epgId?.let { app.repo.epg.upcoming(playlist.id, it, t, 2) }.orEmpty()
+            nowNext = list.ifEmpty {
+                // sin guía (ESPN Premium, TNT Sports): los partidos que le tocan
+                val s = item.stream ?: return@ifEmpty emptyList()
+                matchIndex = com.danilo.fluxiptv.data.MatchGuide.index(this@PlayerActivity)
+                matchIndex.programs(s.name, categoryName(s.categoryId), t, t + 18 * 3_600_000L)
+            }
+        }
+    }
+
+    /** Los partidos por canal, para los que no traen guía */
+    internal var matchIndex by mutableStateOf(com.danilo.fluxiptv.data.MatchGuide.EMPTY)
+    private var categoryNames: Pair<Long, Map<String, String>>? = null
+
+    private suspend fun categoryNames(): Map<String, String> = categoryNames?.takeIf { it.first == playlist.id }?.second
+        ?: app.repo.library.categoriesOf(playlist.id, Kind.LIVE).associate { it.categoryId to it.name }.also { categoryNames = playlist.id to it }
+
+    private suspend fun categoryName(id: String): String = categoryNames()[id].orEmpty()
+
+    /** Lo que da ahora un canal de la lista lateral: su guía o el partido que le toca */
+    internal fun programOf(s: Stream): Program? = s.epgId?.let { nowPlayingMap[it] }
+        ?: if (s.kind == Kind.LIVE) matchIndex.now(s.name, listCats.firstOrNull { it.categoryId == s.categoryId }?.name.orEmpty(), System.currentTimeMillis()) else null
+
+    // ---- marcadores sobre el video
+    internal var scoresOpen by mutableStateOf(false)
+    /** null: todavía cargando */
+    internal var scores by mutableStateOf<List<com.danilo.fluxiptv.data.Leagues.Game>?>(null)
+    /** el canal de cada partido: (lista, canal) */
+    internal var scoreChannels by mutableStateOf<Map<String, ScoreChannel>>(emptyMap())
+    private var scoresJob: Job? = null
+
+    internal class ScoreChannel(val pid: Long, val streamId: String, val categoryId: String, val name: String)
+
+    internal fun openScores() {
+        if (topBarActive) { topBarActive = false; playerView.controllerShowTimeoutMs = 4000 }
+        playerView.hideController()
+        showBanner = false
+        scoresOpen = true
+        setOverlayFocusable(true)
+        scoresJob?.cancel()
+        scoresJob = lifecycleScope.launch {
+            while (isActive) {
+                try { loadScores() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { if (scores == null) scores = emptyList() }
+                delay(60_000)
+            }
+        }
+    }
+
+    internal fun closeScores() {
+        scoresJob?.cancel()
+        scoresOpen = false
+        setOverlayFocusable(false)
+        playerView.requestFocus()
+    }
+
+    private suspend fun loadScores() {
+        val L = com.danilo.fluxiptv.data.Leagues
+        val prefs = com.danilo.fluxiptv.ui.moderna.SportsPrefs
+        prefs.load(this)
+        val now = System.currentTimeMillis()
+        val today = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val day = 86_400_000L
+        // los mismos pedidos de Deportes: comparten lo guardado. También lo que empezó anoche y sigue en juego
+        val espn = L.allGames(today, today + day) + L.allGames(today - day, today).filter { it.live }
+        val games = L.addMissing(espn, L.chileGames(today, today + day))
+        val teams = com.danilo.fluxiptv.data.MyTeam.parse(app.prefs.current.myTeams)
+        val mine: (String) -> Boolean = { teams.isNotEmpty() && com.danilo.fluxiptv.data.MyTeam.matches(it, teams) }
+        val open = games.filter { it.live || (it.start > now && it.start - now <= 3 * 3_600_000L) }
+        val found = HashMap<String, ScoreChannel>()
+        // lo que ya buscaron Deportes o Inicio en todas las listas (primero, la que se está viendo)
+        val memo = com.danilo.fluxiptv.data.SportsBoard.channels.get()
+        for (g in open) memo[g.id]?.let { l -> l.firstOrNull { it.program.playlistId == playlist.id } ?: l.firstOrNull() }
+            ?.let { found[g.id] = ScoreChannel(it.program.playlistId, it.sStreamId, it.sCategoryId, it.sName) }
+        // el resto, por la agenda, en esta lista
+        val missing = open.filter { it.id !in found }
+        if (missing.isNotEmpty()) {
+            val off = app.userStore.blocked(playlist.id, Kind.LIVE) + app.userStore.hidden(playlist.id, Kind.LIVE)
+            val streams = app.repo.library.listAllOfKind(playlist.id, Kind.LIVE).filter { it.categoryId !in off }
+            val names = categoryNames()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.danilo.fluxiptv.data.LiveStrip.channels(missing, com.danilo.fluxiptv.data.WebAgenda.forChannels(this@PlayerActivity), streams, names)
+            }.forEach { (id, s) -> found[id] = ScoreChannel(playlist.id, s.streamId, s.categoryId, s.name) }
+        }
+        scoreChannels = found
+        scores = com.danilo.fluxiptv.data.LiveStrip.pick(open, prefs.order, prefs.hidden, mine, found.keys, now)
+        android.util.Log.i("FluxBuf", "marcadores: ${scores?.size} partidos, ${scores?.count { it.live }} en juego, ${found.size} con canal, ${System.currentTimeMillis() - now} ms")
+    }
+
+    /** ¿Es el canal que se está viendo? */
+    internal fun isWatching(c: ScoreChannel) = c.pid == playlist.id && c.streamId == current?.stream?.streamId
+
+    internal fun watchScore(g: com.danilo.fluxiptv.data.Leagues.Game) {
+        val c = scoreChannels[g.id]
+        if (c == null) { android.widget.Toast.makeText(this, "No le encontré canal en tus listas", android.widget.Toast.LENGTH_SHORT).show(); return }
+        closeScores()
+        if (!isWatching(c)) goToChannel(c.pid, c.streamId, c.categoryId)
+    }
+
+    private fun goToChannel(pid: Long, streamId: String, categoryId: String) {
+        val i = if (pid == playlist.id) items.indexOfFirst { it.stream?.streamId == streamId } else -1
+        if (i >= 0) play(i)
+        else startActivity(intentFor(this, pid, Kind.LIVE, categoryId, streamId)) // singleTop: llega a onNewIntent
     }
 
     private fun refreshNowPlaying() {
         lifecycleScope.launch {
+            matchIndex = com.danilo.fluxiptv.data.MatchGuide.index(this@PlayerActivity)
             val list = app.repo.epg.nowPlaying(playlist.id, System.currentTimeMillis())
             nowPlayingMap = list.associateBy { it.channelEpgId }
         }
@@ -2450,7 +2554,7 @@ class PlayerActivity : ComponentActivity() {
             return true
         }
         // dentro de la barra superior: ↓ o Atrás vuelven a los controles del reproductor
-        if (topBarActive && !showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen) {
+        if (topBarActive && !showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen && !scoresOpen) {
             if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_BACK) {
                 if (down) exitTopBar()
                 return true
@@ -2458,7 +2562,7 @@ class PlayerActivity : ComponentActivity() {
             return super.dispatchKeyEvent(event)
         }
         // ↑ desde el elemento más alto de los controles -> entrar a la barra superior
-        if (controllerVisible && code == KeyEvent.KEYCODE_DPAD_UP && down && !showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen) {
+        if (controllerVisible && code == KeyEvent.KEYCODE_DPAD_UP && down && !showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen && !scoresOpen) {
             val f = currentFocus
             val next = f?.focusSearch(android.view.View.FOCUS_UP)
             if (f == null || next == null || !isInside(playerView, next) || next === f) {
@@ -2466,7 +2570,7 @@ class PlayerActivity : ComponentActivity() {
                 return true
             }
         }
-        if (showList || castOpen || optionsOpen || tracksOpen || tsBarOpen || quickOpen || editOpen || askCodeFor != null) return super.dispatchKeyEvent(event)
+        if (showList || castOpen || optionsOpen || tracksOpen || tsBarOpen || quickOpen || scoresOpen || editOpen || askCodeFor != null) return super.dispatchKeyEvent(event)
         val live = current?.isLive == true
 
         // películas y series: barra para ir a cualquier punto
@@ -2540,6 +2644,7 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MENU -> { { openOptions() } }
             KeyEvent.KEYCODE_INFO -> if (live) { { playerView.showController() } } else { { openQuick() } }
             KeyEvent.KEYCODE_PROG_RED -> { { cycleResize() } }
+            KeyEvent.KEYCODE_PROG_BLUE -> if (live) { { openScores() } } else null
             KeyEvent.KEYCODE_PROG_GREEN -> if (live) { { goLive() } } else null
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (live) { { if (ts != null) tsSeek(30_000L) else goLive() } } else null
             else -> null
@@ -2571,7 +2676,7 @@ class PlayerActivity : ComponentActivity() {
         if (!topBarActive) return
         topBarActive = false
         playerView.controllerShowTimeoutMs = 4000
-        if (!showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen) setOverlayFocusable(false)
+        if (!showList && !castOpen && !optionsOpen && !tracksOpen && !tsBarOpen && !quickOpen && !scoresOpen) setOverlayFocusable(false)
         playerView.requestFocus()
         playerView.showController()
     }

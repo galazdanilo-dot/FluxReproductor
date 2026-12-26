@@ -22,7 +22,7 @@ class MatchArtTest {
     }
 
     @Test fun knownLeagueHasLogo() {
-        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500/86.png", Leagues.leagueLogo("640"))
+        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500-dark/86.png", Leagues.leagueLogo("640"))
         assertNull(Leagues.leagueLogo("999999"))
         assertNull(Leagues.leagueLogo(null))
     }

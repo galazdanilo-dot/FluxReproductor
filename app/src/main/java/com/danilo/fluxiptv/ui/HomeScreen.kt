@@ -488,7 +488,7 @@ fun HomeScreen(vm: MainViewModel) {
             if (favs.isNotEmpty()) item(key = "favs", contentType = "row") {
                 HomeRow("Favoritos", "OK para ver · mantén OK para opciones") {
                     items(favs, key = { "f_" + it.streamId }, contentType = { "ch" }) { s ->
-                        LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.FAV) }
+                        LiveCard(s, com.danilo.fluxiptv.ui.moderna.rememberNow(vm, s, now)) { PlayerActivity.startStream(ctx, s, VirtualCat.FAV) }
                     }
                 }
             }
@@ -538,7 +538,7 @@ fun HomeScreen(vm: MainViewModel) {
             if (most.isNotEmpty()) item(key = "most") {
                 HomeRow("Tus más vistos") {
                     items(most, key = { "mw_" + it.streamId }) { s ->
-                        LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, s.categoryId) }
+                        LiveCard(s, com.danilo.fluxiptv.ui.moderna.rememberNow(vm, s, now)) { PlayerActivity.startStream(ctx, s, s.categoryId) }
                     }
                 }
             }
@@ -577,7 +577,7 @@ fun HomeScreen(vm: MainViewModel) {
             if (recents.isNotEmpty()) item(key = "rec", contentType = "row") {
                 HomeRow("Visto recientemente") {
                     items(recents, key = { "r_" + it.streamId }, contentType = { "ch" }) { s ->
-                        LiveCard(s, s.epgId?.let { now[it] }) { PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
+                        LiveCard(s, com.danilo.fluxiptv.ui.moderna.rememberNow(vm, s, now)) { PlayerActivity.startStream(ctx, s, VirtualCat.RECENT) }
                     }
                 }
             }

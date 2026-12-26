@@ -207,6 +207,9 @@ object SportsBoard {
      * Se recuerdan mientras la app está abierta: al volver a Deportes salen al tiro, en vez de «sin canal»
      * hasta que la búsqueda termina otra vez; y una búsqueda que falla no borra lo que ya se sabía.
      */
+    /** El de toda la app: lo que encontró Deportes o Inicio lo usa también el reproductor (marcadores sobre el video) */
+    val channels = ChannelMemo()
+
     class ChannelMemo {
         private val map = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<ProgramHit>>>()
         /** [found]: lo que trajo una búsqueda; [starts]: la hora de cada partido. Lo vacío no reemplaza nada. */

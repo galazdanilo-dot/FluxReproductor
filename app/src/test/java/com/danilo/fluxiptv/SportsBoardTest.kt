@@ -54,7 +54,7 @@ class SportsBoardTest {
         assertEquals("Tus equipos", rows[0].title)
         // en su liga también aparece
         assertEquals(listOf("2", "1"), rows.first { it.key == "640" }.cards.map { it.game?.id })
-        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500/15.png", rows.first { it.key == "740" }.logo)
+        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500-dark/15.png", rows.first { it.key == "740" }.logo)
     }
 
     @Test fun hiddenLeagueGoneButMineStays() {

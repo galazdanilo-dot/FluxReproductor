@@ -225,6 +225,8 @@ private fun GuideRow(
     val progs by produceState<List<Program>?>(initialValue = vm.guideCached(epg), epg) {
         value = vm.guidePrograms(epg)
     }
+    // sin guía: los partidos que le tocan (ESPN Premium, TNT Sports)
+    val matches = com.danilo.fluxiptv.ui.moderna.rememberMatches(vm, s, start, end)
     val cell = RoundedCornerShape(10.dp)
     // solo se arman los programas cerca de lo que se ve (antes, las 14 h de cada fila: ~150 ms al entrar a la Guía
     // en la Mi Box). Cambia de a 30 min al desplazarse, así no se rearma la fila en cada cuadro del desplazamiento.
@@ -253,7 +255,7 @@ private fun GuideRow(
         // programas (se desplazan horizontalmente junto con la línea de tiempo)
         Box(Modifier.fillMaxHeight().horizontalScroll(hScroll)) {
             Box(Modifier.width(perMin * ((end - start) / 60_000f)).fillMaxHeight()) {
-                val list = progs
+                val list = progs?.ifEmpty { matches }
                 if (list == null || !ready) {
                     Box(Modifier.fillMaxSize().padding(1.dp).background(com.danilo.fluxiptv.ui.moderna.Neon.Panel, cell))
                 } else if (list.isEmpty()) {

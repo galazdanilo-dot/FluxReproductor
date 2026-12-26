@@ -80,6 +80,8 @@ object Leagues {
         val statusName: String = "",
         /** cuándo se consultó (ms): el minuto de la tarjeta avanza desde ahí hasta la próxima consulta */
         val at: Long = 0L,
+        /** id de cada equipo en su fuente («2688» en ESPN, «365:8541» en 365Scores): abre la página del equipo */
+        val homeId: String? = null, val awayId: String? = null,
     ) {
         val live get() = state == "in"
         val done get() = state == "post"
@@ -225,24 +227,24 @@ object Leagues {
 
     /** Logos de las ligas conocidas, por el número de liga del "uid" de ESPN (el marcador general no los trae) */
     private val logos = mapOf(
-        "640" to "https://a.espncdn.com/i/leaguelogos/soccer/500/86.png", // chi.1
-        "8312" to "https://a.espncdn.com/i/leaguelogos/soccer/500/2331.png", // chi.copa_chi
-        "783" to "https://a.espncdn.com/i/leaguelogos/soccer/500/58.png", // libertadores
-        "5454" to "https://a.espncdn.com/i/leaguelogos/soccer/500/1208.png", // sudamericana
-        "787" to "https://a.espncdn.com/i/leaguelogos/soccer/500/65.png", // eliminatorias
-        "3922" to "https://a.espncdn.com/i/leaguelogos/soccer/500/53.png", // amistosos
-        "745" to "https://a.espncdn.com/i/leaguelogos/soccer/500/1.png", // arg.1
-        "630" to "https://a.espncdn.com/i/leaguelogos/soccer/500/85.png", // bra.1
-        "760" to "https://a.espncdn.com/i/leaguelogos/soccer/500/22.png", // mex.1
-        "775" to "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png", // champions
-        "776" to "https://a.espncdn.com/i/leaguelogos/soccer/500/2310.png", // europa
-        "740" to "https://a.espncdn.com/i/leaguelogos/soccer/500/15.png", // esp.1
-        "700" to "https://a.espncdn.com/i/leaguelogos/soccer/500/23.png", // eng.1
-        "730" to "https://a.espncdn.com/i/leaguelogos/soccer/500/12.png", // ita.1
-        "720" to "https://a.espncdn.com/i/leaguelogos/soccer/500/10.png", // ger.1
-        "710" to "https://a.espncdn.com/i/leaguelogos/soccer/500/9.png", // fra.1
-        "770" to "https://a.espncdn.com/i/leaguelogos/soccer/500/19.png", // usa.1
-        "606" to "https://a.espncdn.com/i/leaguelogos/soccer/500/4.png", // mundial
+        "640" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/86.png", // chi.1
+        "8312" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/2331.png", // chi.copa_chi
+        "783" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/58.png", // libertadores
+        "5454" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/1208.png", // sudamericana
+        "787" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/65.png", // eliminatorias
+        "3922" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/53.png", // amistosos
+        "745" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/1.png", // arg.1
+        "630" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/85.png", // bra.1
+        "760" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/22.png", // mex.1
+        "775" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/2.png", // champions
+        "776" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/2310.png", // europa
+        "740" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/15.png", // esp.1
+        "700" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/23.png", // eng.1
+        "730" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/12.png", // ita.1
+        "720" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/10.png", // ger.1
+        "710" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/9.png", // fra.1
+        "770" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/19.png", // usa.1
+        "606" to "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/4.png", // mundial
         "46" to "https://a.espncdn.com/i/teamlogos/leagues/500/nba.png",
         "28" to "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png",
     )
@@ -494,10 +496,50 @@ object Leagues {
                 }.orEmpty().filter { it.isNotBlank() },
                 type?.optString("name").orEmpty(),
                 System.currentTimeMillis(),
+                team(home, "id"), team(away, "id"),
             )
         }
         return out
     }
+
+    /**
+     * El calendario de un equipo: los mismos partidos de [parse], pero ESPN los escribe distinto (el marcador es un
+     * objeto, el escudo una lista y la liga va aparte). Sin hora confirmada, el estado queda «STATUS_TBD».
+     */
+    internal fun parseSchedule(body: String): List<Game> {
+        val root = JSONObject(body)
+        val events = root.optJSONArray("events") ?: return emptyList()
+        for (i in 0 until events.length()) {
+            val e = events.optJSONObject(i) ?: continue
+            val comp = e.optJSONArray("competitions")?.optJSONObject(0) ?: continue
+            e.optJSONObject("league")?.let { l ->
+                e.put("uid", "~l:" + l.optString("id"))
+                comp.put("altGameNote", l.optString("name"))
+            }
+            if (!e.optBoolean("timeValid", true)) comp.optJSONObject("status")?.optJSONObject("type")?.put("name", "STATUS_TBD")
+            val cs = comp.optJSONArray("competitors") ?: continue
+            for (j in 0 until cs.length()) {
+                val c = cs.optJSONObject(j) ?: continue
+                c.optJSONObject("score")?.let { c.put("score", it.optString("displayValue")) }
+                c.optJSONObject("team")?.let { t -> t.optJSONArray("logos")?.optJSONObject(0)?.optString("href")?.let { t.put("logo", it) } }
+            }
+        }
+        return parse(root.toString())
+    }
+
+    /** Los partidos de una liga en un mes («202612»), en un solo pedido (~200 KB). Solo fútbol: el mes de la NBA pesa 4 MB */
+    internal suspend fun month(id: String, month: String): List<Game> {
+        val key = "$id|$month"
+        synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < cacheAge(it.second) }?.let { return it.second } }
+        val body = fetch("https://site.web.api.espn.com/apis/site/v2/sports/soccer/$id/scoreboard?dates=$month&limit=200&lang=es&region=cl", key)
+        val list = body?.let { withContext(Dispatchers.Default) { runCatching { parse(it) }.getOrNull() } }
+            ?: return synchronized(cache) { cache[key]?.second.orEmpty() }
+        synchronized(cache) { cache[key] = System.currentTimeMillis() to list }
+        return list
+    }
+
+    /** NBA y NFL entre [from] y [to], por día (los mismos pedidos de Deportes) */
+    internal suspend fun byDay(id: String, sport: String, from: Long, to: Long) = espnGames(League(id, "", sport), from, to)
 
     private val nbcRx = Regex("^(NBC|NBCSN|Peacock)$", RegexOption.IGNORE_CASE)
 

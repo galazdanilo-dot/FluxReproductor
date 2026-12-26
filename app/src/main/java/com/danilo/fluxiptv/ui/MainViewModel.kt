@@ -388,7 +388,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Sube cuando llegan partidos nuevos de la página: la agenda abierta se vuelve a armar */
     val webAgendaVersion = MutableStateFlow(0)
     /** Canales que Deportes encontró en las otras listas (ver SportsBoard.ChannelMemo) */
-    val sportsChannels = com.danilo.fluxiptv.data.SportsBoard.ChannelMemo()
+    val sportsChannels = com.danilo.fluxiptv.data.SportsBoard.channels
 
     /**
      * Hora de la guía de cada lista: se compara con los partidos de la página y FotMob (hora real) y,
@@ -709,6 +709,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val nowPlaying = MutableStateFlow<Map<String, Program>>(emptyMap())
     /** Partidos de hoy y mañana de los equipos favoritos */
     val teamMatches = MutableStateFlow<List<com.danilo.fluxiptv.data.AgendaItem>>(emptyList())
+    /** Los partidos por canal, para los que no traen guía (ver MatchGuide) */
+    val matchIndex = MutableStateFlow(com.danilo.fluxiptv.data.MatchGuide.EMPTY)
     val focusedChannel = MutableStateFlow<Stream?>(null)
     val focusedSchedule: StateFlow<List<Program>> = focusedChannel
         .debounce(350)
@@ -1177,6 +1179,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadNowPlaying() {
         val p = active.value ?: return
+        try { matchIndex.value = com.danilo.fluxiptv.data.MatchGuide.index(getApplication()) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
         try {
             nowPlaying.value = repo.epg.nowPlaying(p.id, System.currentTimeMillis()).associateBy { it.channelEpgId }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e

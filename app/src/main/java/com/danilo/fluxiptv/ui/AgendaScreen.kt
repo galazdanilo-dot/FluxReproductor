@@ -39,6 +39,10 @@ private val eventTimeRx = Regex("\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?\\s*[-|,·
 internal fun channelName(name: String): String =
     Variants.base(tidyChannel(name).replace(eventTimeRx, " ")).split(' ').joinToString(" ") { w -> if (w.uppercase() in INITIALS) w.uppercase() else w.lowercase().replaceFirstChar { it.uppercase() } }.ifBlank { name }
 
+/** Como [channelName], pero un canal-evento lleva el partido en el nombre y al lado del partido no dice nada nuevo */
+internal fun matchChannelName(name: String): String = if (eventNameRx.containsMatchIn(name)) "Canal del evento" else channelName(name)
+private val eventNameRx = Regex("(?i)\\s(vs?\\.?|@)\\s")
+
 private val INITIALS = setOf("ESPN", "TNT", "TUDN", "TVN", "HBO", "DAZN", "TV", "CDF", "CDO", "CHV", "UCV", "CNN", "BBC", "NBA", "NFL", "MLB", "UFC", "WWE", "TYC", "FCL",
     "CL", "AR", "MX", "PE", "CO", "UY", "US", "UK", "USA", "F1", "T13", "TVU", "NBC", "CBS", "ABC", "RCN", "VTV", "RTVE", "TVE", "LFP")
 

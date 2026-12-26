@@ -90,6 +90,8 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
     var day by remember { mutableStateOf(SportsDay.TODAY) }
     var rows by remember { mutableStateOf<List<SportsBoard.Row>?>(null) }
     var detail by remember { mutableStateOf<SportsBoard.Card?>(null) }
+    var league by remember { mutableStateOf<LeagueRef?>(null) }
+    var picker by remember { mutableStateOf(false) }
     val active by vm.active.collectAsState()
     val sync by vm.sync.collectAsState()
     val webVer by vm.webAgendaVersion.collectAsState()
@@ -231,6 +233,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                 Spacer(Modifier.width(8.dp))
             }
             Spacer(Modifier.weight(1f))
+            if (futbol) { Pill("Ligas y equipos", false) { picker = true }; Spacer(Modifier.width(8.dp)) }
             if (futbol) Pill(if (onlyMine) "Mis equipos ⌄" else "Todos los partidos ⌄", onlyMine) { SportsPrefs.setOnlyMine(ctx, !onlyMine) }
             if (day == SportsDay.TODAY) {
                 Spacer(Modifier.width(8.dp))
@@ -308,6 +311,7 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
                                     onLongClick = { detail = c },
                                 )
                             }
+                            if (com.danilo.fluxiptv.data.SportsPages.hasPage(r.key)) item(key = r.key + "|liga") { LeagueCard { league = LeagueRef(r.key, r.title) } }
                         }
                     }
                 }
@@ -315,6 +319,8 @@ fun SportsScreen(vm: MainViewModel, kind: com.danilo.fluxiptv.data.SportKind = c
         }
     }
     detail?.let { c -> MatchScreen(vm, c.item, c.game) { detail = null } }
+    league?.let { l -> LeagueScreen(vm, l) { league = null } }
+    if (picker) SportsPicker(vm) { picker = false }
 }
 
 /** Botón píldora de la barra de Deportes (lleno con el foco; celeste tenue si está elegido) */

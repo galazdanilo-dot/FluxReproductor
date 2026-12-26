@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.SportsSoccer
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,6 +109,10 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
     // elegir el canal a mano (Flux lo recuerda)
     var picking by remember { mutableStateOf(false) }
     val canPick = game != null && !game.done
+    // las páginas de los equipos y de la liga se abren encima de la ficha
+    var teamPage by remember { mutableStateOf<com.danilo.fluxiptv.data.SportsPages.TeamRef?>(null) }
+    var leaguePage by remember { mutableStateOf<LeagueRef?>(null) }
+    CloseOnSection(vm, onClose)
 
     // más canales: la guía de todas las listas (la misma búsqueda de las tarjetas)
     LaunchedEffect(game?.id) {
@@ -185,7 +191,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
             LaunchedEffect(top) { main = top }
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item(key = "head") { Header(vm, title, start, liveGame, detail, side) }
+                item(key = "head") { Header(vm, title, start, liveGame, detail, side, onTeam = { teamPage = it }, onLeague = { leaguePage = it }) }
                 item(key = "actions") {
                     FlowRow(Modifier.fillMaxWidth().padding(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -240,6 +246,7 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
                             Box(Modifier.padding(horizontal = side).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Neon.Panel)
                                 .border(1.dp, Neon.Line, RoundedCornerShape(16.dp)).padding(18.dp)) {
                                 when (cur) {
+                                    "Resumen" -> SummaryTab(d, game)
                                     "Estadísticas" -> StatsTab(d.stats)
                                     "Alineación" -> LineupTab(d, game)
                                     else -> TableTab(d)
@@ -251,6 +258,8 @@ fun MatchScreen(vm: MainViewModel, item: AgendaItem?, game: Leagues.Game?, onClo
             }
         }
     }
+    teamPage?.let { t -> TeamScreen(vm, t) { teamPage = null } }
+    leaguePage?.let { l -> LeagueScreen(vm, l) { leaguePage = null } }
 }
 
 @Composable
@@ -298,7 +307,10 @@ private fun ChannelLine(versions: List<ProgramHit>, play: (ProgramHit) -> Unit) 
 
 /** Cabecera: los colores de los dos equipos de lado a lado, que se pierden hacia abajo, y los escudos grandes */
 @Composable
-private fun Header(vm: MainViewModel, title: String, start: Long, game: Leagues.Game?, d: MatchDetail.Detail?, pad: androidx.compose.ui.unit.Dp) {
+private fun Header(vm: MainViewModel, title: String, start: Long, game: Leagues.Game?, d: MatchDetail.Detail?, pad: androidx.compose.ui.unit.Dp,
+                   onTeam: (com.danilo.fluxiptv.data.SportsPages.TeamRef) -> Unit, onLeague: (LeagueRef) -> Unit) {
+    val crests = com.danilo.fluxiptv.data.TeamCrests.index
+    val refs = remember(game?.id, crests) { game?.let { g -> com.danilo.fluxiptv.data.SportsPages.refOf(g, true) to com.danilo.fluxiptv.data.SportsPages.refOf(g, false) } }
     val sides = remember(title) { com.danilo.fluxiptv.data.Agenda.matchSides(title) }
     val home = game?.home?.first() ?: sides?.getOrNull(0)?.trim()
     val away = game?.away?.first() ?: sides?.getOrNull(1)?.trim()
@@ -316,7 +328,7 @@ private fun Header(vm: MainViewModel, title: String, start: Long, game: Leagues.
             }
             return@Row
         }
-        TeamSide(vm, home, game?.homeLogo ?: hc?.logo, d?.home, Modifier.weight(1f))
+        TeamSide(vm, home, game?.homeLogo ?: hc?.logo, d?.home, Modifier.weight(1f), refs?.first, onTeam)
         Column(Modifier.widthIn(min = 120.dp, max = 260.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Leagues.leagueLogo(game?.league)?.let { AsyncImage(model = it, contentDescription = null, modifier = Modifier.size(40.dp)) }
             game?.let { com.danilo.fluxiptv.data.SportsBoard.leagueName(it.league, it.leagueSlug) }?.takeIf { it.isNotBlank() }?.let {
@@ -337,15 +349,19 @@ private fun Header(vm: MainViewModel, title: String, start: Long, game: Leagues.
                 Text(hhmm(start), color = Color.White, fontSize = 48.sp, lineHeight = 56.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 Text(dayLabel(start), color = Color(0xCCFFFFFF), fontSize = 15.sp, lineHeight = 19.sp)
             }
+            game?.league?.takeIf { com.danilo.fluxiptv.data.SportsPages.hasPage(it) }?.let { k ->
+                Spacer(Modifier.height(8.dp))
+                Pill("Ver liga", false) { onLeague(LeagueRef(k, com.danilo.fluxiptv.data.SportsBoard.leagueName(k, game.leagueSlug))) }
+            }
         }
-        TeamSide(vm, away, game?.awayLogo ?: ac?.logo, d?.away, Modifier.weight(1f))
+        TeamSide(vm, away, game?.awayLogo ?: ac?.logo, d?.away, Modifier.weight(1f), refs?.second, onTeam)
     }
 }
 
 @Composable
-private fun TeamSide(vm: MainViewModel, name: String, logo: String?, side: MatchDetail.Side?, modifier: Modifier) {
-    val settings by vm.settings.collectAsState()
-    val following = remember(settings.myTeams, name) { MyTeam.matches("$name vs ·", MyTeam.parse(settings.myTeams)) }
+private fun TeamSide(vm: MainViewModel, name: String, logo: String?, side: MatchDetail.Side?, modifier: Modifier,
+                     ref: com.danilo.fluxiptv.data.SportsPages.TeamRef?, onTeam: (com.danilo.fluxiptv.data.SportsPages.TeamRef) -> Unit) {
+    val follow = rememberFollow(vm, name)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Crest(logo, name, 96.dp)
         Text(name, color = Color.White, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
@@ -359,10 +375,9 @@ private fun TeamSide(vm: MainViewModel, name: String, logo: String?, side: Match
             }
         }
         Spacer(Modifier.height(6.dp))
-        Pill(if (following) "✓ Siguiendo" else "Seguir", following) {
-            val list = settings.myTeams.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            val next = if (following) list.filterNot { MyTeam.norm(it) == MyTeam.norm(name) || MyTeam.matches("$name vs ·", MyTeam.parse(it)) } else list + name
-            vm.prefs.update { it.copy(myTeams = next.joinToString(", ")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ref != null) Pill("Ver equipo", false) { onTeam(ref) }
+            Pill(if (follow.on) "✓ Siguiendo" else "Seguir", follow.on) { follow.toggle() }
         }
     }
 }
@@ -373,6 +388,57 @@ private fun Modifier.focusRow(): Modifier {
     var f by remember { mutableStateOf(false) }
     return this.clip(RoundedCornerShape(6.dp)).background(if (f) Neon.Soft else Color.Transparent)
         .onFocusChanged { f = it.isFocused }.focusable()
+}
+
+/** Goles, tarjetas y cambios, minuto a minuto: el local a la izquierda y la visita a la derecha */
+@Composable
+private fun SummaryTab(d: MatchDetail.Detail, game: Leagues.Game?) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            Text(game?.home?.first() ?: "Local", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(84.dp))
+            Text(game?.away?.first() ?: "Visita", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        d.events.forEach { e ->
+            Row(Modifier.fillMaxWidth().focusRow().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { if (e.home) EventText(e, end = true) }
+                Text(e.minute, color = Neon.Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    maxLines = 1, softWrap = false, modifier = Modifier.width(84.dp))
+                Box(Modifier.weight(1f)) { if (!e.home) EventText(e, end = false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventText(e: MatchDetail.Event, end: Boolean) {
+    val goal = MatchDetail.isGoal(e.kind)
+    val icon: @Composable () -> Unit = {
+        when (e.kind) {
+            MatchDetail.EventKind.YELLOW, MatchDetail.EventKind.RED -> Box(Modifier.width(11.dp).height(15.dp).clip(RoundedCornerShape(2.dp))
+                .background(if (e.kind == MatchDetail.EventKind.RED) Color(0xFFFF4D4D) else Color(0xFFFFCC33)))
+            MatchDetail.EventKind.CHANGE -> androidx.compose.material3.Icon(Icons.Outlined.SwapVert, "Cambio", tint = Neon.IconDim, modifier = Modifier.size(18.dp))
+            else -> androidx.compose.material3.Icon(Icons.Outlined.SportsSoccer, "Gol", tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
+    val text: @Composable () -> Unit = {
+        Column(horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
+            Text(e.player + when (e.kind) { MatchDetail.EventKind.PENALTY -> " (penal)"; MatchDetail.EventKind.OWN_GOAL -> " (autogol)"; else -> "" },
+                color = if (e.kind == MatchDetail.EventKind.CHANGE) FluxColors.TextSoft else Color.White, fontSize = 15.sp, lineHeight = 19.sp,
+                fontWeight = if (goal) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            e.other?.let { Text(if (goal) "Pase de $it" else "Sale $it", color = FluxColors.TextDim, fontSize = 12.sp, lineHeight = 15.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+    val score: @Composable () -> Unit = {
+        e.score?.let { Text(it, color = Neon.OnCyan, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Neon.Cyan).padding(horizontal = 7.dp, vertical = 1.dp)) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        if (end) { score(); Box(Modifier.weight(1f, fill = false)) { text() }; icon() } else { icon(); Box(Modifier.weight(1f, fill = false)) { text() }; score() }
+    }
 }
 
 @Composable

@@ -22,10 +22,17 @@ object MatchDetail {
         val pos: Int, val team: String, val logo: String?, val pj: Int, val g: Int, val e: Int, val p: Int,
         val dg: Int, val pts: Int, val zone: Int?, val highlight: Boolean,
     )
+    enum class EventKind { GOAL, PENALTY, OWN_GOAL, YELLOW, RED, CHANGE }
+    /**
+     * Un gol, tarjeta o cambio. [home]: del local (un autogol va al equipo que lo recibe a favor); [other]: quien dio
+     * el pase o, en un cambio, quien sale; [score]: cómo quedó el partido tras el gol.
+     */
+    data class Event(val minute: String, val kind: EventKind, val home: Boolean, val player: String, val other: String?, val score: String?)
     /** [scoreHome]/[scoreAway]/[clock]: el marcador al momento de la consulta (la ficha lo refresca en vivo) */
     data class Detail(
         val home: Side, val away: Side, val stats: List<Stat>, val table: List<Row>, val tableName: String?,
         val scoreHome: String? = null, val scoreAway: String? = null, val clock: String? = null,
+        val events: List<Event> = emptyList(),
     )
 
     private val noSide = Side(null, emptyList(), null, emptyList())
@@ -76,8 +83,38 @@ object MatchDetail {
         fun score(id: String?) = objs(comps).firstOrNull { it.optJSONObject("team")?.optString("id") == id }?.optString("score")?.ifBlank { null }
         val status = d.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)?.optJSONObject("status")?.optJSONObject("type")
         return Detail(side(homeId), side(awayId), stats, table, group?.optString("header")?.ifBlank { null },
-            score(homeId), score(awayId), status?.optString("shortDetail")?.ifBlank { null })
+            score(homeId), score(awayId), status?.optString("shortDetail")?.ifBlank { null },
+            espnEvents(d, homeId))
     }
+
+    private fun espnEvents(d: JSONObject, homeId: String?): List<Event> = withScore(objs(d.optJSONArray("keyEvents")).mapNotNull { e ->
+        if (e.optBoolean("shootout")) return@mapNotNull null
+        val type = e.optJSONObject("type")?.optString("type").orEmpty()
+        val kind = when {
+            type.startsWith("own-goal") -> EventKind.OWN_GOAL
+            e.optBoolean("scoringPlay") -> if ("penalty" in type) EventKind.PENALTY else EventKind.GOAL
+            "red-card" in type -> EventKind.RED
+            type == "yellow-card" -> EventKind.YELLOW
+            type == "substitution" -> EventKind.CHANGE
+            else -> return@mapNotNull null
+        }
+        val who = objs(e.optJSONArray("participants")).mapNotNull { it.optJSONObject("athlete")?.optString("displayName")?.ifBlank { null } }
+        val team = e.optJSONObject("team")?.optString("id")
+        Event(e.optJSONObject("clock")?.optString("displayValue").orEmpty(), kind, team == homeId, who.firstOrNull() ?: return@mapNotNull null,
+            who.getOrNull(1)?.takeIf { kind == EventKind.GOAL || kind == EventKind.CHANGE }, null)
+    })
+
+    /** Cada gol con el marcador que dejó */
+    private fun withScore(list: List<Event>): List<Event> {
+        var h = 0; var a = 0
+        return list.map { e ->
+            if (!isGoal(e.kind)) return@map e
+            if (e.home) h++ else a++
+            e.copy(score = "$h–$a")
+        }
+    }
+
+    fun isGoal(k: EventKind) = k == EventKind.GOAL || k == EventKind.PENALTY || k == EventKind.OWN_GOAL
 
     /** ESPN usa «A» para el arquero y para el delantero: el primero de los titulares es el arquero */
     private fun espnLine(i: Int, ab: String): Char {
@@ -137,7 +174,35 @@ object MatchDetail {
         fun score(c: JSONObject?) = c?.optDouble("score", -1.0)?.takeIf { it >= 0 && (g?.optInt("statusGroup") ?: 0) >= 3 }?.toInt()?.toString()
         val clock = g?.optString("gameTimeDisplay")?.ifBlank { null } ?: g?.optString("shortStatusText")?.ifBlank { null }
         return Detail(side(homeC), side(awayC), statList, tableRows, st?.optString("displayName")?.ifBlank { null },
-            score(homeC), score(awayC), clock)
+            score(homeC), score(awayC), clock,
+            events365(g, members, homeId, score(homeC)?.toIntOrNull(), score(awayC)?.toIntOrNull()))
+    }
+
+    private fun events365(g: JSONObject?, members: Map<Long, JSONObject>, homeId: Int?, sh: Int?, sa: Int?): List<Event> {
+        fun name(id: Long) = members[id]?.optString("name")?.ifBlank { null }
+        val list = objs(g?.optJSONArray("events")).mapNotNull { e ->
+            val t = e.optJSONObject("eventType")
+            val name = t?.optString("name").orEmpty().lowercase(); val sub = t?.optString("subTypeName").orEmpty().lowercase()
+            val kind = when {
+                t?.optInt("id") == 1 -> when {
+                    "autogol" in sub || "contra" in sub || "propia" in sub -> EventKind.OWN_GOAL
+                    "penal" in sub -> EventKind.PENALTY
+                    else -> EventKind.GOAL
+                }
+                "roja" in name || "segunda" in name -> EventKind.RED
+                "amarilla" in name -> EventKind.YELLOW
+                t?.optInt("id") == 1000 -> EventKind.CHANGE
+                else -> return@mapNotNull null
+            }
+            val added = e.optInt("addedTime")
+            val other = e.optJSONArray("extraPlayers")?.takeIf { it.length() > 0 }?.let { name(it.optLong(0)) }
+            Event(e.optString("gameTimeDisplay") + if (added > 0) "+$added'" else "", kind, e.optInt("competitorId") == homeId,
+                name(e.optLong("playerId")) ?: return@mapNotNull null, other?.takeIf { kind == EventKind.GOAL || kind == EventKind.CHANGE }, null)
+        }
+        // de quién es un autogol según 365 no es seguro: manda el marcador
+        val flipped = list.map { if (it.kind == EventKind.OWN_GOAL) it.copy(home = !it.home) else it }
+        fun fits(l: List<Event>) = l.count { isGoal(it.kind) && it.home } == sh && l.count { isGoal(it.kind) && !it.home } == sa
+        return withScore(if (!fits(list) && fits(flipped)) flipped else list)
     }
 
     // ---------------------------------------------------------------- comunes
@@ -170,6 +235,7 @@ object MatchDetail {
 
     /** Las pestañas que tienen datos, en orden */
     fun tabsOf(d: Detail): List<String> = buildList {
+        if (d.events.isNotEmpty()) add("Resumen")
         if (d.stats.isNotEmpty()) add("Estadísticas")
         if (d.home.lineup.isNotEmpty() || d.away.lineup.isNotEmpty()) add("Alineación")
         if (d.table.isNotEmpty()) add("Tabla")
@@ -186,6 +252,7 @@ object MatchDetail {
             lineup = n.lineup.ifEmpty { o.lineup })
         return new.copy(home = side(old.home, new.home), away = side(old.away, new.away),
             stats = new.stats.ifEmpty { old.stats }, table = new.table.ifEmpty { old.table },
+            events = new.events.ifEmpty { old.events },
             tableName = if (new.table.isEmpty()) old.tableName else new.tableName)
     }
 

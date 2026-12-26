@@ -58,6 +58,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.outlined.Scoreboard
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.GridView
@@ -147,6 +148,7 @@ fun PlayerOverlay(a: PlayerActivity) {
                 }
                 if (item?.isLive == true) {
                     LiveChip(a)
+                    TvIconButton(onClick = { a.openScores() }) { Icon(Ic.Scoreboard, "Marcadores", tint = Color.White) }
                     TvIconButton(onClick = { a.openMultiView() }) { Icon(Icons.Default.GridView, "Multi-vista", tint = Color.White) }
                     TvIconButton(onClick = { a.zap(-1) }) { Icon(Icons.Default.KeyboardArrowUp, "Anterior", tint = Color.White) }
                     TvIconButton(onClick = { a.zap(+1) }) { Icon(Icons.Default.KeyboardArrowDown, "Siguiente", tint = Color.White) }
@@ -157,7 +159,7 @@ fun PlayerOverlay(a: PlayerActivity) {
 
         // ---- banner de canal (estilo TiviMate)
         val bannerItem = a.items.getOrNull(if (a.zapPreview >= 0) a.zapPreview else a.index)
-        AnimatedVisibility(a.showBanner && bannerItem?.isLive == true && !a.showList && !a.tsBarOpen && !a.quickOpen && !a.optionsOpen, enter = fadeIn(), exit = fadeOut(),
+        AnimatedVisibility(a.showBanner && bannerItem?.isLive == true && !a.showList && !a.tsBarOpen && !a.quickOpen && !a.optionsOpen && !a.scoresOpen, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)) {
             if (bannerItem != null) ChannelBanner(a, bannerItem)
         }
@@ -238,6 +240,7 @@ fun PlayerOverlay(a: PlayerActivity) {
 
         // ---- pausar TV en vivo
         if (a.tsBarOpen) TimeshiftBar(a, Modifier.align(Alignment.BottomCenter))
+        if (a.scoresOpen) ScoresStrip(a, Modifier.align(Alignment.BottomCenter))
         if (a.quickOpen) VodMenu(a, Modifier.align(Alignment.BottomCenter))
         if (a.seekTarget >= 0) VodSeekBar(a, Modifier.align(Alignment.BottomCenter))
 
@@ -385,6 +388,7 @@ private fun OptionsPanel(a: PlayerActivity) {
         }
         if (live) {
             PSection("En directo")
+            PRow("Marcadores de otros partidos", icon = Ic.Scoreboard) { a.closeOptions(); a.openScores() }
             PRow("Multi-vista", icon = Ic.GridView) { a.closeOptions(); a.openMultiView() }
             PRow("Pausar / retroceder el vivo", icon = Ic.PauseCircle) { a.closeOptions(); a.openTsBar(togglePause = !a.isPausedNow) }
             a.lastChannelName?.let { n -> PRow("Canal anterior", icon = Ic.Replay, value = n) { a.closeOptions(); a.lastChannel() } }
@@ -458,8 +462,10 @@ private fun CastPanel(a: PlayerActivity) {
 
 @Composable
 private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
-    val now = a.nowNext.firstOrNull()
-    val next = a.nowNext.getOrNull(1)
+    // en un canal sin guía el primero puede ser un partido que todavía no empieza
+    val t0 = System.currentTimeMillis()
+    val now = a.nowNext.firstOrNull { it.start <= t0 }
+    val next = a.nowNext.firstOrNull { it.start > t0 }
     val wide = com.danilo.fluxiptv.ui.isWide()
     // barra translúcida redondeada abajo: logo, nombre, «● EN DIRECTO», programa con su avance y lo que sigue
     Box(
@@ -527,7 +533,8 @@ private fun ChannelBanner(a: PlayerActivity, item: PlayItem) {
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
-                    Text("Sin guía de programación", color = ModernColors.TextDim, fontSize = 14.sp)
+                    Text(next?.let { "Próximo partido  ·  ${hhmm(it.start)}  ${it.title}" } ?: "Sin guía de programación", color = ModernColors.TextDim,
+                        fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 a.signalLevel?.let { lv ->
                     Spacer(Modifier.height(6.dp))
@@ -677,7 +684,7 @@ private fun ChannelListPanel(a: PlayerActivity) {
                 modifier = Modifier.padding(14.dp))
             LazyColumn(state = chState, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(a.listStreams, key = { i, s -> s.streamId + "#" + i }) { i, s ->
-                    val prog = s.epgId?.let { id -> a.nowPlayingMap[id] }
+                    val prog = remember(s.streamId, a.nowPlayingMap, a.matchIndex) { a.programOf(s) }
                     val isPlaying = s.streamId == playingId
                     FocusBox(
                         onClick = { a.playFromList(s) },

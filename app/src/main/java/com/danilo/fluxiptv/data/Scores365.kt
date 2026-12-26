@@ -20,7 +20,7 @@ object Scores365 {
     private val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
 
     /** Partidos chilenos del día (de cualquier estado), como partidos de las tarjetas, con id "365:…" */
-    fun parse(json: String): List<Leagues.Game> {
+    fun parse(json: String, all: Boolean = false): List<Leagues.Game> {
         val root = JSONObject(json)
         val chileComps = HashSet<Int>()
         val compName = HashMap<Int, String>()
@@ -46,7 +46,8 @@ object Scores365 {
             val a = g.optJSONObject("awayCompetitor") ?: continue
             val chilean = g.optInt("competitionId") in chileComps ||
                 (h.optInt("countryId") == CHILE && a.optInt("countryId") == CHILE)
-            if (!chilean) continue
+            // [all]: el calendario de un equipo chileno también trae los de copas de afuera
+            if (!chilean && !all) continue
             val start = synchronized(iso) { runCatching { iso.parse(g.optString("startTime")) }.getOrNull() }?.time ?: continue
             val state = when (g.optInt("statusGroup")) { 3 -> "in"; 4 -> "post"; else -> "pre" }
             // aplazado o suspendido: sin marcador
@@ -63,6 +64,7 @@ object Scores365 {
                 scoreAway = if (scored) "${a.optDouble("score").toInt()}" else null,
                 homeLogo = logo(h), awayLogo = logo(a), homeColor = color(h), awayColor = color(a),
                 statusName = statusName(g.optInt("sportId"), state, short), at = System.currentTimeMillis(),
+                homeId = "365:${h.optInt("id")}", awayId = "365:${a.optInt("id")}",
             ).let { x -> val (lg, slug) = leagueOf(g.optInt("competitionId"), g.optInt("sportId")); x.copy(league = lg, leagueSlug = slug) }
         }
         return out

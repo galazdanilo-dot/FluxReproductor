@@ -1,0 +1,353 @@
+{
+ "header": {
+  "competitions": [
+   {
+    "competitors": [
+     {
+      "homeAway": "home",
+      "team": {
+       "id": "362",
+       "displayName": "Aston Villa"
+      },
+      "score": "2"
+     },
+     {
+      "homeAway": "away",
+      "team": {
+       "id": "357",
+       "displayName": "Leeds United"
+      },
+      "score": "0"
+     }
+    ]
+   }
+  ]
+ },
+ "keyEvents": [
+  {
+   "type": {
+    "id": "80",
+    "text": "Saque inicial",
+    "type": "kickoff"
+   },
+   "text": "Empieza primera parte.",
+   "clock": {
+    "value": 0.0,
+    "displayValue": ""
+   },
+   "scoringPlay": false
+  },
+  {
+   "type": {
+    "id": "70",
+    "text": "Gol",
+    "type": "goal"
+   },
+   "text": "¡Gooooool! Aston Villa 1, Leeds United 0. Nicolas Jackson (Aston Villa) remate con la izquierda desde el centro del área por bajo, junto al palo izquierdo. Asistencia de Johan Manzambi tras un contraataque.",
+   "clock": {
+    "value": 913.0,
+    "displayValue": "16'"
+   },
+   "scoringPlay": true,
+   "team": {
+    "id": "362",
+    "displayName": "Aston Villa"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "308524",
+      "displayName": "Nicolas Jackson"
+     }
+    },
+    {
+     "athlete": {
+      "id": "386992",
+      "displayName": "Johan Manzambi"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "94",
+    "text": "Tarjeta amarilla",
+    "type": "yellow-card"
+   },
+   "text": "Melvin Bard (Leeds United) ha visto tarjeta amarilla por juego peligroso.",
+   "clock": {
+    "value": 1337.0,
+    "displayValue": "23'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "357",
+    "displayName": "Leeds United"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "265923",
+      "displayName": "Melvin Bard"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "97",
+    "text": "Autogol",
+    "type": "own-goal"
+   },
+   "text": "Gol en propia puerta de Ilia Gruev, Leeds United. Aston Villa 2, Leeds United 0.",
+   "clock": {
+    "value": 1626.0,
+    "displayValue": "28'"
+   },
+   "scoringPlay": true,
+   "team": {
+    "id": "362",
+    "displayName": "Aston Villa"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "30116",
+      "displayName": "Ilia Gruev"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "94",
+    "text": "Tarjeta amarilla",
+    "type": "yellow-card"
+   },
+   "text": "Matty Cash (Aston Villa) ha visto tarjeta amarilla por juego peligroso.",
+   "clock": {
+    "value": 1830.0,
+    "displayValue": "31'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "362",
+    "displayName": "Aston Villa"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "234698",
+      "displayName": "Matty Cash"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "81",
+    "text": "Medio tiempo",
+    "type": "halftime"
+   },
+   "text": "Final primera parte, Aston Villa 2, Leeds United 0.",
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'+1'"
+   },
+   "scoringPlay": false
+  },
+  {
+   "type": {
+    "id": "82",
+    "text": "Inicio del segundo tiempo",
+    "type": "start-2nd-half"
+   },
+   "text": "Empieza segunda parte Aston Villa 2, Leeds United 0.",
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'"
+   },
+   "scoringPlay": false
+  },
+  {
+   "type": {
+    "id": "94",
+    "text": "Tarjeta amarilla",
+    "type": "yellow-card"
+   },
+   "text": "Boubacar Kamara (Aston Villa) ha visto tarjeta amarilla por juego peligroso.",
+   "clock": {
+    "value": 3536.0,
+    "displayValue": "59'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "362",
+    "displayName": "Aston Villa"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "250936",
+      "displayName": "Boubacar Kamara"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "76",
+    "text": "Sustitución",
+    "type": "substitution"
+   },
+   "text": "Cambio en Leeds United, entra al campo Noah Okafor sustituyendo a Ilia Gruev.",
+   "clock": {
+    "value": 3687.0,
+    "displayValue": "62'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "357",
+    "displayName": "Leeds United"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "270641",
+      "displayName": "Noah Okafor"
+     }
+    },
+    {
+     "athlete": {
+      "id": "30116",
+      "displayName": "Ilia Gruev"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "76",
+    "text": "Sustitución",
+    "type": "substitution"
+   },
+   "text": "Cambio en Leeds United, entra al campo Daniel James sustituyendo a Melvin Bard.",
+   "clock": {
+    "value": 3694.0,
+    "displayValue": "62'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "357",
+    "displayName": "Leeds United"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "203072",
+      "displayName": "Daniel James"
+     }
+    },
+    {
+     "athlete": {
+      "id": "265923",
+      "displayName": "Melvin Bard"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "76",
+    "text": "Sustitución",
+    "type": "substitution"
+   },
+   "text": "Cambio en Aston Villa, entra al campo Aaron Wan-Bissaka sustituyendo a Matty Cash.",
+   "clock": {
+    "value": 3941.0,
+    "displayValue": "66'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "362",
+    "displayName": "Aston Villa"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "250945",
+      "displayName": "Aaron Wan-Bissaka"
+     }
+    },
+    {
+     "athlete": {
+      "id": "234698",
+      "displayName": "Matty Cash"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "76",
+    "text": "Sustitución",
+    "type": "substitution"
+   },
+   "text": "Cambio en Aston Villa, entra al campo Ibrahim Mbaye sustituyendo a Emiliano Buendía.",
+   "clock": {
+    "value": 3959.0,
+    "displayValue": "66'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "362",
+    "displayName": "Aston Villa"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "388522",
+      "displayName": "Ibrahim Mbaye"
+     }
+    },
+    {
+     "athlete": {
+      "id": "214375",
+      "displayName": "Emiliano Buendía"
+     }
+    }
+   ]
+  },
+  {
+   "type": {
+    "id": "76",
+    "text": "Sustitución",
+    "type": "substitution"
+   },
+   "text": "Lukas Nmecha (Leeds United) Sustitución en el 74'",
+   "clock": {
+    "value": 4427.0,
+    "displayValue": "74'"
+   },
+   "scoringPlay": false,
+   "team": {
+    "id": "357",
+    "displayName": "Leeds United"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "id": "258956",
+      "displayName": "Lukas Nmecha"
+     }
+    },
+    {
+     "athlete": {
+      "id": "194801",
+      "displayName": "Harry Wilson"
+     }
+    }
+   ]
+  }
+ ]
+}

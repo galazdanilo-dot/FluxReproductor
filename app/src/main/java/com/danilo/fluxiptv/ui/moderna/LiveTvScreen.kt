@@ -167,7 +167,7 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
             onFocusProgram = if (wide) ({ s, p -> chosen.value = s.streamId to p }) else null)
         else ChannelList(streams, favIds, now, play, onFav = { menu = it }, modifier = m, onFocus = if (wide) focus else null,
             scan = scan?.takeIf { it.catId == selected },
-            row = if (columns) { s, nav -> LiveRow(s, s.streamId in favIds, s.epgId?.let { now[it] }, nav, { play(s) }, { menu = s }) { focus(s) } } else null)
+            row = if (columns) { s, nav -> LiveRow(s, s.streamId in favIds, rememberNow(vm, s, now), nav, { play(s) }, { menu = s }) { focus(s) } } else null)
     }
 
     // al cambiar de categoría, la cabecera no se queda con un canal que ya no está en la lista
@@ -253,6 +253,39 @@ fun LiveTvScreen(vm: MainViewModel, guide: Boolean) {
     }
 }
 
+/** Los partidos del canal [s] entre [from] y [to], para los que no traen guía */
+@Composable
+internal fun rememberMatches(vm: MainViewModel, s: Stream, from: Long, to: Long): List<Program> {
+    val index by vm.matchIndex.collectAsState()
+    val cats by vm.live.categories.collectAsState()
+    return remember(index, cats, s.streamId, s.name, from, to) {
+        index.programs(s.name, cats.firstOrNull { it.categoryId == s.categoryId }?.name.orEmpty(), from, to)
+    }
+}
+
+/** Lo que da ahora el canal: su guía o, si no trae, el partido que le toca */
+@Composable
+internal fun rememberNow(vm: MainViewModel, s: Stream, now: Map<String, Program>): Program? {
+    s.epgId?.let { now[it] }?.let { return it }
+    val t = remember(now) { System.currentTimeMillis() }
+    return rememberMatches(vm, s, t, t + 1).firstOrNull()
+}
+
+/** La guía del canal; si ya se buscó y no trae, los partidos de las próximas 18 horas */
+@Composable
+private fun rememberSchedule(vm: MainViewModel, ch: Stream, guide: List<Program>, searched: Boolean): List<Program> {
+    val from = remember(ch.streamId, guide) { System.currentTimeMillis() }
+    val matches = rememberMatches(vm, ch, from, from + 18 * 3_600_000L)
+    return if (guide.isEmpty() && searched) matches else guide
+}
+
+/** true cuando la guía del canal ya se buscó (llega un momento después que el canal) */
+@Composable
+private fun rememberSearched(ch: Stream): Boolean {
+    val searched by produceState(ch.epgId == null, ch.streamId) { value = ch.epgId == null; if (!value) { kotlinx.coroutines.delay(900); value = true } }
+    return searched
+}
+
 /** Canal enfocado; se lee aquí para que sólo esta parte se redibuje al recorrer la lista */
 @Composable
 private fun rememberShownChannel(vm: MainViewModel, first: Stream?): Stream? {
@@ -313,11 +346,11 @@ private fun ChannelSide(vm: MainViewModel, first: Stream?, preview: Boolean, mod
         if (ch == null) return@Column
         val parts = remember(ch.name) { channelParts(ch.name) }
         // la guía llega un momento después que el canal: la del canal anterior no se muestra
-        val schedule = all.filter { it.channelEpgId == ch.epgId }
+        // «sin guía» solo cuando ya se buscó
+        val searched = rememberSearched(ch)
+        val schedule = rememberSchedule(vm, ch, all.filter { it.channelEpgId == ch.epgId }, searched)
         val (cur, _) = LiveTv.nowNext(schedule, ch.epgId?.let { now[it] }, t)
         val later = LiveTv.later(schedule, cur, t, 5)
-        // «sin guía» solo cuando ya se buscó
-        val searched by produceState(ch.epgId == null, ch.streamId) { value = ch.epgId == null; if (!value) { kotlinx.coroutines.delay(900); value = true } }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(parts.title, color = if (cur == null) Color.White else Neon.Cyan, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold,
@@ -334,7 +367,7 @@ private fun ChannelSide(vm: MainViewModel, first: Stream?, preview: Boolean, mod
                     Side("${hhmm(cur.start)} a ${hhmm(cur.stop)} · ${minutesLeft(cur.stop)}", Modifier.padding(top = 6.dp))
                 }
                 cur.desc?.takeIf { it.isNotBlank() }?.let { Side(it.trim(), Modifier.padding(top = 8.dp), lines = 3) }
-            } else if (searched) Side("Sin guía de programación", Modifier.padding(top = 4.dp))
+            } else if (searched) Side(if (later.isEmpty()) "Sin guía de programación" else "Sin guía: solo sus partidos", Modifier.padding(top = 4.dp))
             if (later.isNotEmpty()) {
                 Text("A continuación", color = Neon.Cyan, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
                     modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
@@ -386,7 +419,7 @@ private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, m
     chosen: androidx.compose.runtime.State<Pair<String, Program?>?>? = null,
 ) {
     val ch = rememberShownChannel(vm, first)
-    val schedule by vm.focusedSchedule.collectAsState()
+    val all by vm.focusedSchedule.collectAsState()
     val now by vm.nowPlaying.collectAsState()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         // vista previa chica a la izquierda (o el logo, si la vista previa está apagada)
@@ -405,6 +438,7 @@ private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, m
                 return@Column
             }
             val t = System.currentTimeMillis()
+            val schedule = rememberSchedule(vm, ch, all.filter { it.channelEpgId == ch.epgId }, rememberSearched(ch))
             val (cur, next) = LiveTv.nowNext(schedule, ch.epgId?.let { now[it] }, t)
             val p = chosen?.let { c -> c.value?.takeIf { it.first == ch.streamId }?.second ?: cur }
             if (p != null) { ChosenProgram(ch, p, t); return@Column }
@@ -435,7 +469,8 @@ private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, m
                         }
                     }
                 }
-            } else Text("Sin guía de programación", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 15.sp)
+            } else Text(next?.let { "Próximo partido: ${hhmm(it.start)}  ${it.title}" } ?: "Sin guía de programación", color = ModernColors.TextDim,
+                fontFamily = ModernFonts.Inter, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -444,8 +479,9 @@ private fun ChannelHeader(vm: MainViewModel, first: Stream?, preview: Boolean, m
 @Composable
 private fun ChannelCard(vm: MainViewModel, first: Stream?, modifier: Modifier) {
     val ch = rememberShownChannel(vm, first) ?: return
-    val schedule by vm.focusedSchedule.collectAsState()
+    val all by vm.focusedSchedule.collectAsState()
     val now by vm.nowPlaying.collectAsState()
+    val schedule = rememberSchedule(vm, ch, all.filter { it.channelEpgId == ch.epgId }, rememberSearched(ch))
     val t = System.currentTimeMillis()
     val (cur, next) = LiveTv.nowNext(schedule, ch.epgId?.let { now[it] }, t)
     Row(
@@ -469,7 +505,7 @@ private fun ChannelCard(vm: MainViewModel, first: Stream?, modifier: Modifier) {
                     Spacer(Modifier.width(8.dp))
                     Text(minutesLeft(cur.stop).replaceFirstChar { it.uppercase() }, color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 11.sp)
                 }
-            } else Text("Sin guía de programación", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 13.sp)
+            } else if (next == null) Text("Sin guía de programación", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 13.sp)
             next?.let {
                 Text("A continuación ${hhmm(it.start)} ${it.title}", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter,
                     fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
