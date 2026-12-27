@@ -2,6 +2,7 @@
 
 package com.danilo.fluxiptv.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +82,8 @@ fun HomeScreen(vm: MainViewModel) {
     val trendSeries = trend.second
     val newSeries by vm.crossNewSeries.collectAsState()
     val newEps by vm.newEpisodes.collectAsState()
+    val forYouAll by vm.forYou.collectAsState()
+    var contMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<MainViewModel.ContinueItem?>(null) }
     val todayMatches by produceState(HomeMemo.today.takeIf { HomeMemo.pid == active?.id }.orEmpty(), active?.id, sync.epgRunning) {
         // primero se quitan los que ya terminaron (si no, los de la tarde ocupaban la fila y los de la noche no salían)
         // se rehace cada 20 min para que entren los que van empezando. Primero se deja dibujar Inicio (la
@@ -119,6 +122,9 @@ fun HomeScreen(vm: MainViewModel) {
     val forYou by produceState<List<com.danilo.fluxiptv.data.Stream>>(emptyList(), active?.id, movieFavs, seriesFavs, progressMap.size) {
         val pid = active?.id ?: return@produceState
         kotlinx.coroutines.delay(1_500)
+        // con TMDB la fila sale de todas las listas ([MainViewModel.forYou]); esta, solo de la activa, queda de respaldo
+        if (vm.settings.value.tmdbKey.isNotBlank()) kotlinx.coroutines.delay(40_000)
+        if (vm.forYou.value.isNotEmpty()) { value = emptyList(); return@produceState }
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             try {
                 val M = com.danilo.fluxiptv.data.Kind.MOVIE; val S = com.danilo.fluxiptv.data.Kind.SERIES
@@ -274,7 +280,7 @@ fun HomeScreen(vm: MainViewModel) {
         if (heroKey == null) heroImg = null
         else if (heroMeta?.first == heroKey) heroImg = heroImage(heroInfo?.backdrop ?: heroInfo?.poster ?: panelCont?.info?.logo ?: heroTitle?.second?.sources?.get(0)?.logo)
     }
-    val heroStream by produceState<Stream?>(null, panelCont?.progress?.key) { value = null; value = panelCont?.let { vm.titleOf(it) } }
+    val heroStream by produceState<Stream?>(null, panelCont?.progress?.key, panelCont?.progress?.playlistId) { value = null; value = panelCont?.let { vm.titleOf(it) } }
     // OK en una tarjeta de partido: la ficha (escudos, todos los canales, estadísticas, tabla), también en vivo
     var teamDetail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<com.danilo.fluxiptv.data.AgendaItem, com.danilo.fluxiptv.data.Leagues.Game?>?>(null) }
     teamDetail?.let { (m, g) -> com.danilo.fluxiptv.ui.moderna.MatchScreen(vm, m, g) { teamDetail = null } }
@@ -306,6 +312,18 @@ fun HomeScreen(vm: MainViewModel) {
         // ese póster ya no está (viste sus episodios nuevos): a la portada, no a la nada
         runCatching { heroFocus.requestFocus() }
     }
+    contMenu?.let { c ->
+        ContinueMenu(c, onClose = { contMenu = null }, onFile = {
+            contMenu = null
+            scope.launch { vm.titleOf(c)?.let { vm.homeReturn = "hero"; CrossCatalog.open(vm, it) } }
+        }) { watched ->
+            contMenu = null
+            val w = c.progress
+            vm.setWatched(listOf(MainViewModel.ToMark(w.playlistId, w.key, w.title, w.durationMs)), watched)
+            // la tarjeta se va: el control queda en la portada
+            scope.launch { kotlinx.coroutines.delay(600); runCatching { heroFocus.requestFocus() } }
+        }
+    }
     // la portada llega un poco después que el resto (canales recientes): si se estaba al principio, se
     // muestra (si no, quedaba arriba, fuera de la pantalla, y se veía "Tu equipo" primero)
     val hasHero = recents.isNotEmpty() || team.any { it.start - minute < 3 * 3_600_000L } || cont.isNotEmpty()
@@ -313,7 +331,7 @@ fun HomeScreen(vm: MainViewModel) {
     // principio, la lista vuelve arriba para mostrarlas (si no, quedaban fuera de la vista)
     // «Tu equipo» (el próximo partido llega ~10 s después: 6 s de espera + calendarios) también va arriba:
     // sin esto quedaba sobre «Visto recientemente», fuera de la vista (09/12/2026, Colo Colo–O'Higgins)
-    androidx.compose.runtime.LaunchedEffect(panelMatch != null, heroTitle != null, forYou.isNotEmpty(), trendMovies.isNotEmpty(), newSeries.isNotEmpty(), newEps.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
+    androidx.compose.runtime.LaunchedEffect(panelMatch != null, heroTitle != null, forYou.isNotEmpty() || forYouAll.isNotEmpty(), trendMovies.isNotEmpty(), newSeries.isNotEmpty(), newEps.isNotEmpty(), recents.isNotEmpty(), nextTeam != null, team.isNotEmpty()) {
         if (listState.firstVisibleItemIndex <= 2 && !listState.isScrollInProgress) listState.scrollToItem(0)
     }
     androidx.compose.runtime.LaunchedEffect(hasHero) {
@@ -385,7 +403,7 @@ fun HomeScreen(vm: MainViewModel) {
                             detail = detail?.let(com.danilo.fluxiptv.ui.moderna.HomePanel::shortEpisode), plot = null,
                             progress = if (w.durationMs > 0) w.positionMs.toFloat() / w.durationMs else null,
                             left = com.danilo.fluxiptv.ui.moderna.HomePanel.left(w.positionMs, w.durationMs)?.replaceFirstChar { it.uppercase() },
-                            action = "Continuar", actionModifier = Modifier.focusRequester(heroFocus), onAction = { resume(ctx, active?.id, panelCont) },
+                            action = "Continuar", actionModifier = Modifier.focusRequester(heroFocus), onAction = { resume(ctx, w.playlistId, panelCont) }, onLong = { contMenu = panelCont },
                             second = heroStream?.let { "Ver ficha" }, secondModifier = back("hero"),
                             onSecond = { heroStream?.let { vm.homeReturn = "hero"; CrossCatalog.open(vm, it) } }, modifier = hero,
                         )
@@ -498,8 +516,9 @@ fun HomeScreen(vm: MainViewModel) {
         }
         blocks["cont"] = {
             if (contRow.isNotEmpty()) item(key = "cont", contentType = "row") {
-                HomeRow("Continuar viendo", "películas y series") {
-                    items(contRow, key = { "c_" + it.progress.key }, contentType = { "cont" }) { c -> ContinueCard(c) { resume(ctx, active?.id, c) } }
+                HomeRow("Continuar viendo", note = "Mantén OK para más opciones") {
+                    items(contRow, key = { "c_${it.progress.playlistId}_" + it.progress.key }, contentType = { "cont" }) { c ->
+                        ContinueCard(c, onLong = { contMenu = c }) { resume(ctx, c.progress.playlistId, c) } }
                 }
             }
         }
@@ -636,7 +655,12 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
         blocks["parati"] = {
-            if (forYou.isNotEmpty()) item(key = "parati", contentType = "row") {
+            if (forYouAll.isNotEmpty()) item(key = "parati", contentType = "row") {
+                HomeRow("Para ti") {
+                    items(forYouAll.size, key = { "py_${it}_" + forYouAll[it].title }) { i -> val g = forYouAll[i]; val k = "py_$i"
+                        TitlePoster(vm, g, back(k)) { vm.homeReturn = k; CrossCatalog.openTitle(vm, g) } }
+                }
+            } else if (forYou.isNotEmpty()) item(key = "parati", contentType = "row") {
                 HomeRow("Para ti") {
                     items(forYou, key = { "py_" + it.kind + it.streamId }) { s -> val k = "py_${s.playlistId}_${s.streamId}"
                         val series = s.kind == com.danilo.fluxiptv.data.Kind.SERIES
@@ -687,14 +711,17 @@ private fun resume(ctx: android.content.Context, pid: Long?, c: MainViewModel.Co
 }
 
 @Composable
-private fun HomeRow(title: String, hint: String? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun HomeRow(title: String, hint: String? = null, note: String? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // mientras espera su turno, la fila mide apenas el margen + 2 dp: arma solo su primera tarjeta (para tener el alto)
     val ready = com.danilo.fluxiptv.ui.rememberStaggerReady()
     Column {
         // encabezado al estilo Flux 2: MAYÚSCULAS chicas en gris
-        Text(title.uppercase(), color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim,
-            fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            letterSpacing = 1.sp, modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
+        Row(Modifier.padding(start = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title.uppercase(), color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim,
+                fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 1.sp)
+            if (note != null) Text(note, color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim.copy(alpha = 0.7f),
+                fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+        }
         // padding vertical: deja espacio para que la tarjeta con foco crezca sin cortarse
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (LocalRowSpec.current ?: androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
@@ -720,10 +747,10 @@ private fun HomeRow(title: String, hint: String? = null, content: androidx.compo
 }
 
 @Composable
-private fun ContinueCard(c: MainViewModel.ContinueItem, onClick: () -> Unit) {
+private fun ContinueCard(c: MainViewModel.ContinueItem, onLong: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     val frac = if (c.progress.durationMs > 0) c.progress.positionMs.toFloat() / c.progress.durationMs else 0f
-    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(220.dp)) { _ ->
+    FocusBox(onClick = onClick, onLongClick = onLong, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(220.dp)) { _ ->
         Column(Modifier.padding(4.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).glass(shape)) {
                 Logo(c.info.logo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = c.progress.title)
@@ -736,6 +763,25 @@ private fun ContinueCard(c: MainViewModel.ContinueItem, onClick: () -> Unit) {
             }
             Text(name, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** Mantener OK en algo a medias: qué hacer con eso */
+@Composable
+private fun ContinueMenu(c: MainViewModel.ContinueItem, onClose: () -> Unit, onFile: () -> Unit, onMark: (watched: Boolean) -> Unit) {
+    val first = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        Column(Modifier.background(Color(0xF2101722), RoundedCornerShape(20.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val (t, d) = com.danilo.fluxiptv.player.PlayerLook.vodTitle(c.progress.title)
+            Text(VodName.of(t).title, color = Color.White, fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, fontWeight = FontWeight.Bold,
+                fontSize = 20.sp, lineHeight = 25.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            d?.let { Text(it, color = FluxColors.TextDim, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Spacer(Modifier.height(4.dp))
+            com.danilo.fluxiptv.ui.moderna.DetailButton("Quitar de Continuar viendo", modifier = Modifier.focusRequester(first)) { onMark(false) }
+            com.danilo.fluxiptv.ui.moderna.DetailButton("Marcar como visto") { onMark(true) }
+            com.danilo.fluxiptv.ui.moderna.DetailButton("Ver ficha") { onFile() }
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
     }
 }
 

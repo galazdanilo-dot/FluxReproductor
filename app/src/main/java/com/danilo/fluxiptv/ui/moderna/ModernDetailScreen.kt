@@ -147,17 +147,38 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
     val wide = isWide()
     val meta by produceState(Tmdb.cached(s.name, series), s.name) { value = vm.meta(s.name, series) }
     val favIds by (if (series) vm.series else vm.movies).favIds.collectAsState()
-    val progress by remember(s.playlistId) { vm.progressOf(s.playlistId) }.collectAsState(emptyMap())
+    val own by remember(s.playlistId) { vm.progressOf(s.playlistId) }.collectAsState(emptyMap())
+    val shared by vm.shared.collectAsState()
     val seriesUi by vm.seriesUi.collectAsState()
     val ready = (seriesUi as? SeriesUi.Ready)?.takeIf { series }
     val seasons = ready?.info?.seasons.orEmpty()
+    val show = remember(s.name, meta) { yearName(s.name, meta?.year) }
+    // los otros nombres del título («Dexter: Resurrection»): con ellos se juntan el avance y las versiones
+    var linked by remember { mutableStateOf(0) }
+    LaunchedEffect(s.name, meta?.tmdbId) {
+        val id = meta?.tmdbId ?: return@LaunchedEffect
+        if (com.danilo.fluxiptv.ui.SharedProgress.Alias.link(series, s.name, Tmdb.names(ctx, id, series))) linked++
+    }
+    // los episodios, por dónde vas en cualquier lista
+    val progress = remember(own, shared, seasons, show, linked) {
+        if (!series || shared === com.danilo.fluxiptv.ui.SharedProgress.EMPTY) own
+        else {
+            val m = HashMap(own)
+            for (e in seasons.values.flatten()) {
+                val k = "ep:${e.id}"
+                val f = shared.last(s.playlistId, k, com.danilo.fluxiptv.ui.SharedProgress.episode(show, e.season, e.number), com.danilo.fluxiptv.ui.SharedProgress.durationMs(e.duration))?.frac
+                if (f == null) m.remove(k) else m[k] = f
+            }
+            m
+        }
+    }
     val next = remember(seasons, progress) { DetailModel.nextEpisode(seasons, progress) }
     val playFocus = remember { FocusRequester() }
     // el mismo título en otras listas. Película: «Reproducir» usa la elegida (al llegar, la que se abrió).
     // Serie: elegir otra versión la abre desde esa lista (temporadas y episodios son de cada lista)
     var chosen by remember(s) { mutableStateOf(s) }
     // por nombre limpio: al cambiar de versión de una serie la fila no se vacía ni parpadea
-    val versions by produceState(listOf(s), com.danilo.fluxiptv.ui.matchKey(s.name), s.kind, CrossCatalog.yearOf(s.name)) {
+    val versions by produceState(listOf(s), com.danilo.fluxiptv.ui.matchKey(s.name), s.kind, CrossCatalog.yearOf(s.name), linked) {
         // si el nombre no dice el año vale el de la ficha: «Moana» de 2026 no es la de 2016
         val year = if (CrossCatalog.yearOf(s.name) != null) null
             else kotlinx.coroutines.withTimeoutOrNull(4_000) { vm.meta(s.name, series) }?.year?.toIntOrNull()
@@ -172,7 +193,10 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
         else versions.filter { VodLang.rank(CrossCatalog.tagsOf(it), lang) <= 1 || it == chosen }.sortedBy { VodLang.rank(CrossCatalog.tagsOf(it), lang) }
     }
     var picked by remember(s) { mutableStateOf(false) }
-    val chosenProgress by remember(chosen.playlistId) { vm.progressOf(chosen.playlistId) }.collectAsState(emptyMap())
+    val chosenFrac = remember(shared, chosen, meta, linked) {
+        shared.last(chosen.playlistId, "${chosen.kind}:${chosen.streamId}", com.danilo.fluxiptv.ui.SharedProgress.movie(yearName(chosen.name, meta?.year)),
+            (meta?.runtime ?: 0) * 60_000L)?.frac
+    }
     // película: parte en la versión de tu idioma, salvo que ya la vayas viendo o la hayas elegido tú
     LaunchedEffect(versions, lang) {
         if (series || picked || lang == null || vm.pickReturn != null || VodLang.rank(CrossCatalog.tagsOf(chosen), lang) == 0) return@LaunchedEffect
@@ -212,7 +236,27 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
             keys = eps.map { "ep:${it.id}" }, index = eps.indexOf(e).coerceAtLeast(0), logo = s.logo,
         )
     }
-    // más como esta: del mismo género, con la lógica de «Para ti» (sin pedir nada a internet)
+    fun markEpisodes(l: List<XtreamApi.Episode>, watched: Boolean) {
+        vm.setWatched(l.map { MainViewModel.ToMark(s.playlistId, "ep:${it.id}", "${s.name} · T${it.season}E${it.number} ${epTitle(it)}".trim(),
+            com.danilo.fluxiptv.ui.SharedProgress.durationMs(it.duration)) }, watched)
+        android.widget.Toast.makeText(ctx, when {
+            l.size > 1 -> if (watched) "Temporada marcada como vista" else "Temporada marcada como no vista"
+            watched -> "Marcado como visto"
+            else -> "Marcado como no visto"
+        }, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    // la saga de esta película, con las que tienes en alguna lista
+    val saga by produceState<Pair<String, List<Pair<Tmdb.SagaPart, com.danilo.fluxiptv.ui.TitleGroup?>>>?>(null, meta?.tmdbId) {
+        val id = meta?.tmdbId?.takeIf { !series } ?: return@produceState
+        value = Tmdb.saga(id)?.let { g -> runCatching { g.name to CrossCatalog.sagaIn(vm, g) }.getOrNull() }
+    }
+    // más como esta, en todas las listas: lo que TMDB recomienda a quien vio esta
+    val alike by produceState<List<com.danilo.fluxiptv.ui.TitleGroup>?>(null, meta?.tmdbId) {
+        val id = meta?.tmdbId ?: return@produceState
+        val mine = com.danilo.fluxiptv.ui.matchKey(s.name)
+        value = runCatching { CrossCatalog.having(vm, s.kind, Tmdb.alike(id, series).filter { t -> t.names.none { com.danilo.fluxiptv.ui.matchKey(it) == mine } }, 20) }.getOrDefault(emptyList())
+    }
+    // sin TMDB (o si no trae nada): del mismo género, con la lógica de «Para ti» (sin pedir nada a internet)
     val similar by produceState(emptyList<Stream>(), s.streamId) {
         value = runCatching {
             val all = vm.repo.library.liteOfKind(s.playlistId, s.kind)
@@ -255,7 +299,7 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 },
             ) {
                 val label = if (series) DetailModel.seriesLabel(next, next?.let { progress["ep:${it.id}"] })
-                else DetailModel.movieLabel(chosenProgress["${chosen.kind}:${chosen.streamId}"])
+                else DetailModel.movieLabel(chosenFrac)
                 DetailButton(label, primary = true, modifier = Modifier.focusRequester(playFocus)) {
                     if (!series) PlayerActivity.startStream(ctx, chosen, chosen.categoryId) else next?.let { playEpisode(it) }
                 }
@@ -266,6 +310,9 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 }
                 val fav = s.streamId in favIds
                 DetailButton(if (fav) "★  Favorito" else "☆  Favorito") { vm.toggleFavorite(s) { } }
+                if (!series) DetailButton(if (chosenFrac == null) "Marcar vista" else if (chosenFrac == 1f) "✓  Vista" else "Marcar vista") {
+                    vm.setWatched(listOf(MainViewModel.ToMark(chosen.playlistId, "${chosen.kind}:${chosen.streamId}", yearName(chosen.name, meta?.year), (meta?.runtime ?: 0) * 60_000L)), chosenFrac != 1f)
+                }
             }
             if (versions.size > 1) {
                 Header("Versiones")
@@ -291,6 +338,17 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                     }
                 }
             }
+            saga?.let { (name, parts) ->
+                Header("Saga · $name")
+                LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 6.dp)) {
+                    items(parts.size, key = { it }) { i ->
+                        val (p, g) = parts[i]
+                        val here = g != null && g.sources.any { v -> versions.any { it.playlistId == v.playlistId && it.streamId == v.streamId } } &&
+                            CrossCatalog.sameYear(p.title.year, meta?.year?.toIntOrNull())
+                        SagaPoster(vm, p, g, here) { vm.openFromDetail(it) }
+                    }
+                }
+            }
             if (series) {
                 Spacer(Modifier.height(26.dp))
                 when (val u = seriesUi) {
@@ -300,6 +358,11 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                     else {
                         LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 4.dp)) {
                             items(seasons.keys.sorted()) { n -> Pill("Temporada $n", n == current) { season = n } }
+                            item(key = "mark") {
+                                val all = seasons[current].orEmpty()
+                                val done = all.isNotEmpty() && all.all { progress["ep:${it.id}"] == 1f }
+                                Pill(if (done) "✓ Vista" else "Marcar vista", false) { season = current; markEpisodes(all, !done) }
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         val eps = seasons[current].orEmpty()
@@ -310,9 +373,11 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                             items(eps, key = { it.id }) { e ->
                                 EpisodeCard(e, epTitle(e), e.image ?: epMeta?.get(e.number)?.still ?: meta?.backdrop ?: s.logo,
                                     progress["ep:${e.id}"], wide,
-                                    fresh = com.danilo.fluxiptv.data.NewEpisodes.code(e.season, e.number) > vm.freshAfter) { playEpisode(e) }
+                                    fresh = com.danilo.fluxiptv.data.NewEpisodes.code(e.season, e.number) > vm.freshAfter,
+                                    onLong = { markEpisodes(listOf(e), progress["ep:${e.id}"] != 1f) }) { playEpisode(e) }
                             }
                         }
+                        Text("Mantén OK en un episodio para marcarlo como visto o no visto", color = ModernColors.TextDim, fontFamily = ModernFonts.Inter, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                 }
             }
@@ -320,7 +385,7 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                 Header("Reparto")
                 // OK en una foto: lo que tienes de esa persona. Sin ficha de TMDB no se elige nada y el control pasa de
                 // largo; si es lo último de la pantalla, toma el foco para poder verlo
-                val last = similar.isEmpty() && cast.none { it.id != null }
+                val last = similar.isEmpty() && alike.isNullOrEmpty() && cast.none { it.id != null }
                 var on by remember { mutableStateOf(false) }
                 Row(
                     Modifier.fillMaxWidth().then(if (last) Modifier.onFocusChanged { on = it.isFocused }.focusable() else Modifier)
@@ -328,11 +393,17 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) { cast.take(8).forEach { p -> CastFace(p, bright = on, onClick = p.id?.let { { person = p } }) } }
             }
-            if (similar.isNotEmpty()) {
+            alike?.takeIf { it.isNotEmpty() }?.let { l ->
+                Header("Más como esta")
+                LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 8.dp)) {
+                    items(l.size, key = { it }) { i -> com.danilo.fluxiptv.ui.TitlePoster(vm, l[i]) { vm.openFromDetail(l[i]) } }
+                }
+            }
+            if (alike.isNullOrEmpty() && similar.isNotEmpty() && (alike != null || meta?.tmdbId == null)) {
                 Header("Más como esta")
                 LazyRow(Modifier.bleed(Bleed), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = Bleed, vertical = 8.dp)) {
                     items(similar, key = { it.streamId }) { m ->
-                        PosterCard(m, m.streamId in favIds, progress["${m.kind}:${m.streamId}"],
+                        PosterCard(m, m.streamId in favIds, own["${m.kind}:${m.streamId}"],
                             onOpen = { if (series) vm.openSeries(it) else vm.openMovie(it) }, onFav = { vm.toggleFavorite(it) { } },
                             modifier = Modifier.width(posterW()))
                     }
@@ -342,6 +413,10 @@ fun ModernDetailScreen(vm: MainViewModel, s: Stream) {
         }
     }
 }
+
+/** El nombre con su año si la lista no lo dice: así «Moana» de 2026 no hereda lo visto de la de 2016 */
+internal fun yearName(name: String, year: String?): String =
+    if (CrossCatalog.yearOf(name) != null || year?.toIntOrNull() == null) name else "$name ($year)"
 
 /** Lo que las filas se salen por los lados para que la tarjeta con foco no se corte */
 private val Bleed = 16.dp
@@ -389,11 +464,11 @@ private fun Header(t: String) = Text(t.uppercase(), color = ModernColors.TextDim
 
 /** Botón en píldora: con el foco se pinta blanco con texto oscuro */
 @Composable
-internal fun DetailButton(text: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun DetailButton(text: String, primary: Boolean = false, modifier: Modifier = Modifier, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     // en el celular no hay foco: el botón principal va siempre blanco
     val solid = primary && !isWide()
-    FocusBox(onClick = onClick, shape = shape, modifier = modifier) { focused ->
+    FocusBox(onClick = onClick, onLongClick = onLong, shape = shape, modifier = modifier) { focused ->
         val f = focused || solid
         Text(
             text, color = if (f) ModernColors.OnFocused else Color.White, fontFamily = ModernFonts.Inter,
@@ -441,10 +516,10 @@ private fun VersionCard(vm: MainViewModel, v: Stream, list: String, selected: Bo
 }
 
 @Composable
-private fun EpisodeCard(e: XtreamApi.Episode, title: String, image: String?, progress: Float?, wide: Boolean, fresh: Boolean, onClick: () -> Unit) {
+private fun EpisodeCard(e: XtreamApi.Episode, title: String, image: String?, progress: Float?, wide: Boolean, fresh: Boolean, onLong: () -> Unit, onClick: () -> Unit) {
     val w = if (wide) 260.dp else 210.dp
     val shape = RoundedCornerShape(14.dp)
-    FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(w)) { f ->
+    FocusBox(onClick = onClick, onLongClick = onLong, shape = shape, scaleOnFocus = 1.05f, modifier = Modifier.width(w)) { f ->
         Column {
             Box(Modifier.fillMaxWidth().height(w * 9 / 16).clip(shape).background(ModernColors.Surface)) {
                 Logo(image, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

@@ -28,6 +28,7 @@ class FluxApp : Application(), ImageLoaderFactory {
         com.danilo.fluxiptv.ui.Themes.apply(prefs.current.theme)
         com.danilo.fluxiptv.ui.MatchLang.load(this)
         com.danilo.fluxiptv.ui.VodLang.load(this)
+        com.danilo.fluxiptv.ui.SharedProgress.Alias.load(this)
         com.danilo.fluxiptv.ui.Perf.apply(this, prefs.current.performance)
         // equipos modestos (Mi Box 3): una sola vez se apaga la vista previa de la lista, que usa un
         // segundo decodificador y una segunda conexión (lo que más pega canales y pone lenta la lista)

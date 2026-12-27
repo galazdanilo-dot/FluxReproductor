@@ -23,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -172,6 +173,24 @@ object CrossCatalog {
         }
     }
 
+    /** Títulos de TMDB que están en alguna lista, en su orden */
+    suspend fun having(vm: MainViewModel, kind: String, t: List<Tmdb.Trend>, max: Int): List<TitleGroup> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
+        inLists(vm, kind, t.map { it.names }, max) { i, s -> sameYear(yearOf(s.name), t[i].year) }
+    }
+
+    /** Cada película de la saga con las versiones que tienes (null = no está en ninguna lista) */
+    suspend fun sagaIn(vm: MainViewModel, saga: Tmdb.Saga): List<Pair<Tmdb.SagaPart, TitleGroup?>> = withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
+        val at = ArrayList<Int>()
+        val found = inLists(vm, Kind.MOVIE, saga.parts.map { it.title.names }, 60, at) { i, s -> sameYear(yearOf(s.name), saga.parts[i].title.year) }
+        saga.parts.mapIndexed { i, p -> p to at.indexOf(i).takeIf { it >= 0 }?.let { found[it] } }
+    }
+
+    /** Películas de una lista con ese nombre limpio (para marcar lo visto en otra) */
+    suspend fun moviesNamed(vm: MainViewModel, pid: Long, keys: Collection<String>): List<Stream> {
+        val idx = indexOf(vm, pid, Kind.MOVIE)
+        return keys.flatMap { idx[it].orEmpty() }.distinct().chunked(500).flatMap { vm.repo.library.listByIds(pid, Kind.MOVIE, it) }
+    }
+
     // "lista:tipo:categoría" → idioma que dice el nombre de la categoría («PELICULAS SUBTITULADAS»)
     private val catLangs = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val catsRead = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -232,7 +251,7 @@ object CrossCatalog {
     internal fun fresh(l: List<Stream>, used: MutableSet<String>): List<Stream> = l.filter { used.add("${it.playlistId}:${it.streamId}") }
 
     /** Los títulos (cada uno con sus nombres posibles) que están en alguna lista, en el mismo orden; hasta [max] */
-    private suspend fun inLists(vm: MainViewModel, kind: String, titles: List<List<String>>, max: Int = 30, keep: (Int, Stream) -> Boolean = { _, _ -> true }): List<TitleGroup> {
+    private suspend fun inLists(vm: MainViewModel, kind: String, titles: List<List<String>>, max: Int = 30, at: MutableList<Int>? = null, keep: (Int, Stream) -> Boolean = { _, _ -> true }): List<TitleGroup> {
         if (titles.isEmpty()) return emptyList()
         val pls = lists(vm)
         val order = pls.withIndex().associate { (i, p) -> p.id to i }
@@ -247,7 +266,7 @@ object CrossCatalog {
                 if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(pid, kind, ids)
             }.filter { visible(vm, it) && keep(i, it) }.let { fresh(it, used) }
             if (streams.isEmpty()) continue
-            out += TitleGroup(kind, names.first(), sortSources(streams, order))
+            out += TitleGroup(kind, names.first(), sortSources(streams, order)); at?.add(i)
             if (out.size >= max) break
         }
         return out
@@ -294,10 +313,13 @@ object CrossCatalog {
         val key = matchKey(s.name)
         readCategories(vm, s.kind)
         if (key.isEmpty()) return@withContext listOf(s)
+        // también con su otro nombre: «Dexter: Resurrection»
+        val keys = SharedProgress.Alias.of((if (s.kind == Kind.SERIES) "e|" else "m|") + key).map { it.substring(2) }
         val pls = lists(vm)
         val order = pls.withIndex().associate { (i, p) -> p.id to i }
         val found = pls.flatMap { p ->
-            val ids = indexOf(vm, p.id, s.kind)[key].orEmpty()
+            val idx = indexOf(vm, p.id, s.kind)
+            val ids = keys.flatMap { idx[it].orEmpty() }.distinct()
             if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(p.id, s.kind, ids)
         }.filter { visible(vm, it) }
         orderVersions(sameWork(found, yearOf(s.name) ?: year), s, order, ::knownQuality)
@@ -374,6 +396,11 @@ fun TitlePoster(vm: MainViewModel, g: TitleGroup, modifier: Modifier = Modifier,
     val series = g.kind == Kind.SERIES
     val meta by produceState(Tmdb.cached(s.name, series), s.name) { value = vm.meta(s.name, series) }
     val shape = RoundedCornerShape(14.dp)
+    // vista o a medias, en cualquiera de las listas
+    val shared by vm.shared.collectAsState()
+    val seen = remember(shared, g) {
+        if (series) null else g.sources.firstNotNullOfOrNull { v -> shared.last(v.playlistId, "${v.kind}:${v.streamId}", SharedProgress.movie(v.name))?.frac }
+    }
     // la mejor resolución entre sus versiones: la ya conocida al tiro; al posarse en el póster se lee del archivo
     var quality by remember(g) { mutableStateOf(g.sources.fold(null as String?) { acc, v -> betterQuality(acc, knownQuality(v)) }) }
     FocusBox(onClick = onClick, shape = shape, scaleOnFocus = 1.05f, modifier = modifier.width(120.dp)) { focused ->
@@ -397,6 +424,8 @@ fun TitlePoster(vm: MainViewModel, g: TitleGroup, modifier: Modifier = Modifier,
                     modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
                         .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
                 )
+                if (seen == 1f) WatchedBadge(Modifier.align(Alignment.TopStart).padding(5.dp))
+                else if (seen != null) WatchBar(seen, Modifier.align(Alignment.BottomStart))
             }
             Spacer(Modifier.height(4.dp))
             Text(meta?.title ?: remember(g.title) { VodName.of(g.title).title }, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

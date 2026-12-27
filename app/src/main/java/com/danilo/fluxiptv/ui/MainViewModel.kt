@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -185,17 +186,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    val continueWatching: StateFlow<List<ContinueItem>> = combine(active, store.profileFlow, store.changes) { p, _, _ -> p }.flatMapLatest { p ->
-        if (p == null) flowOf(emptyList()) else repo.progress.observeRecent(p.id).map { list ->
-            list.mapNotNull { wp ->
-                if (store.unscoped(wp.key) == null) return@mapNotNull null   // es de otro perfil
-                val info = store.resume(p.id, wp.key) ?: return@mapNotNull null
-                if (store.parentalOn() && store.adultFilter() && store.isAdultName(wp.title)) return@mapNotNull null
-                // ocultar lo que ya está casi terminado
-                if (wp.durationMs > 0 && wp.positionMs > wp.durationMs * 0.9) null else ContinueItem(wp, info)
+    /** Por dónde vas en cada título, sumando todas las listas (ver [SharedProgress]) */
+    val shared: StateFlow<SharedProgress.View> = combine(repo.progress.observeAll(), store.profileFlow) { rows, _ -> rows }
+        // con un video abierto el avance se guarda a cada rato y nadie mira esto: se junta al salir
+        .conflate().map { rows ->
+            while (com.danilo.fluxiptv.data.Watching.screens.now) delay(400)
+            SharedProgress.view(rows) { store.unscoped(it) }
+        }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SharedProgress.EMPTY)
+
+    /** Películas de la lista activa que viste en otra: su avance */
+    private val sharedMovies = MutableStateFlow<Map<String, Float>>(emptyMap())
+
+    /** Lo que dejaste a medias en cualquier lista */
+    val continueWatching: StateFlow<List<ContinueItem>> = combine(shared, playlists, store.changes) { v, pl, _ ->
+        val mine = pl.orEmpty().mapTo(HashSet()) { it.id }
+        SharedProgress.unfinished(v).mapNotNull { r ->
+            if (r.pid !in mine) return@mapNotNull null
+            val info = store.resume(r.pid, r.wp.key) ?: return@mapNotNull null
+            if (store.parentalOn() && store.adultFilter() && store.isAdultName(r.wp.title)) null else ContinueItem(r.wp, info)
+        }.take(60)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Algo para marcar a mano: su lista, clave sin perfil, título guardado y duración (0 = no se sabe) */
+    data class ToMark(val pid: Long, val key: String, val title: String, val durMs: Long = 0)
+
+    /** Visto o no visto, a mano. No visto se guarda en cero (no se borra): así manda sobre las demás listas y equipos */
+    fun setWatched(l: List<ToMark>, watched: Boolean) {
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            for (m in l) {
+                val d = if (watched) m.durMs.coerceAtLeast(1) else 0
+                repo.progress.save(com.danilo.fluxiptv.data.WatchProgress(m.pid, store.scoped(m.key), m.title, d, d, now))
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
 
     /** Canales de deportes que están transmitiendo algo ahora (según la guía) */
     val sportsNow = MutableStateFlow<List<Pair<Stream, Program>>>(emptyList())
@@ -699,13 +724,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Avance de cada película/episodio (0..1); 1 = visto (llegó al 90 %, los créditos) */
     val progressFrac: StateFlow<Map<String, Float>> = combine(active, store.profileFlow) { p, _ -> p }.flatMapLatest { p ->
         if (p == null) flowOf(emptyList()) else repo.progress.observeFractions(p.id)
-    }.map { rows -> fractions(rows) }
+    }.map { rows -> fractions(rows) }.combine(sharedMovies) { own, other -> if (other.isEmpty()) own else own + other }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private fun fractions(rows: List<com.danilo.fluxiptv.data.KeyPos>): Map<String, Float> {
         val m = HashMap<String, Float>(rows.size * 2)
         for (r in rows) {
             val k = store.unscoped(r.key) ?: continue   // de otro perfil
+            if (r.positionMs <= 0) continue             // marcada como no vista
             val f = if (r.durationMs > 0) (r.positionMs.toFloat() / r.durationMs).coerceIn(0f, 1f) else 0.05f
             m[k] = if (f >= 0.9f) 1f else f
         }
@@ -831,7 +857,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             combine(active, continueWatching) { p, c -> p to c }
                 .debounce(3000)
                 .collect { (p, items) ->
-                    if (p != null) com.danilo.fluxiptv.data.TvHome.syncWatchNext(getApplication(), p.id, items.map {
+                    if (p != null) com.danilo.fluxiptv.data.TvHome.syncWatchNext(getApplication(), p.id, items.filter { it.progress.playlistId == p.id }.map {
                         com.danilo.fluxiptv.data.TvHome.Resume(it.progress.key, it.progress.title, it.info.logo,
                             it.progress.positionMs, it.progress.durationMs, it.progress.updatedAt)
                     })
@@ -1351,6 +1377,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** «Para ti» con todas las listas: lo que TMDB recomienda por lo último que viste y tus favoritas */
+    val forYou = MutableStateFlow<List<TitleGroup>>(emptyList())
+
+    /** Lo último que viste y tus favoritas: (¿serie?, nombre), hasta 10 */
+    private suspend fun tasteSeeds(v: SharedProgress.View): List<Pair<Boolean, String>> {
+        val seen = v.rows.filter { it.frac != null && it.id != null }.sortedByDescending { it.at }.map { r ->
+            if (r.key.startsWith("ep:")) true to com.danilo.fluxiptv.player.PlayerLook.vodTitle(r.wp.title).first else false to r.wp.title
+        }.distinctBy { it.first to matchKey(it.second) }.take(7)
+        val favs = playlists.value.orEmpty().flatMap { p ->
+            repo.library.favoritesOf(p.id, store.activeProfile).filter { it.kind != Kind.LIVE }.takeLast(4).groupBy { it.kind }
+                .flatMap { (k, l) -> repo.library.listByIds(p.id, k, l.map { it.streamId }) }
+        }.map { (it.kind == Kind.SERIES) to it.name }
+        return (seen + favs).distinctBy { it.first to matchKey(it.second) }.filter { !store.isAdultName(it.second) }.take(10)
+    }
+
+    private suspend fun loadForYou(v: SharedProgress.View, seeds: List<Pair<Boolean, String>>) {
+        val known = HashSet<String>()   // lo que ya viste o empezaste, y las favoritas
+        v.rows.filter { it.frac != null }.forEach { r -> r.id?.key?.split('|')?.let { known += it[0] + "|" + it[1] } }
+        seeds.forEach { (tv, n) -> known += (if (tv) "e|" else "m|") + matchKey(n) }
+        val lists = seeds.mapNotNull { (tv, n) -> meta(n, tv)?.tmdbId?.let { tv to com.danilo.fluxiptv.data.Tmdb.alike(it, tv) } }
+        fun pick(tv: Boolean) = com.danilo.fluxiptv.data.Taste.rank(lists.filter { it.first == tv }.map { it.second }) { t ->
+            t.names.none { (if (tv) "e|" else "m|") + matchKey(it) in known }
+        }
+        // la lista puede llamar «Dexter (Resurrection)» a la que ya ves: se mira también qué ficha le toca a cada una
+        suspend fun fresh(l: List<TitleGroup>, tv: Boolean) = l.filter { g ->
+            val t = g.sources.firstOrNull()?.let { meta(it.name, tv)?.title }
+            t == null || (if (tv) "e|" else "m|") + matchKey(t) !in known
+        }.take(20)
+        val m = fresh(CrossCatalog.having(this, Kind.MOVIE, pick(false), 24), false)
+        val s = fresh(CrossCatalog.having(this, Kind.SERIES, pick(true), 24), true)
+        forYou.value = (0 until maxOf(m.size, s.size)).flatMap { listOfNotNull(m.getOrNull(it), s.getOrNull(it)) }.take(30)
+        android.util.Log.i("FluxHome", "para ti: ${seeds.size} de base, ${m.size} películas y ${s.size} series")
+    }
+
+    init {
+        viewModelScope.launch {
+            combine(shared, playlists.filterNotNull(), settings.map { it.tmdbKey }.distinctUntilChanged(), store.changes) { v, pl, k, _ -> Triple(v, pl, k) }
+                .debounce(9_000)
+                .map { (v, pl, k) -> Triple(v, pl.map { "${it.id}:${it.lastUpdated}" } + k, if (k.isBlank()) emptyList() else tasteSeeds(v)) }
+                .distinctUntilChanged { a, b -> a.second == b.second && a.third == b.third }
+                .collectLatest { (v, _, seeds) ->
+                    while (com.danilo.fluxiptv.data.Watching.screens.now) delay(10_000)
+                    if (seeds.isEmpty()) forYou.value = emptyList()
+                    else try { loadForYou(v, seeds) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+                }
+        }
+        viewModelScope.launch {
+            combine(shared, active) { v, p -> v to p?.id }.debounce(1_500).collectLatest { (v, pid) ->
+                val other = v.rows.filter { it.pid != pid && it.id != null && it.key.startsWith("movie:") }
+                if (pid == null || other.isEmpty()) { sharedMovies.value = emptyMap(); return@collectLatest }
+                sharedMovies.value = try {
+                    kotlinx.coroutines.withContext(com.danilo.fluxiptv.data.BgWork.dispatcher) {
+                        CrossCatalog.moviesNamed(this@MainViewModel, pid, other.mapTo(HashSet()) { it.id!!.key.substring(2) }).mapNotNull { s ->
+                            val k = "movie:${s.streamId}"
+                            v.last(pid, k, SharedProgress.movie(s.name))?.takeIf { it.pid != pid }?.frac?.let { k to it }
+                        }.toMap()
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ episodios nuevos
     /** Las series que sigues que sumaron episodios: la serie y cuántos */
     val newEpisodes = MutableStateFlow<List<Pair<Stream, Int>>>(emptyList())
@@ -1376,7 +1464,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun followedSeries(): List<Stream> {
         val out = ArrayList<Stream>()
         val recent = System.currentTimeMillis() - 60 * 86_400_000L
-        val watched = repo.progress.everything().filter { it.updatedAt > recent && store.unscoped(it.key)?.startsWith("ep:") == true }
+        val watched = repo.progress.everything().filter { it.updatedAt > recent && it.positionMs > 0 && store.unscoped(it.key)?.startsWith("ep:") == true }
             .sortedByDescending { it.updatedAt }.map { it.playlistId to com.danilo.fluxiptv.player.PlayerLook.vodTitle(it.title).first }.distinct().take(20)
         for ((pid, name) in watched) repo.library.byName(pid, Kind.SERIES, name)?.let { out += it }
         for (p in playlists.value.orEmpty()) {

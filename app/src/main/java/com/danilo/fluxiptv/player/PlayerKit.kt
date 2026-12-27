@@ -68,6 +68,11 @@ object PlayerLook {
         return show to listOfNotNull("Temporada $season", "Episodio $number", name).joinToString(" · ")
     }
 
+    /** «Harry Potter · T1E2 …» -> (serie, temporada, número); null si no es un episodio */
+    fun episodeOf(raw: String): Triple<String, Int, Int>? = EPISODE.find(raw.trim())?.let { m ->
+        Triple(m.groupValues[1], m.groupValues[2].toIntOrNull() ?: return null, m.groupValues[3].toIntOrNull() ?: return null)
+    }
+
     /** Lista maestra: a cuál de las listas (nombre, servidor) pertenece la dirección de un episodio */
     fun sourceByUrl(url: String?, lists: List<Pair<String, String>>): String? = url?.let { u ->
         lists.firstOrNull { (_, server) -> server.isNotBlank() && u.startsWith(server.trimEnd('/') + "/") }?.first

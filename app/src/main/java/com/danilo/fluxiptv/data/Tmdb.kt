@@ -2,6 +2,8 @@ package com.danilo.fluxiptv.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -63,13 +65,13 @@ object Tmdb {
         if (cacheKey in misses) return@withContext null
         // caché en disco: no repetir búsquedas entre sesiones
         val sp = ctx.getSharedPreferences("tmdb", Context.MODE_PRIVATE)
-        sp.getString(cacheKey, null)?.let { j -> parseCached(j)?.let { mem[cacheKey] = it; return@withContext it } }
+        sp.getString(cacheKey, null)?.takeUnless { stale(it, rawName) }?.let { j -> parseCached(j)?.let { mem[cacheKey] = it; return@withContext it } }
         try {
             val (name, year) = cleanName(rawName)
             val type = if (series) "tv" else "movie"
             val yearParam = if (year == null) "" else if (series) "&first_air_date_year=$year" else "&year=$year"
             val search = get(apiKey, "search/$type?query=${URLEncoder.encode(name, "UTF-8")}&language=es-ES$yearParam")
-            val first = search.optJSONArray("results")?.optJSONObject(0)
+            val first = search.optJSONArray("results")?.let { best(it, name, series) }
                 ?: run { misses += cacheKey; return@withContext null }
             val id = first.getLong("id")
             val d = get(apiKey, "$type/$id?language=es-ES&append_to_response=videos,credits&include_video_language=es,en")
@@ -103,6 +105,23 @@ object Tmdb {
             null
         }
     }
+
+    /** El resultado que se llama igual; si ninguno, el primero. «Dexter» no es «Dexter: Resurrección», aunque hoy sea más popular */
+    internal fun best(results: org.json.JSONArray, name: String, series: Boolean): JSONObject? {
+        val k = com.danilo.fluxiptv.ui.matchKey(name)
+        val all = (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+        return all.firstOrNull { o ->
+            k.isNotEmpty() && (com.danilo.fluxiptv.ui.matchKey(o.optString(if (series) "name" else "title")) == k ||
+                com.danilo.fluxiptv.ui.matchKey(o.optString(if (series) "original_name" else "original_title")) == k)
+        } ?: all.firstOrNull()
+    }
+
+    /** Guardada antes de [best] y con un título más largo que el de la lista: pudo ser la secuela, se pide de nuevo */
+    internal fun stale(cached: String, rawName: String): Boolean = try {
+        val o = JSONObject(cached)
+        val k = com.danilo.fluxiptv.ui.matchKey(cleanName(rawName).first)
+        o.optInt("v") < 2 && k.isNotEmpty() && com.danilo.fluxiptv.ui.matchKey(o.optString("t")).startsWith("$k ")
+    } catch (_: Exception) { false }
 
     /** Un título de las tendencias: su nombre en español y el original, y el año (hay varias películas con el mismo nombre) */
     data class Trend(val names: List<String>, val year: Int?) {
@@ -345,6 +364,85 @@ object Tmdb {
         } catch (_: Exception) { emptyList() }
     }
 
+    /** Una película de la saga: sus nombres y año, cuándo se estrenó y su póster */
+    data class SagaPart(val title: Trend, val date: String, val poster: String?)
+    data class Saga(val name: String, val parts: List<SagaPart>)
+
+    /** Las ya estrenadas hasta [today] («2026-12-27»), en el orden en que salieron */
+    fun parseSaga(json: String, today: String): Saga? {
+        val o = JSONObject(json)
+        val arr = o.optJSONArray("parts") ?: return null
+        val parts = (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { p ->
+            val date = p.optString("release_date")
+            val names = listOf(p.optString("title"), p.optString("original_title")).filter { it.isNotBlank() }.distinct()
+            if (date.isBlank() || date > today || names.isEmpty()) null
+            else SagaPart(Trend(names, date.take(4).toIntOrNull()), date, p.optString("poster_path").takeIf { it.isNotBlank() && it != "null" }?.let { IMG + "w342" + it })
+        }.sortedBy { it.date }
+        return if (parts.size < 2) null else Saga(o.optString("name").removeSuffix(" - Colección").removePrefix("Colección ").trim(), parts)
+    }
+
+    private val sagaMem = ConcurrentHashMap<Long, java.util.Optional<Saga>>()
+
+    /** La saga de una película; null si no es de ninguna */
+    suspend fun saga(movie: Long): Saga? = withContext(Dispatchers.IO) {
+        sagaMem[movie]?.let { return@withContext it.orElse(null) }
+        if (key.isBlank()) return@withContext null
+        try {
+            val c = get(key, "movie/$movie?language=es-ES").optJSONObject("belongs_to_collection")?.optLong("id") ?: 0L
+            val s = if (c <= 0) null else parseSaga(get(key, "collection/$c?language=es-ES").toString(), dayFormat().format(java.util.Date()))
+            sagaMem[movie] = java.util.Optional.ofNullable(s)
+            s
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { null }
+    }
+
+    /** Resultados de un solo tipo (no traen media_type) */
+    fun parseTitles(json: String, series: Boolean): List<Trend> {
+        val res = JSONObject(json).optJSONArray("results") ?: return emptyList()
+        return (0 until res.length()).map { res.getJSONObject(it) }.mapNotNull { o ->
+            val names = listOf(o.optString(if (series) "name" else "title"), o.optString(if (series) "original_name" else "original_title")).filter { it.isNotBlank() }.distinct()
+            if (names.isEmpty()) null else Trend(names, o.optString(if (series) "first_air_date" else "release_date").take(4).toIntOrNull())
+        }
+    }
+
+    /** Cómo se llama en español y en su idioma; se guarda (no cambia) */
+    suspend fun names(ctx: Context, id: Long, series: Boolean): List<String> = withContext(Dispatchers.IO) {
+        val sp = ctx.getSharedPreferences("tmdb", Context.MODE_PRIVATE)
+        val type = if (series) "tv" else "movie"
+        sp.getString("names/$type/$id", null)?.let { return@withContext it.split('\n') }
+        if (key.isBlank()) return@withContext emptyList()
+        try {
+            val d = get(key, "$type/$id?language=es-ES")
+            listOf(d.optString(if (series) "name" else "title"), d.optString(if (series) "original_name" else "original_title")).filter { it.isNotBlank() }.distinct()
+                .also { l -> if (l.isNotEmpty()) sp.edit().putString("names/$type/$id", l.joinToString("\n")).apply() }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+    }
+
+    private val alikeMem = ConcurrentHashMap<String, List<Trend>>()
+
+    /** Las que TMDB recomienda a quien vio esa, la más parecida primero */
+    suspend fun alike(id: Long, series: Boolean): List<Trend> = withContext(Dispatchers.IO) {
+        val k = "${if (series) "tv" else "movie"}/$id"
+        alikeMem[k]?.let { return@withContext it }
+        if (key.isBlank()) return@withContext emptyList()
+        try { (1..2).flatMap { parseTitles(get(key, "$k/recommendations?language=es-ES&page=$it").toString(), series) }.distinct().also { alikeMem[k] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { emptyList() }
+    }
+
+    /** Lo que calza con los filtros, lo más votado primero ([VodFilter.query]); hasta 300 títulos. null = no se pudo consultar */
+    suspend fun discover(f: VodFilter): List<Trend>? = withContext(Dispatchers.IO) {
+        if (key.isBlank()) return@withContext null
+        try {
+            kotlinx.coroutines.coroutineScope {
+                val gate = kotlinx.coroutines.sync.Semaphore(4)
+                val q = f.query()
+                (1..15).map { p -> async { gate.withPermit { parseTitles(get(key, "$q&language=es-ES&page=$p").toString(), f.series) } } }.awaitAll().flatten().distinct()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { null }
+    }
+
     data class EpMeta(val name: String?, val overview: String?, val still: String?)
 
     private val tvIds = ConcurrentHashMap<String, Long>()
@@ -400,7 +498,7 @@ object Tmdb {
     private fun toCache(m: Meta): String = JSONObject().apply {
         put("t", m.title); put("y", m.year); put("o", m.overview); put("r", m.rating ?: 0.0)
         put("p", m.poster); put("b", m.backdrop); put("g", m.genres.joinToString("|")); put("c", m.cast.joinToString("|"))
-        put("k", m.trailerKey); put("rt", m.runtime ?: 0); put("id", m.tmdbId ?: 0L)
+        put("k", m.trailerKey); put("rt", m.runtime ?: 0); put("id", m.tmdbId ?: 0L); put("v", 2)
     }.toString()
 
     private fun parseCached(j: String): Meta? = try {

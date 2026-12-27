@@ -404,6 +404,11 @@ class PlayerActivity : ComponentActivity() {
     private var nextEpCancelled = false
     /** ya se saltó la intro de este episodio: el botón no vuelve (tras el salto se seguía dentro del tramo) */
     private var introSkipped = false
+    /** lo aprendido de la intro de esta serie, y los saltos de este episodio (ver [IntroLearn]) */
+    private var introKnown: List<IntroLearn.Obs> = emptyList()
+    private val introWatch = IntroLearn.Watch()
+    /** cuándo saltó Flux solo (a donde ibas): ese salto no enseña nada */
+    private var autoSeekAt = -60_000L
 
     // ---- aviso de partido (Mi equipo / recordatorios): sobre el video, porque la notificación no se ve
     internal var kickoff by mutableStateOf<com.danilo.fluxiptv.data.Reminder?>(null)
@@ -858,6 +863,9 @@ class PlayerActivity : ComponentActivity() {
         reconnectJob?.cancel()
         zapJob?.cancel(); zapPreview = -1
         nextEpCancelled = false; nextEpSec = -1; introVisible = false; introSkipped = false
+        introWatch.reset()
+        introKnown = if (item.isLive || item.stream != null) emptyList()
+            else PlayerLook.episodeOf(item.title)?.let { (show, s, _) -> IntroLearn.load(this, com.danilo.fluxiptv.ui.matchKey(show), s) }.orEmpty()
         externalSub = null; subsResults = null; subsMsg = null
         // subtítulos automáticos en español (películas y series): si ya se bajaron antes, se usan de una
         autoAudio = null; autoDownloaded = false
@@ -1261,6 +1269,11 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private val listener = object : Player.Listener {
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            if (reason != Player.DISCONTINUITY_REASON_SEEK || current?.isLive != false || current?.stream != null) return
+            val t = android.os.SystemClock.elapsedRealtime()
+            if (t - autoSeekAt > 1_000 && old.mediaItemIndex == new.mediaItemIndex) introWatch.seek(old.positionMs, new.positionMs, t)
+        }
         override fun onPlaybackStateChanged(state: Int) {
             when (state) {
                 Player.STATE_BUFFERING -> {
@@ -2186,14 +2199,34 @@ class PlayerActivity : ComponentActivity() {
     private fun maybeResume(item: PlayItem) {
         val key = item.progressKey ?: return
         lifecycleScope.launch {
-            val wp = app.repo.progress.get(playlist.id, key) ?: return@launch
+            val wp = lastSeen(item, key) ?: return@launch
+            if (current !== item) return@launch
             if (wp.positionMs > 30_000 && (wp.durationMs <= 0 || wp.positionMs < wp.durationMs * 0.95)) {
+                autoSeekAt = android.os.SystemClock.elapsedRealtime()
                 player?.seekTo(wp.positionMs)
                 status = "Continuando desde ${fmt(wp.positionMs)}"
                 delay(2500)
                 if (status?.startsWith("Continuando") == true) status = null
             }
         }
+    }
+
+    /**
+     * Por dónde ibas: aquí o en la versión de otra lista, lo último. Si fue en otra, antes de saltar se espera a saber
+     * cuánto dura esta: con otra duración no es lo mismo (episodios juntos, otra película que se llama igual).
+     */
+    private suspend fun lastSeen(item: PlayItem, key: String): WatchProgress? {
+        val bare = app.userStore.unscoped(key) ?: return app.repo.progress.get(playlist.id, key)
+        val view = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.danilo.fluxiptv.ui.SharedProgress.view(app.repo.progress.everything()) { app.userStore.unscoped(it) } }
+        val id = com.danilo.fluxiptv.ui.SharedProgress.idOf(bare, item.title)
+        val first = view.last(playlist.id, bare, id) ?: return null
+        if (first.pid == playlist.id && first.key == bare) return first.wp
+        repeat(40) {
+            if (current !== item) return null
+            if (vodDuration > 0) return view.last(playlist.id, bare, id, vodDuration)?.wp
+            delay(250)
+        }
+        return first.wp
     }
 
     internal fun saveProgress() {
@@ -2701,7 +2734,12 @@ class PlayerActivity : ComponentActivity() {
         val dur = p.duration
         val pos = p.currentPosition
         val knownDur = dur != C.TIME_UNSET && dur > 0
-        introVisible = !introSkipped && p.isPlaying && pos in 8_000..200_000 && (!knownDur || dur > 12 * 60_000)
+        introVisible = !introSkipped && p.isPlaying && IntroLearn.offered(introKnown, pos) && (!knownDur || dur > 12 * 60_000)
+        introWatch.settled(android.os.SystemClock.elapsedRealtime())?.let { o ->
+            introKnown = IntroLearn.add(introKnown, o)
+            PlayerLook.episodeOf(item!!.title)?.let { (show, s, _) -> IntroLearn.save(this, com.danilo.fluxiptv.ui.matchKey(show), s, introKnown) }
+            android.util.Log.i("FluxBuf", "intro aprendida: ${o.start / 1000} s -> ${o.end / 1000} s")
+        }
         nextEpSec = if (index < items.size - 1 && !nextEpCancelled && knownDur && dur - pos <= 25_000)
             ((dur - pos) / 1000).toInt().coerceAtLeast(0) else -1
     }
@@ -2730,7 +2768,7 @@ class PlayerActivity : ComponentActivity() {
 
     internal fun skipIntro() {
         val p = player ?: return
-        p.seekTo(p.currentPosition + 85_000)
+        p.seekTo(IntroLearn.target(introKnown, p.currentPosition).let { t -> if (vodDuration > 0) t.coerceAtMost(vodDuration - 1_000) else t })
         introSkipped = true
         introVisible = false
         status = "Intro saltada"

@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material.icons.filled.Star
 import kotlinx.coroutines.launch
@@ -186,6 +187,7 @@ internal fun matchKey(raw: String): String {
         c == '(' || c == '[' -> depth++
         c == ')' || c == ']' -> if (depth > 0) depth--
         depth > 0 -> {}
+        c in '\u0300'..'\u036f' -> {}   // tilde escrita aparte de su letra («ó» en dos caracteres)
         else -> { val l = foldChar(c); sb.append(if (l in 'a'..'z' || l in '0'..'9') l else ' ') }
     }
     return sb.split(' ').filter { w ->
@@ -454,7 +456,25 @@ fun VodBrowse(
     Column(Modifier.fillMaxSize().then(if (gridOn) Modifier.alpha(0f) else Modifier)
         .focusProperties { if (gridOn && !closingAll) enter = { FocusRequester.Cancel } }.focusGroup()) {
         // franja fina con los datos del póster enfocado (sin portada grande, al estilo Flux 2)
-        VodHeroArea(vm, focusState, firstLoadedState, isSeries, Modifier.fillMaxWidth().height(if (isWide()) 168.dp else 58.dp))
+        val filter = com.danilo.fluxiptv.ui.moderna.FilterState.of(isSeries)
+        // solo se llega subiendo desde los pósters: al entrar en la sección el control va al primer póster
+        var inside by remember { mutableStateOf(false) }
+        val filterFocus = remember { FocusRequester() }
+        var filterWas by remember { mutableStateOf(filter.open) }
+        // al cerrar el filtro, el control vuelve a su botón
+        androidx.compose.runtime.LaunchedEffect(filter.open) {
+            if (filterWas && !filter.open) { inside = true; repeat(3) { kotlinx.coroutines.delay(80); runCatching { filterFocus.requestFocus() } } }
+            filterWas = filter.open
+        }
+        Box(Modifier.fillMaxWidth()) {
+            VodHeroArea(vm, focusState, firstLoadedState, isSeries, Modifier.fillMaxWidth().height(if (isWide()) 168.dp else 58.dp))
+            // desde la primera fila, ↑ llega aquí
+            if (vm.settings.collectAsState().value.tmdbKey.isNotBlank()) Box(Modifier.align(if (isWide()) Alignment.BottomEnd else Alignment.CenterEnd).padding(end = if (isWide()) 40.dp else 70.dp, bottom = if (isWide()) 6.dp else 0.dp)
+                .focusRequester(filterFocus).onFocusChanged { if (it.hasFocus) inside = true }.focusProperties { canFocus = inside || filter.open }) {
+                com.danilo.fluxiptv.ui.moderna.Pill("Filtrar", filter.open) { filter.open = true }
+            }
+        }
+        if (filter.open) com.danilo.fluxiptv.ui.moderna.FilterScreen(vm, filter)
         // la lista aparece con Tendencias y Recién agregados ya puestas (ver topRows)
         if (topRows == null) Column {
             repeat(2) {
@@ -463,7 +483,7 @@ fun VodBrowse(
         }
         if (topRows != null) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoVerticalBringIntoView) {
         LazyColumn(
-            Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            Modifier.fillMaxSize().onFocusChanged { inside = it.hasFocus }.onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown || focusedRow < 0) return@onPreviewKeyEvent false
                 when (e.key) {
                     // desde la primera fila, ↑ sí va a la barra de arriba (comportamiento normal)

@@ -25,6 +25,8 @@ fun HomeHero(
     tag: String, title: String, detail: String?, plot: String?, progress: Float?, left: String?,
     action: String, actionModifier: Modifier, onAction: () -> Unit,
     second: String?, secondModifier: Modifier, onSecond: () -> Unit, modifier: Modifier,
+    /** mantener OK en el primer botón */
+    onLong: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.Center) {
         Text(tag, color = Neon.Cyan, fontFamily = ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
@@ -37,7 +39,7 @@ fun HomeHero(
         if (progress != null) ProgressLine(progress, Modifier.padding(top = 10.dp).width(280.dp))
         if (left != null) Text(left, color = Soft, fontFamily = ModernFonts.Inter, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DetailButton(action, primary = true, modifier = actionModifier, onClick = onAction)
+            DetailButton(action, primary = true, modifier = actionModifier, onLong = onLong, onClick = onAction)
             if (second != null) DetailButton(second, modifier = secondModifier, onClick = onSecond)
         }
     }
