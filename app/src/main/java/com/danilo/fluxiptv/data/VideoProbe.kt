@@ -83,6 +83,38 @@ object VideoProbe {
         } catch (_: Exception) { false }   // sin respuesta: puede ser la red; se sigue reintentando
     }
 
+    /** Llegó video: cuánto tardó y a qué velocidad bajó */
+    data class Opened(val startMs: Long, val mbps: Double, val bytes: Long = -1)
+
+    /** ¿Entrega el video? null si no responde, da error o manda una página. Con [forMs] sigue bajando para medir la velocidad */
+    suspend fun open(url: String, ua: String, forMs: Long = 0): Opened? = withContext(Dispatchers.IO) {
+        try {
+            val t0 = System.nanoTime()
+            val req = Request.Builder().url(url).header("User-Agent", ua).apply { if (forMs == 0L) header("Range", "bytes=0-65535") }.build()
+            client.newCall(req).execute().use { r ->
+                val type = r.header("Content-Type").orEmpty().lowercase()
+                if (!r.isSuccessful || "html" in type || "json" in type) return@withContext null
+                val size = r.body?.contentLength() ?: -1L
+                val src = r.body?.byteStream() ?: return@withContext null
+                val buf = ByteArray(64 * 1024)
+                val n = src.read(buf)
+                if (n <= 0 || String(buf, 0, minOf(n, 64), Charsets.ISO_8859_1).trimStart().let { it.startsWith("<") || it.startsWith("{") }) return@withContext null
+                val start = (System.nanoTime() - t0) / 1_000_000
+                var total = 0L
+                var t1 = System.nanoTime()
+                var warm = false
+                while (forMs > 0 && (System.nanoTime() - t1) / 1_000_000 < forMs) {
+                    val k = src.read(buf); if (k < 0) break; total += k
+                    // los primeros instantes no cuentan: la bajada todavía está tomando velocidad
+                    if (!warm && (System.nanoTime() - t1) / 1_000_000 > 700) { warm = true; total = 0; t1 = System.nanoTime() }
+                }
+                val secs = (System.nanoTime() - t1) / 1e9
+                Opened(start, if (total == 0L || secs <= 0) 0.0 else total * 8 / 1e6 / secs, size)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (_: Exception) { null }
+    }
+
     /** Descarga un tramo; devuelve los bytes y el tamaño total del archivo (-1 si no se sabe) */
     private fun fetch(url: String, ua: String, range: String): Pair<ByteArray, Long>? {
         val req = Request.Builder().url(url).header("User-Agent", ua).header("Range", range).build()

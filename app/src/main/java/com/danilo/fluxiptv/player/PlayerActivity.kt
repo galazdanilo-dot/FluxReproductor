@@ -524,6 +524,72 @@ class PlayerActivity : ComponentActivity() {
     private var probing = false
     private var maxConnCache: Int? = null
 
+    // ---- película o episodio que no carga: el mismo en otra lista (ver VodBackup)
+    private val vodTried = HashSet<Long>()       // listas que ya fallaron con lo que se ve
+    private var vodTriedFor: String? = null
+    private var vodLooked: PlayItem? = null      // ya se buscó para este: no se repite en cada intento
+    private var vodJob: Job? = null
+    private var vodFail: String? = null          // error por mostrar si no aparece otra
+    private var vodSwitching = false
+    private var healthNoted: PlayItem? = null
+
+    /** Para «Salud de tus listas»: una nota por cada cosa que se abre */
+    private fun noteHealth(ok: Boolean) {
+        val item = current ?: return
+        if (healthNoted === item || item.directUrl?.startsWith("file:") == true) return
+        // sin red no es culpa de la lista
+        if (!ok && (getSystemService(CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager)?.activeNetwork == null) return
+        val src = srcPlaylist(item).takeIf { it.type != PlaylistType.MASTER } ?: return
+        healthNoted = item
+        com.danilo.fluxiptv.data.ListHealth.note(this, src.id, ok)
+    }
+
+    private fun vodCanMove(item: PlayItem): Boolean = !item.isLive && app.prefs.current.autoBackup && castTarget == null &&
+        item.directUrl?.startsWith("file:") != true && item.altUrl == null &&
+        item.progressKey?.let { app.userStore.unscoped(it) }?.let { it.startsWith("movie:") || it.startsWith("ep:") } == true
+
+    /** Busca lo mismo en otra lista mientras aquí se sigue reintentando; [thenFail]: el error si no aparece. false = no hay nada que buscar */
+    private fun lookInOtherLists(thenFail: String? = null): Boolean {
+        val item = current ?: return false
+        if (!vodCanMove(item)) return false
+        if (vodJob?.isActive == true && vodLooked === item) { if (thenFail != null) vodFail = thenFail; return true }
+        if (vodLooked === item) return false
+        vodLooked = item; vodFail = thenFail
+        noteHealth(false)
+        saveProgress()
+        val key = PlayerLook.episodeOf(item.title)?.let { (_, s, n) -> "$s:$n" } ?: "movie"
+        if (vodTriedFor != key) { vodTried.clear(); vodTriedFor = key }
+        vodTried += playlist.id
+        val url = runCatching { urlFor(item) }.getOrNull()
+        val from = playlist
+        val dur = vodDuration
+        vodJob?.cancel()
+        vodJob = lifecycleScope.launch {
+            val f = try { VodBackup.find(app, from, item.title, dur, url, vodTried.toSet()) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (current !== item) return@launch
+            // se recuperó solo mientras se buscaba: se queda aquí
+            if (!inErrorState) { vodLooked = null; return@launch }
+            if (!inForeground || castTarget != null) return@launch
+            if (f == null) { vodFail?.let { vodFail = null; failNow(it) }; return@launch }
+            reconnectJob?.cancel()
+            val to = f.playlist.name.trim()
+            android.util.Log.i("FluxBuf", "${item.title.take(40)}: no carga en ${from.name.trim()}, se abre en $to")
+            android.widget.Toast.makeText(this@PlayerActivity, "No carga en ${from.name.trim()}: seguimos en $to" + (f.lang?.let { " ($it)" } ?: ""), android.widget.Toast.LENGTH_LONG).show()
+            val next = if (f.episodes.isEmpty()) intentFor(this@PlayerActivity, f.playlist.id, Kind.MOVIE, f.stream.categoryId, f.stream.streamId)
+                else {
+                    val src = app.repo.resolvePlaylist(f.playlist, f.stream.streamId)
+                    queueIntent(this@PlayerActivity, f.playlist.id,
+                        f.episodes.map { "${f.stream.name} · T${it.season}E${it.number} ${it.title}".trim() },
+                        f.episodes.map { com.danilo.fluxiptv.data.XtreamApi.episodeUrl(src, it.id, it.ext) },
+                        f.episodes.map { "ep:${it.id}" }, f.at, f.stream.logo ?: item.logo)
+                }
+            vodSwitching = true
+            try { loadItems(next) } finally { vodSwitching = false }
+        }
+        return true
+    }
+
     /** Busca en la lista actual la película con el mismo nombre y número nuevo; si no está, lo dice */
     private fun openMoved(item: PlayItem, old: Stream) {
         status = "Buscando la película en la lista actualizada…"
@@ -645,6 +711,10 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private suspend fun loadItems(intent: Intent) {
+        // lo que se estaba viendo se guarda ahora: más abajo la lista ya es otra y su avance quedaría en el título equivocado
+        if (current?.isLive == false) { saveProgress(); items = emptyList() }
+        if (!vodSwitching) { vodTried.clear(); vodTriedFor = null }
+        vodLooked = null; vodFail = null
         val pid = intent.getLongExtra(EXTRA_PLAYLIST, -1)
         playlist = app.db.playlists().get(pid) ?: run { finish(); return }
         val lib = app.repo.library
@@ -1286,6 +1356,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 Player.STATE_READY -> {
                     wasReady = true
+                    if (!playedOk) noteHealth(true)
                     playedOk = true
                     // mientras cargaba no se dibujan cuadros: sin esto, al volver a reproducir el detector de
                     // imagen congelada veía "6 s sin cuadros" y recargaba el canal justo cuando ya se había
@@ -1605,6 +1676,8 @@ class PlayerActivity : ComponentActivity() {
         inErrorState = true
         attempts++
         reconnects++
+        if (item.isLive && attempts == 3) noteHealth(false)
+        val looking = !item.isLive && VodBackup.shouldLook(attempts, playedOk, reason.startsWith("probando", ignoreCase = true)) && lookInOtherLists()
         if (attempts > MAX_ATTEMPTS) {
             if (!item.isLive) { fail("No se pudo reproducir: $reason"); return }
             // en vivo no se rinde: el servidor suele volver en un rato (Mi Box, 10/12: volvió al minuto) y
@@ -1627,7 +1700,7 @@ class PlayerActivity : ComponentActivity() {
             hint = StreamHint.AUTO
         }
         val wait = if (fast) 200L else minOf(500L shl (attempts - 1).coerceAtMost(4), 8_000L)
-        status = "Reconectando ($attempts)… $reason"
+        status = "Reconectando ($attempts)… $reason" + if (looking) " · buscando en otra lista" else ""
         reconnectJob?.cancel()
         reconnectJob = lifecycleScope.launch {
             // tras varios intentos (ya probados TS y HLS): pasar a otra calidad del mismo canal
@@ -1930,6 +2003,16 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun fail(msg: String) {
+        // película o episodio: antes de rendirse, el mismo en otra lista
+        if (current?.isLive == false) {
+            inErrorState = true
+            if (lookInOtherLists(thenFail = msg)) { reconnectJob?.cancel(); status = "No carga aquí: buscando en tus otras listas…"; return }
+        }
+        failNow(msg)
+    }
+
+    private fun failNow(msg: String) {
+        noteHealth(false)
         // se anota el canal que no funcionó (para ofrecer ocultarlo en Ajustes)
         current?.takeIf { it.isLive }?.stream?.let { s -> failedIds += s.streamId; app.userStore.markFailure(playlist.id, s.streamId) }
         reconnectJob?.cancel()
@@ -1940,6 +2023,7 @@ class PlayerActivity : ComponentActivity() {
 
     internal fun retryNow() {
         attempts = 0; fatalError = null
+        vodLooked = null; vodTried.clear()
         hint = StreamHint.AUTO
         reload()
     }
@@ -3078,8 +3162,13 @@ class PlayerActivity : ComponentActivity() {
         fun startQueue(
             ctx: Context, playlistId: Long, titles: List<String>, urls: List<String>, keys: List<String>,
             index: Int, logo: String?, altUrls: List<String>? = null,
-        ) {
-            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply {
+        ) = ctx.startActivity(queueIntent(ctx, playlistId, titles, urls, keys, index, logo, altUrls))
+
+        private fun queueIntent(
+            ctx: Context, playlistId: Long, titles: List<String>, urls: List<String>, keys: List<String>,
+            index: Int, logo: String?, altUrls: List<String>? = null,
+        ): Intent =
+            (Intent(ctx, PlayerActivity::class.java).apply {
                 altUrls?.let { putStringArrayListExtra(EXTRA_ALT_URLS, ArrayList(it)) }
                 putExtra(EXTRA_PLAYLIST, playlistId)
                 putExtra(EXTRA_MODE, MODE_QUEUE)
@@ -3089,6 +3178,5 @@ class PlayerActivity : ComponentActivity() {
                 putExtra(EXTRA_INDEX, index)
                 putExtra(EXTRA_LOGO, logo)
             })
-        }
     }
 }

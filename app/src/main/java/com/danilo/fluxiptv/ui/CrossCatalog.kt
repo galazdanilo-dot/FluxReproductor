@@ -44,6 +44,7 @@ import com.danilo.fluxiptv.data.PlaylistType
 import com.danilo.fluxiptv.data.Stream
 import com.danilo.fluxiptv.data.Tmdb
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Un título (película o serie) con todas las versiones encontradas en las listas */
@@ -134,18 +135,20 @@ object CrossCatalog {
     // armarlo toma segundos en la TV: si la búsqueda y Tendencias lo piden a la vez, se arma una sola vez
     private val building = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
-    private suspend fun indexOf(vm: MainViewModel, pid: Long, kind: String): Map<String, List<String>> {
+    private suspend fun indexOf(vm: MainViewModel, pid: Long, kind: String) = indexOf(vm.repo, vm.playlists.value?.find { it.id == pid }?.lastUpdated, pid, kind)
+
+    private suspend fun indexOf(repo: com.danilo.fluxiptv.data.Repository, updated: Long?, pid: Long, kind: String): Map<String, List<String>> {
         val lock = building.getOrPut("$pid:$kind") { kotlinx.coroutines.sync.Mutex() }
         lock.lock()
-        try { return buildIndex(vm, pid, kind) } finally { lock.unlock() }
+        try { return buildIndex(repo, updated, pid, kind) } finally { lock.unlock() }
     }
 
-    private suspend fun buildIndex(vm: MainViewModel, pid: Long, kind: String): Map<String, List<String>> {
+    private suspend fun buildIndex(repo: com.danilo.fluxiptv.data.Repository, updated: Long?, pid: Long, kind: String): Map<String, List<String>> {
         val k = "$pid:$kind"
-        val n = "${vm.repo.library.countOfKind(pid, kind)}:${vm.playlists.value?.find { it.id == pid }?.lastUpdated}"
+        val n = "${repo.library.countOfKind(pid, kind)}:$updated"
         synchronized(index) { index[k]?.let { if (it.first == n) return it.second } }
         val m = HashMap<String, MutableList<String>>()
-        for (st in vm.repo.library.namesOfKind(pid, kind)) {
+        for (st in repo.library.namesOfKind(pid, kind)) {
             val key = matchKey(st.name)
             if (key.isNotEmpty()) m.getOrPut(key) { ArrayList(2) } += st.streamId
         }
@@ -195,10 +198,12 @@ object CrossCatalog {
     private val catLangs = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val catsRead = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    private suspend fun readCategories(vm: MainViewModel, kind: String) {
-        for (p in lists(vm)) {
+    private suspend fun readCategories(vm: MainViewModel, kind: String) = readCategories(vm.repo, lists(vm), kind)
+
+    private suspend fun readCategories(repo: com.danilo.fluxiptv.data.Repository, pls: List<Playlist>, kind: String) {
+        for (p in pls) {
             if (catsRead.put("${p.id}:$kind", p.lastUpdated) == p.lastUpdated) continue
-            for (c in vm.repo.library.categoriesOf(p.id, kind)) VodLang.ofCategory(c.name)?.let { catLangs["${p.id}:$kind:${c.categoryId}"] = it }
+            for (c in repo.library.categoriesOf(p.id, kind)) VodLang.ofCategory(c.name)?.let { catLangs["${p.id}:$kind:${c.categoryId}"] = it }
         }
     }
 
@@ -323,6 +328,24 @@ object CrossCatalog {
             if (ids.isEmpty()) emptyList() else vm.repo.library.listByIds(p.id, s.kind, ids)
         }.filter { visible(vm, it) }
         orderVersions(sameWork(found, yearOf(s.name) ?: year), s, order, ::knownQuality)
+    }
+
+    /**
+     * Las versiones de un título en todas las listas, para el reproductor (no tiene la pantalla principal a mano). Si no
+     * se sabe el año y hay de varios, ninguna: podría ser otra película con el mismo nombre.
+     */
+    suspend fun versionsNamed(repo: com.danilo.fluxiptv.data.Repository, store: com.danilo.fluxiptv.data.UserStore, name: String, kind: String, year: Int?): List<Stream> {
+        val key = matchKey(name).ifEmpty { return emptyList() }
+        val pls = repo.playlists.first().filter { it.type != PlaylistType.MASTER }
+        val order = pls.withIndex().associate { (i, p) -> p.id to i }
+        readCategories(repo, pls, kind)
+        val keys = SharedProgress.Alias.of((if (kind == Kind.SERIES) "e|" else "m|") + key).map { it.substring(2) }
+        val found = pls.flatMap { p ->
+            val idx = indexOf(repo, p.lastUpdated, p.id, kind)
+            keys.flatMap { idx[it].orEmpty() }.distinct().ifEmpty { null }?.let { repo.library.listByIds(p.id, kind, it) }.orEmpty()
+        }.filter { it.categoryId !in store.blocked(it.playlistId, kind) }
+        if (year == null && splitByYear(found).size > 1) return emptyList()
+        return sortSources(sameWork(found, year), order)
     }
 
     /** Un título de la búsqueda o de Tendencias: abre la ficha con su mejor versión (ahí se elige otra) */

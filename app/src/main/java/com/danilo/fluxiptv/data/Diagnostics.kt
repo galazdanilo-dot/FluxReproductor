@@ -58,6 +58,6 @@ object Diagnostics {
         SystemClock.elapsedRealtime() - start
     }
 
-    /** Archivo grande y rápido para medir la velocidad del internet de la casa */
-    const val INTERNET_TEST_URL = "https://speed.cloudflare.com/__down?bytes=100000000"
+    /** Archivo grande y rápido para medir la velocidad del internet de la casa (100 MB ya no lo entrega: responde 403) */
+    const val INTERNET_TEST_URL = "https://speed.cloudflare.com/__down?bytes=50000000"
 }

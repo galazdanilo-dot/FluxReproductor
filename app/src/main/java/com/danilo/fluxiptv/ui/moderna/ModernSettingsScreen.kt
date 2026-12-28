@@ -240,6 +240,7 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
     val ctx = LocalContext.current
     var listsOpen by remember { mutableStateOf(false) }
     var pluginsOpen by remember { mutableStateOf(false) }
+    var healthOpen by remember { mutableStateOf(false) }
     var favOrg by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var hidden by remember { mutableStateOf(false) }
@@ -299,6 +300,7 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
     }
     SGroup("Tus listas") {
         SRow("Mis listas", value = "${list.size}", chevron = true) { listsOpen = true }
+        if (list.any { it.type != PlaylistType.MASTER }) SRow("Salud de tus listas", sub = "Cuáles responden, cuáles fallan y cuándo vencen", chevron = true) { healthOpen = true }
         SRow("Agregar lista", sub = "Xtream, M3U o desde el celular con QR", chevron = true, onClick = a.onAdd)
         SRow("Plugins y canales gratis", chevron = true) { pluginsOpen = true }
     }
@@ -314,6 +316,7 @@ private fun ListsSection(vm: MainViewModel, a: SettingsActions) {
         onDelete = { confirmDelete = it }, onClose = { listsOpen = false },
     )
     if (pluginsOpen) PluginsDialog(vm) { pluginsOpen = false }
+    if (healthOpen) ListHealthScreen(vm) { healthOpen = false }
     toXtream?.let { p ->
         AlertDialog(
             onDismissRequest = { toXtream = null },
@@ -406,7 +409,7 @@ private fun LiveSection(vm: MainViewModel) {
             vm.prefs.update { it.copy(liveFormat = f) }
         }
         SToggle("Cambio de canal rápido", s.fastZap, sub = "Solo se conecta al canal en que te detienes") { v -> vm.prefs.update { it.copy(fastZap = v) } }
-        SToggle("Respaldo automático", s.autoBackup, sub = "Si un canal se corta mucho, pasa a otra calidad (4K → FHD → HD)") { v ->
+        SToggle("Respaldo automático", s.autoBackup, sub = "Si un canal se corta, pasa a otra calidad. Si una película o episodio no carga, sigue en otra lista") { v ->
             vm.prefs.update { it.copy(autoBackup = v) }
         }
         SToggle("Cambiar de formato si se corta", s.autoFallbackFormat) { v -> vm.prefs.update { it.copy(autoFallbackFormat = v) } }
