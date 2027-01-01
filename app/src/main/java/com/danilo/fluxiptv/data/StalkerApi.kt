@@ -114,6 +114,29 @@ object StalkerApi {
         }
     }
 
+    /** Una página de get_ordered_list: cuántos canales hay en total, cuántos trae cada página y los de esta */
+    data class Page(val total: Int, val perPage: Int, val channels: List<RawChannel>) {
+        val pages: Int get() = if (perPage <= 0 || total <= 0) (if (channels.isEmpty()) 0 else 1) else (total + perPage - 1) / perPage
+    }
+
+    fun pageQuery(genre: String, page: Int): String =
+        "type=itv&action=get_ordered_list&genre=${URLEncoder.encode(genre, "UTF-8")}&force_ch_link_check=&fav=0&sortby=number&hd=0&p=$page"
+
+    fun readPage(json: String): Page {
+        val j = js(json) as? JSONObject
+        val l = readChannels(json)
+        return Page(j?.optInt("total_items") ?: 0, (j?.optInt("max_page_items") ?: 0).takeIf { it > 0 } ?: l.size, l)
+    }
+
+    /** Qué forma tiene una respuesta, sin sus datos: para los registros */
+    fun shape(json: String): String = "${json.length} letras, " + when (val j = js(json)) {
+        is JSONArray -> "lista de ${j.length()}"
+        is JSONObject -> "objeto de ${j.length()} campos" + (j.optJSONArray("data")?.let { ", data ${it.length()}" } ?: "") +
+            listOf("status", "blocked", "total_items", "max_page_items").filter { j.has(it) }.joinToString("") { ", $it=${j.optString(it).take(8)}" }
+        null -> "sin js"
+        else -> "js=${j.toString().take(12)}"
+    }
+
     fun readChannels(json: String): List<RawChannel> {
         val a = jsArray(json)
         return (0 until a.length()).mapNotNull { i ->

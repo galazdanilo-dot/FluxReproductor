@@ -443,7 +443,7 @@ class Repository(
         val session = StalkerSessions.get(p)
         if (report) _sync.value = _sync.value.copy(message = "Cargando TV en vivo…")
         val genres = withRetry("TV en vivo", report) { StalkerApi.readGenres(session.call("type=itv&action=get_genres")) }
-        val channels = withRetry("TV en vivo", report) {
+        var channels = withRetry("TV en vivo", report) {
             try {
                 val body = session.call("type=itv&action=get_all_channels", 60_000)
                 StalkerApi.readChannels(body).also {
@@ -456,7 +456,21 @@ class Repository(
                 throw java.io.IOException("La lista del portal es demasiado grande para este equipo")
             }
         }
-        if (channels.isEmpty()) throw java.io.IOException("El portal no tiene canales en vivo")
+        var missing = 0
+        if (channels.isEmpty()) {
+            android.util.Log.i("FluxSync", "portal: ${genres.size} categorías; se piden los canales por páginas")
+            val step: (Int, Int) -> Unit = { n, of -> if (report) _sync.value = _sync.value.copy(message = "Cargando TV en vivo… página $n de $of") }
+            val all = session.channelsByPages(onProgress = step)
+            channels = all.first; missing = all.second
+            // hay portales que tampoco dan «todos»: categoría por categoría
+            if (channels.isEmpty()) for ((id, _) in genres) {
+                val (l, m) = session.channelsByPages(id)
+                channels = channels + l; missing += m
+            }
+            channels = channels.distinctBy { it.id }
+            android.util.Log.i("FluxSync", "portal: ${channels.size} canales por páginas, $missing páginas sin llegar")
+        }
+        if (channels.isEmpty()) throw java.io.IOException("El portal acepta la cuenta, pero no entrega canales")
         val (cats, streams) = StalkerApi.toLibrary(p.id, gen, genres, channels)
         db.library().insertCategories(cats)
         val lent = lentIds(p.id)
@@ -464,7 +478,8 @@ class Repository(
             db.library().insertStreams(GuideBorrow.keepLent(batch, lent))
             if (report) _sync.value = _sync.value.copy(message = "Cargando TV en vivo… ${minOf((i + 1) * 500, streams.size)}")
         }
-        db.withTransaction {
+        // si faltaron páginas no se borra lo de antes: esos canales siguen existiendo
+        if (missing == 0) db.withTransaction {
             db.library().deleteStaleStreams(p.id, Kind.LIVE, gen)
             db.library().deleteStaleCategories(p.id, Kind.LIVE, gen)
         }

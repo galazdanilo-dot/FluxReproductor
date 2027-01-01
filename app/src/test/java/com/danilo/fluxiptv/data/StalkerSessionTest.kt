@@ -70,6 +70,18 @@ class StalkerSessionTest {
         assertEquals(2, f.calls.count { it.first.action() == "handshake" })
     }
 
+    @Test fun aBlankAnswerRedoesHandshake() {
+        val f = Fake { url, n -> if (url.action() == "create_link" && n == 1) 200 to "" else normal(url, n) }
+        assertEquals("http://portal.test/play/x?ext=.ts", session(f).createLink("ffmpeg http://localhost/ch/1_"))
+        assertEquals(2, f.calls.count { it.first.action() == "handshake" })
+    }
+
+    @Test fun alwaysBlankIsReturnedAsIs() {
+        val f = Fake { url, n -> if (url.action() == "get_all_channels") 200 to "" else normal(url, n) }
+        assertEquals("", session(f).call("type=itv&action=get_all_channels"))
+        assertEquals(2, f.calls.count { it.first.action() == "handshake" })
+    }
+
     @Test fun retriesOn522() {
         val f = Fake { url, n -> if (url.action() == "create_link" && n == 1) 522 to "error code: 522" else normal(url, n) }
         assertEquals("http://portal.test/play/x?ext=.ts", session(f).createLink("ffmpeg http://localhost/ch/1_"))
@@ -174,5 +186,35 @@ class StalkerSessionTest {
         }
         session(f).createLink("ffmpeg http://localhost/ch/1_")
         assertTrue(f.calls.last().first.startsWith("http://portal.test/portal.php?type=itv&action=create_link"))
+    }
+
+    private fun page(url: String, total: Int): String {
+        val n = Regex("[?&]p=(\\d+)").find(url)!!.groupValues[1].toInt()
+        val ids = ((n - 1) * 14 + 1..minOf(n * 14, total))
+        return """{"js":{"total_items":$total,"max_page_items":14,"data":[${ids.joinToString(",") { """{"id":"$it","name":"C$it","number":"$it","tv_genre_id":"3","cmd":"ffmpeg http://localhost/ch/$it"}""" }}]}}"""
+    }
+
+    @Test fun readsChannelsPageByPage() = kotlinx.coroutines.runBlocking {
+        val f = Fake { url, n -> if (url.action() == "get_ordered_list") 200 to page(url, 40) else normal(url, n) }
+        val (l, missing) = session(f).channelsByPages()
+        assertEquals((1..40).map { "$it" }, l.map { it.id }); assertEquals(0, missing)
+        assertEquals(3, f.calls.count { it.first.action() == "get_ordered_list" })
+    }
+
+    @Test fun aPageThatNeverArrivesIsCounted() = kotlinx.coroutines.runBlocking {
+        val f = Fake { url, n -> if (url.action() == "get_ordered_list") 200 to (if ("&p=2&" in url) "" else page(url, 40)) else normal(url, n) }
+        val (l, missing) = session(f).channelsByPages()
+        assertEquals(26, l.size); assertEquals(1, missing)
+    }
+
+    @Test fun emptyPortalHasNoPages() = kotlinx.coroutines.runBlocking {
+        val (l, missing) = session(Fake(::normal)).channelsByPages()
+        assertTrue(l.isEmpty()); assertEquals(0, missing)
+    }
+
+    @Test fun shapeNeverShowsTheData() {
+        assertEquals("sin js", StalkerApi.shape("").substringAfter(", "))
+        val s = StalkerApi.shape("""{"js":{"status":0,"mac":"$mac","token":"SECRETO"}}""")
+        assertTrue("status=0" in s); assertTrue(mac !in s && "SECRETO" !in s)
     }
 }

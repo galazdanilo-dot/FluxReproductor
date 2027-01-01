@@ -1,5 +1,11 @@
 package com.danilo.fluxiptv.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -52,6 +58,8 @@ class StalkerSession(
          */
         const val QUICK_MS = 3_000L
         const val QUICK_TRIES = 5
+        const val PAGES_AT_ONCE = 4
+        const val MAX_PAGES = 2_500
     }
 
     private val host = runCatching { java.net.URI(StalkerApi.rootOf(portal)).host }.getOrNull() ?: "?"
@@ -117,7 +125,7 @@ class StalkerSession(
         endpoint = ep
         token = tok
         generation++
-        log("portal $host: sesión iniciada")
+        log("portal $host: sesión iniciada (perfil: ${StalkerApi.shape(body)})")
     }
 
     /** Pedido a la API (query sin JsHttpRequest). Devuelve el cuerpo. */
@@ -128,6 +136,13 @@ class StalkerSession(
             val ep = endpoint ?: throw StalkerException("No se pudo conectar al portal")
             val (code, body) = fetch("$ep?$query&JsHttpRequest=1-xml", timeoutMs)
             if (code == -1 || code >= 500) throw StalkerException("No se pudo conectar al portal")
+            // hay portales que, al olvidar la sesión, contestan 200 en blanco en vez de un error: se entra de nuevo una
+            // vez (1/1/2027: la lista recién agregada quedaba sin canales hasta reiniciar la app)
+            if (attempt == 0 && code in 200..299 && body.isBlank()) {
+                log("portal $host contestó en blanco: se inicia sesión de nuevo")
+                login(gen)
+                return@repeat
+            }
             val auth = StalkerApi.isAuthFailure(code, body)
             if (!auth && code in 200..299) return body
             if (!auth) {
@@ -150,6 +165,30 @@ class StalkerSession(
         }
     } catch (e: StalkerException) {
         e.message
+    }
+
+    /**
+     * Los canales página por página, como los pide una caja MAG: hay portales que mandan vacía la lista completa.
+     * Devuelve los canales y cuántas páginas no llegaron.
+     */
+    suspend fun channelsByPages(genre: String = "*", onProgress: (Int, Int) -> Unit = { _, _ -> }): Pair<List<StalkerApi.RawChannel>, Int> = coroutineScope {
+        val body = call(StalkerApi.pageQuery(genre, 1))
+        val first = StalkerApi.readPage(body)
+        log("portal $host: por páginas → ${StalkerApi.shape(body)}")
+        val pages = minOf(first.pages, MAX_PAGES)
+        if (pages <= 1) return@coroutineScope first.channels to 0
+        val gate = Semaphore(PAGES_AT_ONCE)
+        val done = java.util.concurrent.atomic.AtomicInteger(1)
+        val rest = (2..pages).map { n ->
+            async(Dispatchers.IO) {
+                gate.withPermit {
+                    val l = (0..1).firstNotNullOfOrNull { runCatching { StalkerApi.readPage(call(StalkerApi.pageQuery(genre, n))).channels }.getOrNull()?.ifEmpty { null } }
+                    onProgress(done.incrementAndGet(), pages)
+                    l
+                }
+            }
+        }.awaitAll()
+        (first.channels + rest.filterNotNull().flatten()).distinctBy { it.id } to rest.count { it == null }
     }
 
     fun createLink(cmd: String): String {
