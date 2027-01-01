@@ -2065,7 +2065,8 @@ class PlayerActivity : ComponentActivity() {
                     if (lastBuffered >= 0 && buffered > lastBuffered + 150) noDataSeconds = 0 else noDataSeconds++
                     lastBuffered = buffered
                     val live = current?.isLive == true
-                    val noData = noDataSeconds >= (if (live) 8 else STALL_LIMIT_S)
+                    val fromPortal = current?.let { com.danilo.fluxiptv.data.StalkerApi.parseLinkUrl(urlFor(it)) } != null
+                    val noData = noDataSeconds >= (if (live) 8 else if (fromPortal) PORTAL_STALL_S else STALL_LIMIT_S)
                     val tooLong = stallSeconds >= (if (live) 30 else 60)   // llega algo, pero demasiado lento
                     if (noData || tooLong) {
                         stallSeconds = 0; noDataSeconds = 0; lastBuffered = -1
@@ -3118,6 +3119,8 @@ class PlayerActivity : ComponentActivity() {
         @Volatile var playing = false
         private const val MAX_ATTEMPTS = 15
         private const val STALL_LIMIT_S = 15
+        /** un portal puede tardar 13 s en abrir un archivo que nadie ha pedido hace rato (1/1/2027) */
+        private const val PORTAL_STALL_S = 25
         private const val STARTUP_GRACE_MS = 15_000L   // cortes al abrir el canal que no suben el buffer
 
         const val EXTRA_PLAYLIST = "playlist"

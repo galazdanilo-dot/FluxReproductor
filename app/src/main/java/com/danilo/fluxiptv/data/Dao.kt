@@ -183,6 +183,12 @@ interface LibraryDao {
     @Query("SELECT streamId, name FROM streams WHERE playlistId = :p AND kind = :kind")
     suspend fun namesOfKind(p: Long, kind: String): List<StreamName>
 
+    @Query("SELECT COUNT(*) FROM streams WHERE playlistId = :p AND kind = :kind AND categoryId = :cat")
+    suspend fun countIn(p: Long, kind: String, cat: String): Int
+
+    @Query("SELECT categoryId FROM categories WHERE playlistId = :p AND kind = :kind")
+    suspend fun categoryIds(p: Long, kind: String): List<String>
+
     @Query("SELECT COUNT(*) FROM streams WHERE playlistId = :p AND kind = :kind")
     suspend fun countOfKind(p: Long, kind: String): Int
 

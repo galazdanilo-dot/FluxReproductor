@@ -42,6 +42,8 @@ class Repository(
 
     val playlists = db.playlists().observeAll()
     val library get() = db.library()
+    /** Películas y series de los portales MAC */
+    val portalVod by lazy { PortalVod(db) }
     val epg get() = db.epg()
     val progress get() = db.progress()
 
@@ -210,7 +212,7 @@ class Repository(
             if (catalogOf == playlistId) othersJob?.cancel()
             val p = db.playlists().get(playlistId) ?: return@launch
             val stale = System.currentTimeMillis() - p.lastUpdated > prefs.current.refreshHours * 3_600_000L
-            val empty = db.library().countStreams(p.id) == 0
+            val empty = db.library().countStreams(p.id) == 0 || (p.type == PlaylistType.STALKER && portalVod.neverAsked(p.id))
             if (force || stale || empty) refreshLists(p)
             val p2 = db.playlists().get(playlistId) ?: return@launch
             val epgStale = System.currentTimeMillis() - p2.lastEpgUpdated > prefs.current.epgRefreshHours * 3_600_000L
@@ -484,6 +486,9 @@ class Repository(
             db.library().deleteStaleCategories(p.id, Kind.LIVE, gen)
         }
         android.util.Log.i("FluxSync", "${p.name}: portal con ${cats.size} categorías y ${streams.size} canales")
+        // películas y series: si fallan, los canales ya están
+        if (report) _sync.value = _sync.value.copy(message = "Cargando películas y series…")
+        try { portalVod.refresh(p, gen) } catch (e: java.io.IOException) { android.util.Log.i("FluxSync", "portal: películas y series no llegaron (${e.message})") }
     }
 
     /** Dirección lista para usar: las stalker:// se piden al portal (bloqueante; solo fuera del hilo principal). */
@@ -680,6 +685,8 @@ class Repository(
         val key = "${p.id}:$seriesId"
         // serie armada desde una lista M3U: los episodios están guardados en la tele
         if (seriesId.startsWith("m3us:")) return@withContext seriesCache.get(key) ?: m3uSeries(p0.id, seriesId0).also { seriesCache.put(key, it) }
+        if (p.type == PlaylistType.STALKER) return@withContext seriesCache.get(key)
+            ?: XtreamApi.SeriesInfo(plot = null, cover = null, seasons = StalkerSessions.get(p).seasons(p.id, seriesId)).also { if (it.seasons.isNotEmpty()) seriesCache.put(key, it) }
         seriesCache.get(key) ?: Net.get(XtreamApi.apiUrl(p, "get_series_info", "&series_id=$seriesId"), ua(p)).use { r ->
             XtreamApi.readSeriesInfo(XtreamApi.reader(r.body!!.byteStream()))
         }.also { seriesCache.put(key, it) }
@@ -722,6 +729,8 @@ class Repository(
     suspend fun videoSize(p0: Playlist, s: Stream): Pair<Int, Int>? = withContext(Dispatchers.IO) {
         try {
             val p = resolvePlaylist(p0, s.streamId)
+            // en un portal habría que pedir un enlace por cada título solo para esto
+            if (p.type == PlaylistType.STALKER) return@withContext null
             // listas M3U: cada película trae su enlace directo (no hay panel al que preguntar)
             if (p.type != PlaylistType.XTREAM) {
                 val url = when (s.kind) {

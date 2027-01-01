@@ -44,6 +44,20 @@ class DeepLinkActivity : Activity() {
             }
             finish(); return
         }
+        // prueba: cómo da un portal MAC sus series y enlaces (solo formas y cantidades)
+        if (uri?.authority == "portal" && pid != null) {
+            Thread {
+                runCatching {
+                    kotlinx.coroutines.runBlocking {
+                        val p = app.db.playlists().get(pid)?.takeIf { it.type == com.danilo.fluxiptv.data.PlaylistType.STALKER } ?: return@runBlocking
+                        val l = app.repo.library
+                        com.danilo.fluxiptv.data.StalkerSessions.get(p).vodReport(l.listNewest(pid, Kind.SERIES, 1).first().streamId, l.listNewest(pid, Kind.MOVIE, 1).firstOrNull()?.url)
+                            .forEach { android.util.Log.i("FluxBench", "portal · ${it.take(1500)}") }
+                    }
+                }.onFailure { android.util.Log.i("FluxBench", "portal · ${it.javaClass.simpleName}") }
+            }.start()
+            finish(); return
+        }
         // tarjeta de «Continuar viendo» de Google TV: sigue la película o el episodio donde quedó
         val key = uri?.getQueryParameter("key")
         if (uri?.authority == "resume" && pid != null && !key.isNullOrBlank()) {

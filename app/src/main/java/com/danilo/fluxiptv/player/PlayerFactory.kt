@@ -175,7 +175,8 @@ object PlayerFactory {
             lower.endsWith(".m3u8") || lower.endsWith(".m3u") -> b.setMimeType(MimeTypes.APPLICATION_M3U8)
             lower.endsWith(".mpd") -> b.setMimeType(MimeTypes.APPLICATION_MPD)
             // canal de portal: el enlace es TS y se conoce recién al abrir
-            lower.startsWith("${com.danilo.fluxiptv.data.StalkerApi.SCHEME}://") -> b.setMimeType(MimeTypes.VIDEO_MP2T)
+            // (películas y episodios: el tipo de archivo se reconoce al abrir)
+            lower.startsWith("${com.danilo.fluxiptv.data.StalkerApi.SCHEME}://") && "fluxvod" !in lower -> b.setMimeType(MimeTypes.VIDEO_MP2T)
         }
         // HLS en vivo: distancia al borde según el ajuste "Retraso del vivo",
         // sin acelerar la reproducción (eso vaciaba el buffer).

@@ -70,10 +70,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Estado por sección (vivo / películas / series) */
     inner class Browse(val kind: String) {
+        /**
+         * La lista de donde sale esta sección: la que está en uso o, si no trae películas o series (un portal MAC es solo
+         * TV en vivo), otra que sí tenga. Ver [com.danilo.fluxiptv.data.VodSource].
+         */
+        val source: StateFlow<Playlist?> = if (kind == Kind.LIVE) active
+            else combine(active, playlists, com.danilo.fluxiptv.data.VodSource.chosen) { p, _, ch -> p to ch[kind] }.mapLatest { (p, ch) ->
+                if (p == null) return@mapLatest null
+                val lacks = com.danilo.fluxiptv.data.VodSource.lacks(p.type, p.lastUpdated, repo.library.countOfKind(p.id, kind))
+                // un portal con las suyas igual puede usar otra, si la elegiste
+                if (!lacks && (p.type != com.danilo.fluxiptv.data.PlaylistType.STALKER || (ch ?: 0L) == 0L)) return@mapLatest p
+                val all = sources()
+                if (!lacks) return@mapLatest all.firstOrNull { it.first.id == ch }?.first ?: p
+                val id = com.danilo.fluxiptv.data.VodSource.pick(all.map { (q, n) ->
+                    val (opened, failed) = com.danilo.fluxiptv.data.ListHealth.week(getApplication(), q.id)
+                    com.danilo.fluxiptv.data.VodSource.Option(q.id, q.type == com.danilo.fluxiptv.data.PlaylistType.XTREAM, n, failed >= 3 && failed * 3 >= opened)
+                }, ch)
+                all.firstOrNull { it.first.id == id }?.first ?: p
+            }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+        /** ¿Se puede elegir de qué lista sale? (sale de otra, o la que está en uso es un portal) */
+        val borrowed: StateFlow<Boolean> = combine(source, active) { s, a -> s != null && a != null && (s.id != a.id || a.type == com.danilo.fluxiptv.data.PlaylistType.STALKER) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        /** Las listas que traen de este tipo y cuántos títulos */
+        suspend fun sources(): List<Pair<Playlist, Int>> = playlists.value.orEmpty().filter { it.type != com.danilo.fluxiptv.data.PlaylistType.MASTER }
+            .map { it to repo.library.countOfKind(it.id, kind) }.filter { it.second > 0 }
+            // de un portal se guarda solo una parte: se dice cuántas tiene en total
+            .map { (p, n) -> p to maxOf(n, if (p.type == com.danilo.fluxiptv.data.PlaylistType.STALKER) repo.portalVod.total(p.id, kind) else 0) }
+
         val selected = MutableStateFlow(VirtualCat.ALL)
 
         /** Todas las categorías tal como vienen del servidor (para el editor) */
-        val rawCategories: StateFlow<List<Category>> = active.flatMapLatest { p ->
+        val rawCategories: StateFlow<List<Category>> = source.flatMapLatest { p ->
             if (p == null) flowOf(emptyList()) else repo.library.observeCategories(p.id, kind)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -81,7 +110,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
          * Categorías visibles, en el orden elegido por el usuario. Con el control parental activo las
          * bloqueadas no aparecen; desbloqueado con el PIN se ven con 🔓.
          */
-        val categories: StateFlow<List<Category>> = combine(rawCategories, active, store.changes) { cats, p, _ ->
+        val categories: StateFlow<List<Category>> = combine(rawCategories, source, store.changes) { cats, p, _ ->
             if (p == null) cats else {
                 // categorías de adultos que el proveedor agregó después de activar el filtro
                 if (store.adultFilter()) store.lockAdult(p.id, kind, cats)
@@ -102,20 +131,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             focusJob?.cancel()
             focusJob = viewModelScope.launch {
                 delay(280)
-                val p = active.value
+                val p = source.value
                 if (p == null || categoryId !in store.blocked(p.id, kind)) selected.value = categoryId
             }
         }
 
         /** Elegir categoría; si está bloqueada pide el PIN primero */
         fun select(categoryId: String) {
-            val p = active.value
+            val p = source.value
             if (p != null && categoryId in store.blocked(p.id, kind)) {
                 pinPrompt.value = PinPrompt(PinMode.VERIFY) { selected.value = categoryId }
             } else selected.value = categoryId
         }
 
-        val streams: StateFlow<List<Stream>?> = combine(active, selected, store.changes) { p, c, _ -> p to c }
+        val streams: StateFlow<List<Stream>?> = combine(source, selected, store.changes) { p, c, _ -> p to c }
             .flatMapLatest { (p, cat) ->
                 when {
                     p == null -> flowOf(emptyList())
@@ -132,7 +161,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.map { l -> if (cat == VirtualCat.FAV || p == null) l else store.decorate(p.id, l) }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-        val favorites: StateFlow<List<Stream>> = combine(active, store.profileFlow, store.changes) { p, prof, _ -> p to prof }.flatMapLatest { (p, prof) ->
+        val favorites: StateFlow<List<Stream>> = combine(source, store.profileFlow, store.changes) { p, prof, _ -> p to prof }.flatMapLatest { (p, prof) ->
             if (p == null) flowOf(emptyList())
             else repo.library.observeFavorites(p.id, kind, prof).map { store.arrangeFavorites(p.id, it) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -141,7 +170,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
          * Canales por categoría para el menú de TV en directo. Con el control parental activo no se muestran:
          * también esconde canales por su nombre y el número no calzaría con la lista.
          */
-        val counts: StateFlow<Map<String, Int>> = combine(active, store.changes) { p, _ -> p }.flatMapLatest { p ->
+        val counts: StateFlow<Map<String, Int>> = combine(source, store.changes) { p, _ -> p }.flatMapLatest { p ->
             if (p == null || store.parentalOn()) flowOf(emptyMap())
             else combine(repo.library.observeCategoryCounts(p.id, kind), favorites) { rows, favs ->
                 val out = store.hiddenChannels(p.id).toList().chunked(500)
@@ -151,7 +180,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-        val favIds: StateFlow<Set<String>> = combine(active, store.profileFlow) { p, prof -> p to prof }.flatMapLatest { (p, prof) ->
+        val favIds: StateFlow<Set<String>> = combine(source, store.profileFlow) { p, prof -> p to prof }.flatMapLatest { (p, prof) ->
             if (p == null) flowOf(emptyList()) else repo.library.observeFavoriteIds(p.id, kind, prof)
         }.map { it.toHashSet() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     }
@@ -722,8 +751,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val series = Browse(Kind.SERIES)
 
     /** Avance de cada película/episodio (0..1); 1 = visto (llegó al 90 %, los créditos) */
-    val progressFrac: StateFlow<Map<String, Float>> = combine(active, store.profileFlow) { p, _ -> p }.flatMapLatest { p ->
-        if (p == null) flowOf(emptyList()) else repo.progress.observeFractions(p.id)
+    val progressFrac: StateFlow<Map<String, Float>> = combine(active, movies.source, series.source, store.profileFlow) { p, m, s, _ -> listOfNotNull(p, m, s).map { it.id }.distinct() }.flatMapLatest { ids ->
+        // la lista en uso y la que le presta películas o series: no se pisan, la primera no tiene
+        if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map { repo.progress.observeFractions(it) }) { l -> l.toList().flatten() }
     }.map { rows -> fractions(rows) }.combine(sharedMovies) { own, other -> if (other.isEmpty()) own else own + other }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
@@ -1345,6 +1375,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 delay(500)
                 val all = CrossCatalog.searchOtherNames(this@MainViewModel, q, here)
                 if (all.size > here.size) emit(all)
+                // los portales no tienen todo guardado: se les pregunta
+                val portals = pl.filter { it.type == com.danilo.fluxiptv.data.PlaylistType.STALKER }
+                if (portals.map { repo.portalVod.search(it, q) }.any { it }) {
+                    val again = CrossCatalog.search(this@MainViewModel, q)
+                    emit(CrossCatalog.searchOtherNames(this@MainViewModel, q, again))
+                }
             }
             crossDone.value = q
         }
@@ -1424,7 +1460,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
         viewModelScope.launch {
-            combine(shared, active) { v, p -> v to p?.id }.debounce(1_500).collectLatest { (v, pid) ->
+            combine(shared, movies.source) { v, p -> v to p?.id }.debounce(1_500).collectLatest { (v, pid) ->
                 val other = v.rows.filter { it.pid != pid && it.id != null && it.key.startsWith("movie:") }
                 if (pid == null || other.isEmpty()) { sharedMovies.value = emptyMap(); return@collectLatest }
                 sharedMovies.value = try {

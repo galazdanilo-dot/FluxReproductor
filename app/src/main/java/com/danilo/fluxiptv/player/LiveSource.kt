@@ -166,7 +166,7 @@ class PlayerSource {
             cur = if (isLive) liveDs else vod
             kicked = false
             val scheme = dataSpec.uri.scheme
-            if (!isLive && dataSpec.uri.toString() == vodUrl && (scheme == "http" || scheme == "https")) {
+            if (!isLive && keyOf(dataSpec.uri) == vodUrl && (scheme == "http" || scheme == "https")) {
                 val p = VodStream(rangeFetch(dataSpec), log = { android.util.Log.i("FluxBuf", it) })
                 try {
                     val len = p.open(dataSpec.position, dataSpec.length)

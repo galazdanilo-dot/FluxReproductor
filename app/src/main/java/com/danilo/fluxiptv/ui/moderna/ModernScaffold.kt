@@ -178,14 +178,15 @@ private fun TopLine(vm: MainViewModel, section: Section) {
         }
         SubTabsFor(section, onSelect = { vm.section.value = it })
         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-        val active by vm.active.collectAsState()
+        // en Películas y Series, la lista de donde salen (puede ser otra si la que está en uso no trae)
+        val active by when (section) { Section.MOVIES -> vm.movies.source; Section.SERIES -> vm.series.source; else -> vm.active }.collectAsState()
         active?.let { pl ->
             // un solo botón: el nombre de la lista con el ícono de actualizar; mientras actualiza, la
             // franja de abajo dice cómo va y el ícono se apaga
             val sync by vm.sync.collectAsState()
             ListRefreshButton(pl.name, busy = sync.running) {
                 if (!sync.running) {
-                    vm.refresh(force = true)
+                    vm.repo.refreshIfNeeded(pl.id, force = true)
                     android.widget.Toast.makeText(ctx, "Actualizando la lista…", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }

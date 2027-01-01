@@ -6,7 +6,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 /**
- * Portales Stalker/Ministra (cuentas por MAC, como las cajas MAG). Solo TV en vivo.
+ * Portales Stalker/Ministra (cuentas por MAC, como las cajas MAG): TV en vivo, películas y series.
  * La MAC y el token nunca se escriben en registros ni mensajes.
  */
 object StalkerApi {
@@ -79,7 +79,7 @@ object StalkerApi {
     }
 
     private fun JSONObject.str(key: String): String? =
-        if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+        if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() && it != "N/A" }
 
     fun readToken(json: String): String? = (js(json) as? JSONObject)?.str("token")
 
@@ -137,6 +137,13 @@ object StalkerApi {
         else -> "js=${j.toString().take(12)}"
     }
 
+    /** Nombres de los primeros títulos de una página y qué campos trae cada uno (sin sus valores) */
+    fun sample(json: String): String {
+        val a = jsArray(json)
+        val l = (0 until minOf(a.length(), 4)).mapNotNull { a.optJSONObject(it) }
+        return l.joinToString(" | ") { it.optString("name").take(40) } + (l.firstOrNull()?.let { " · campos: " + it.keys().asSequence().drop(40).joinToString(",") } ?: "")
+    }
+
     fun readChannels(json: String): List<RawChannel> {
         val a = jsArray(json)
         return (0 until a.length()).mapNotNull { i ->
@@ -175,6 +182,89 @@ object StalkerApi {
         val pid = rest.substringBefore('/').toLongOrNull() ?: return null
         return pid to URLDecoder.decode(rest.substringAfter('/'), "UTF-8")
     }
+
+    // ------------------------------------------------------------------ películas y series
+
+    fun vodType(kind: String) = if (kind == Kind.SERIES) "series" else "vod"
+
+    fun vodQuery(kind: String, cat: String, page: Int, search: String = ""): String {
+        val c = URLEncoder.encode(cat, "UTF-8")
+        return "type=${vodType(kind)}&action=get_ordered_list&movie_id=0&season_id=0&episode_id=0&category=$c&genre=*&fav=0&sortby=added&hd=0&not_ended=0" +
+            (if (search.isEmpty()) "" else "&search=" + URLEncoder.encode(search, "UTF-8")) + "&p=$page"
+    }
+
+    fun itemQuery(type: String, movie: String, season: String, episode: String, page: Int = 1): String {
+        fun e(s: String) = URLEncoder.encode(s, "UTF-8")
+        return "type=$type&action=get_ordered_list&movie_id=${e(movie)}&season_id=${e(season)}&episode_id=${e(episode)}&category=*&genre=*&sortby=added&p=$page"
+    }
+
+    /** Lo que hace falta para pedir el enlace de una película o episodio (los enlaces vencen: se piden al abrir) */
+    data class VodRef(val type: String, val movie: String, val season: String, val episode: String, val series: String, val cmd: String) {
+        override fun toString() = listOf(MARK, type, movie, season, episode, series, cmd).joinToString("|")
+        companion object {
+            private const val MARK = "fluxvod"
+            fun parse(s: String): VodRef? = s.split("|", limit = 7).takeIf { it.size == 7 && it[0] == MARK }?.let { VodRef(it[1], it[2], it[3], it[4], it[5], it[6]) }
+        }
+    }
+
+    /** [raw] = cuántos venían en la página, sirvan o no */
+    data class VodPage(val total: Int, val perPage: Int, val raw: Int, val items: List<Stream>) {
+        val pages: Int get() = if (perPage <= 0 || total <= 0) (if (raw == 0) 0 else 1) else (total + perPage - 1) / perPage
+    }
+
+    private val year = Regex("(?:19|20)\\d{2}")
+
+    private fun secondsOf(text: String?): Long = text?.let { t -> t.toLongOrNull()?.takeIf { it > 1_000_000_000 } ?: expirySeconds(t) } ?: 0L
+
+    private fun image(o: JSONObject, root: String): String? = listOf("screenshot_uri", "pic", "cover", "cover_big", "poster").firstNotNullOfOrNull { f ->
+        o.str(f)?.let { u -> if (u.startsWith("http")) u else if (u.startsWith("/") && u.length > 4) root.substringBefore("://") + "://" + root.substringAfter("://").substringBefore('/') + u else null }
+    }
+
+    private fun yes(o: JSONObject, f: String) = o.optString(f).let { it == "1" || it == "true" }
+
+    /** Una página de títulos. [cat] = la categoría que se pidió; null = de todas (la dice cada título). */
+    fun readVodPage(json: String, pid: Long, kind: String, cat: String?, root: String, gen: Long, offset: Int): VodPage {
+        val j = js(json) as? JSONObject
+        val a = jsArray(json)
+        val items = (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.str("id") ?: return@mapNotNull null
+            var name = decodeEntities(o.optString("name")).trim().ifEmpty { return@mapNotNull null }
+            // una serie mezclada entre las películas no tiene un archivo que abrir
+            if (kind == Kind.MOVIE && yes(o, "is_series")) return@mapNotNull null
+            val y = o.str("year")?.let { year.find(it)?.value }
+            if (y != null && !year.containsMatchIn(name)) name += " ($y)"
+            val added = secondsOf(o.str("added"))
+            Stream(
+                playlistId = pid, kind = kind, streamId = id, name = name, logo = image(o, root),
+                categoryId = cat ?: o.str("category_id") ?: "",
+                url = if (kind == Kind.MOVIE) linkUrl(pid, VodRef("vod", id, "0", "0", "", o.str("cmd") ?: "").toString()) else null,
+                epgId = null, num = 0, sortOrder = if (added > 0) -added.toInt() else offset + i, ext = null, plot = o.str("description"),
+                rating = listOf("rating_imdb", "rating_kinopoisk").firstNotNullOfOrNull { f -> o.str(f)?.toDoubleOrNull()?.takeIf { it > 0 } }?.toString(),
+                userAgent = null, gen = gen, genre = o.str("genres_str"), added = added,
+            )
+        }
+        return VodPage(j?.optInt("total_items") ?: 0, (j?.optInt("max_page_items") ?: 0).takeIf { it > 0 } ?: a.length(), a.length(), items)
+    }
+
+    /** Una temporada, un episodio o un archivo de un título */
+    data class Part(val id: String, val name: String, val number: Int?, val cmd: String, val series: List<Int>, val image: String?, val plot: String?)
+
+    private val anyNumber = Regex("\\d+")
+
+    fun readParts(json: String, root: String): List<Part> {
+        val a = jsArray(json)
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val name = decodeEntities(o.optString("name")).trim()
+            val s = o.optJSONArray("series")
+            Part(o.str("id") ?: return@mapNotNull null, name,
+                listOf("series_number", "season_number", "episode_number").firstNotNullOfOrNull { o.str(it)?.toIntOrNull() } ?: anyNumber.find(name)?.value?.toIntOrNull(),
+                o.str("cmd") ?: "", if (s == null) emptyList() else (0 until s.length()).mapNotNull { s.optString(it).toIntOrNull() }, image(o, root), o.str("description"))
+        }
+    }
+
+    fun partPages(json: String): Int = (js(json) as? JSONObject)?.let { j -> val per = j.optInt("max_page_items"); if (per <= 0) 1 else (j.optInt("total_items") + per - 1) / per } ?: 1
 
     fun toLibrary(
         pid: Long, gen: Long, genres: List<Pair<String, String>>, channels: List<RawChannel>,

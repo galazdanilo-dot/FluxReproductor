@@ -191,6 +191,54 @@ class StalkerSession(
         (first.channels + rest.filterNotNull().flatten()).distinctBy { it.id } to rest.count { it == null }
     }
 
+    /** Qué manda el portal al abrir una serie y si da el enlace: solo formas y cantidades, nada de la cuenta */
+    fun vodReport(seriesId: String, movie: String?): List<String> {
+        fun ask(q: String) = try { call(q, 20_000) } catch (e: StalkerException) { "error: ${e.message}" }
+        fun link(u: String) = try { createVodLink(StalkerApi.VodRef.parse(StalkerApi.parseLinkUrl(u)!!.second)!!).let { "sí, termina en ." + it.substringBefore('?').substringAfterLast('.').take(6) } }
+            catch (e: Exception) { "no (${e.message})" }
+        val body = ask(StalkerApi.itemQuery("series", seriesId, "0", "0"))
+        val s = runCatching { seasons(0, seriesId) }.getOrDefault(emptyMap())
+        return listOf("serie: ${StalkerApi.shape(body)} · ${StalkerApi.sample(body)}",
+            "temporadas: " + s.entries.joinToString { "${it.key}=${it.value.size}" } + " · enlace: " + (s.values.firstOrNull()?.firstOrNull()?.let { link(it.id) } ?: "sin episodios"),
+            "película, enlace: " + (movie?.let { link(it) } ?: "ninguna"))
+    }
+
+    private fun parts(type: String, movie: String, season: String, episode: String): List<StalkerApi.Part> {
+        val root = StalkerApi.rootOf(portal)
+        val first = call(StalkerApi.itemQuery(type, movie, season, episode))
+        return StalkerApi.readParts(first, root) +
+            (2..minOf(StalkerApi.partPages(first), 40)).flatMap { StalkerApi.readParts(call(StalkerApi.itemQuery(type, movie, season, episode, it)), root) }
+    }
+
+    /**
+     * Temporadas y episodios. Según el portal, la temporada trae los números de sus episodios o hay que pedirlos aparte.
+     * El id de cada episodio es su dirección stalker:// (ver [XtreamApi.episodeUrl]).
+     */
+    fun seasons(pid: Long, seriesId: String): Map<Int, List<XtreamApi.Episode>> {
+        val out = java.util.TreeMap<Int, List<XtreamApi.Episode>>()
+        fun ref(season: String, ep: String, series: String, cmd: String) = StalkerApi.linkUrl(pid, StalkerApi.VodRef("series", seriesId, season, ep, series, cmd).toString())
+        parts("series", seriesId, "0", "0").forEachIndexed { i, s ->
+            val n = s.number ?: (i + 1)
+            val eps = if (s.series.isNotEmpty()) s.series.sorted().map { XtreamApi.Episode(ref(s.id, "0", "$it", s.cmd), n, it, "", null, null, null, null) }
+                else parts("series", seriesId, s.id, "0").mapIndexed { k, e -> XtreamApi.Episode(ref(s.id, e.id, "", e.cmd), n, e.number ?: (k + 1), e.name, null, e.image, e.plot, null) }
+                    .sortedBy { it.number }
+            if (eps.isNotEmpty()) out[n] = (out[n].orEmpty() + eps).distinctBy { it.number }
+        }
+        return out
+    }
+
+    /** Enlace de una película o episodio */
+    fun createVodLink(r: StalkerApi.VodRef): String {
+        val cmd = r.cmd.ifEmpty { parts(r.type, r.movie, r.season, r.episode).firstNotNullOfOrNull { it.cmd.ifEmpty { null } } }
+            ?: throw StalkerException("El portal no dio el archivo")
+        // las cajas MAG piden también los episodios como «vod»; algunos portales los quieren como «series»
+        for (type in listOf("vod", r.type).distinct()) {
+            val body = call("type=$type&action=create_link&cmd=${URLEncoder.encode(cmd, "UTF-8")}&series=${r.series}&forced_storage=&disable_ad=0&download=0", 8_000)
+            StalkerApi.readLink(body)?.let { return it }
+        }
+        throw StalkerException("El portal no dio el enlace")
+    }
+
     fun createLink(cmd: String): String {
         val body = call(
             "type=itv&action=create_link&cmd=${URLEncoder.encode(cmd, "UTF-8")}&series=&forced_storage=0&disable_ad=0&download=0",
@@ -224,6 +272,7 @@ object StalkerLinks {
     fun resolve(url: String): String {
         val (pid, cmd) = StalkerApi.parseLinkUrl(url) ?: return url
         val p = playlistOf(pid) ?: throw StalkerException("La lista del portal ya no existe")
+        StalkerApi.VodRef.parse(cmd)?.let { return StalkerSessions.get(p).createVodLink(it) }
         return StalkerSessions.get(p).createLink(cmd)
     }
 

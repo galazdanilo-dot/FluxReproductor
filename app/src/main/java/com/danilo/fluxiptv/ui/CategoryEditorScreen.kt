@@ -44,12 +44,13 @@ import com.danilo.fluxiptv.data.Kind
 /** Ocultar / mostrar y reordenar categorías de la lista activa */
 @Composable
 fun CategoryEditorScreen(vm: MainViewModel, onClose: () -> Unit) {
-    val active by vm.active.collectAsState()
     val tick by vm.store.changes.collectAsState()
     var kind by remember { mutableStateOf(Kind.LIVE) }
     val browse = when (kind) { Kind.LIVE -> vm.live; Kind.MOVIE -> vm.movies; else -> vm.series }
     val raw by browse.rawCategories.collectAsState()
-    val p = active
+    // en películas y series, la lista de donde salen
+    val source by browse.source.collectAsState()
+    val p = source
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {

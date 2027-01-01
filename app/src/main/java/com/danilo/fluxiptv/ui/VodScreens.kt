@@ -66,7 +66,16 @@ fun VodScreen(vm: MainViewModel, b: MainViewModel.Browse, isSeries: Boolean) {
 
     // Flux 2: filas por categoría también en el celular (con "Mostrar todo" para la grilla)
     if (true) {
-        VodBrowse(vm, b, isSeries, favIds, progress, onOpen, onFav)
+        val source by b.source.collectAsState()
+        // de otra lista, la pantalla parte de cero
+        androidx.compose.runtime.key(source?.id) {
+            val none by androidx.compose.runtime.produceState(false, source?.lastUpdated) {
+                value = source?.let { it.type == com.danilo.fluxiptv.data.PlaylistType.STALKER && vm.repo.library.countOfKind(it.id, b.kind) == 0 } == true
+            }
+            if (none) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Ninguna de tus listas trae ${if (isSeries) "series" else "películas"}", color = FluxColors.TextDim, fontSize = 16.sp)
+            } else VodBrowse(vm, b, isSeries, favIds, progress, onOpen, onFav)
+        }
     } else {
         val cats by b.categories.collectAsState()
         val selected by b.selected.collectAsState()
@@ -93,13 +102,21 @@ fun PosterGrid(
     onFocus: ((Stream) -> Unit)? = null,
     /** recibe el foco el primer póster (la grilla de "Mostrar todo") */
     firstFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    /** se acerca al final: traer más (portales) */
+    onNearEnd: (() -> Unit)? = null,
 ) {
     val tv = isTv()
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val size = streams?.size ?: 0
+    if (onNearEnd != null) androidx.compose.runtime.LaunchedEffect(size) {
+        androidx.compose.runtime.snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { if (size > 0 && it >= size - 15) onNearEnd() }
+    }
     Box(modifier.fillMaxHeight()) {
         when {
             streams == null -> com.danilo.fluxiptv.ui.moderna.SkeletonRow(150.dp, 225.dp, gap = 10.dp, modifier = Modifier.padding(start = 14.dp, top = 4.dp))
             streams.isEmpty() -> Text("Nada por aquí", color = FluxColors.TextDim, modifier = Modifier.align(Alignment.Center))
             else -> LazyVerticalGrid(
+                state = grid,
                 columns = GridCells.Adaptive(if (tv) 150.dp else 108.dp),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = navInset()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

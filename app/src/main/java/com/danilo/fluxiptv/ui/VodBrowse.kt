@@ -307,11 +307,17 @@ fun VodBrowse(
     onOpen: (Stream) -> Unit,
     onFav: (Stream) -> Unit,
 ) {
-    val active by vm.active.collectAsState()
+    val active by b.source.collectAsState()
+    val borrowed by b.borrowed.collectAsState()
+    var choosing by remember { mutableStateOf(false) }
     val cats by b.categories.collectAsState()
     val favs by b.favorites.collectAsState()
     val tick by vm.store.changes.collectAsState()
     val pid = active?.id ?: return
+    // portal: cada categoría llega a medida que se recorre
+    val portal = active?.takeIf { it.type == com.danilo.fluxiptv.data.PlaylistType.STALKER }
+    val portalVersion by vm.repo.portalVod.version.collectAsState()
+    fun portalMore(cat: String) { portal?.let { p -> vm.viewModelScope.launch { vm.repo.portalVod.more(p, b.kind, cat) } } }
     // categorías visibles (sin las ocultas ni las bloqueadas con PIN)
     // filas automáticas, debajo de las categorías del panel: primero por plataforma (Netflix, Max…,
     // según TMDB, que se va revisando en segundo plano) y luego por género (lo informa el panel)
@@ -352,6 +358,7 @@ fun VodBrowse(
     // (id y género, sin sinopsis ni nada más); cada fila trae sus títulos recién al aparecer
     val autoKey = remember(pid, b.kind, cats) { "$pid:${b.kind}:" + cats.map { it.categoryId }.sorted().hashCode() }
     val autoRows by produceState(autoRowsCache.get(autoKey)?.second ?: emptyMap(), autoKey) {
+        if (portal != null) return@produceState   // ya vienen por género, y aquí solo habría una parte
         val n = vm.repo.library.countOfKind(pid, b.kind)
         autoRowsCache.get(autoKey)?.takeIf { it.first == n }?.let { value = it.second; return@produceState }
         value = onceAtATime(vm, "auto:$autoKey:$n") {
@@ -439,7 +446,8 @@ fun VodBrowse(
     // entonces se quita la grilla.
     var showAll by remember { mutableStateOf<Pair<String, List<Stream>>?>(null) }
     var closingAll by remember { mutableStateOf(false) }
-    val onShowAll: (String, List<Stream>) -> Unit = remember { { t, l -> showAll = t to l } }
+    var showAllCat by remember { mutableStateOf<String?>(null) }   // categoría de un portal: sigue llegando
+    val onShowAll: (String, List<Stream>) -> Unit = remember { { t, l -> showAllCat = null; showAll = t to l } }
     val gridFocus = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(showAll) {
         if (showAll == null) return@LaunchedEffect
@@ -469,12 +477,19 @@ fun VodBrowse(
         Box(Modifier.fillMaxWidth()) {
             VodHeroArea(vm, focusState, firstLoadedState, isSeries, Modifier.fillMaxWidth().height(if (isWide()) 168.dp else 58.dp))
             // desde la primera fila, ↑ llega aquí
-            if (vm.settings.collectAsState().value.tmdbKey.isNotBlank()) Box(Modifier.align(if (isWide()) Alignment.BottomEnd else Alignment.CenterEnd).padding(end = if (isWide()) 40.dp else 70.dp, bottom = if (isWide()) 6.dp else 0.dp)
-                .focusRequester(filterFocus).onFocusChanged { if (it.hasFocus) inside = true }.focusProperties { canFocus = inside || filter.open }) {
-                com.danilo.fluxiptv.ui.moderna.Pill("Filtrar", filter.open) { filter.open = true }
+            val canFilter = vm.settings.collectAsState().value.tmdbKey.isNotBlank()
+            if (canFilter || borrowed) Row(Modifier.align(if (isWide()) Alignment.BottomEnd else Alignment.CenterEnd).padding(end = if (isWide()) 40.dp else 70.dp, bottom = if (isWide()) 6.dp else 0.dp)
+                .onFocusChanged { if (it.hasFocus) inside = true }.focusProperties { canFocus = inside || filter.open || choosing },
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // la lista en uso no trae: se dice de cuál salen y se puede cambiar
+                if (borrowed) com.danilo.fluxiptv.ui.moderna.Pill("De ${active?.name?.trim()}", choosing) { choosing = true }
+                if (canFilter) Box(Modifier.focusRequester(filterFocus)) {
+                    com.danilo.fluxiptv.ui.moderna.Pill("Filtrar", filter.open) { filter.open = true }
+                }
             }
         }
         if (filter.open) com.danilo.fluxiptv.ui.moderna.FilterScreen(vm, filter)
+        if (choosing) com.danilo.fluxiptv.ui.moderna.VodSourceDialog(vm, b, isSeries) { choosing = false }
         // la lista aparece con Tendencias y Recién agregados ya puestas (ver topRows)
         if (topRows == null) Column {
             repeat(2) {
@@ -505,9 +520,16 @@ fun VodBrowse(
                 val top = topRows?.get(c.categoryId)?.second
                 val genreIds = autoRows[c.categoryId]?.second
                 // la clave cambia si cambia lo que alimenta la fila (lista, ocultos/favoritos, tendencias, géneros)
-                val rowKey = "$pid:${b.kind}:${c.categoryId}:$tick:${top?.map { it.streamId }?.hashCode()}:${genreIds?.hashCode()}"
-                val list by produceState(rowListCache.get(rowKey), pid, c.categoryId, tick, top, genreIds) {
-                    if (value != null) return@produceState
+                val fromPortal = portal != null && top == null && genreIds == null && topRows?.containsKey(c.categoryId) != true
+                val ver = if (fromPortal) vm.repo.portalVod.versionOf(portalVersion, pid, b.kind, c.categoryId) else 0
+                val rowKey = "$ver:$pid:${b.kind}:${c.categoryId}:$tick:${top?.map { it.streamId }?.hashCode()}:${genreIds?.hashCode()}"
+                val list by produceState(rowListCache.get(rowKey), pid, c.categoryId, tick, top, genreIds, ver) {
+                    if (fromPortal) {
+                        rowListCache.get(rowKey)?.let { value = it; return@produceState }
+                        // primera vez: se pide; su llegada sube la versión y vuelve a pasar por aquí
+                        if (ver == 0) { vm.repo.portalVod.ensure(portal!!, b.kind, c.categoryId)
+                            if (vm.repo.portalVod.versionOf(vm.repo.portalVod.version.value, pid, b.kind, c.categoryId) > 0) return@produceState }
+                    } else if (value != null) return@produceState
                     if (top == null && topRows?.containsKey(c.categoryId) == true) return@produceState   // Tendencias aún no llega: siluetas
                     val raw = when {
                         top != null -> top
@@ -531,7 +553,10 @@ fun VodBrowse(
                     if (firstLoadedState.value == null && !l.isNullOrEmpty()) firstLoadedState.value = VodFocus(l.first(), 0, l.size, l)
                 }
                 val row = ci + favOffset
-                VodRow(displayCategoryName(c.name), list, favIds, progress, open, onFav, rowFocus(row), onShowAll = onShowAll,
+                VodRow(displayCategoryName(c.name), list, favIds, progress, open, onFav, rowFocus(row),
+                    onShowAll = if (fromPortal) { t, l -> onShowAll(t, l); showAllCat = c.categoryId } else onShowAll,
+                    total = if (fromPortal) vm.repo.portalVod.totalOf(pid, b.kind, c.categoryId) else null,
+                    onNearEnd = if (fromPortal) { { portalMore(c.categoryId) } } else null,
                     wantFocus = pendingRow == row, focusIndex = lastIdx[row] ?: 0, onEmpty = { skipEmpty(row) }, onFocused = focusDone,
                     rowSpec = rowSpec)
             }
@@ -543,7 +568,12 @@ fun VodBrowse(
             Text(t.uppercase(), color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim,
                 fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                 letterSpacing = 1.sp, modifier = Modifier.padding(start = if (isWide()) 36.dp else 16.dp, top = 6.dp, bottom = 10.dp))
-            PosterGrid(l, favIds, progress, open, onFav, Modifier.weight(1f), firstFocus = gridFocus)
+            val cat = showAllCat
+            val live by produceState(l, l, cat, if (cat == null) 0 else vm.repo.portalVod.versionOf(portalVersion, pid, b.kind, cat)) {
+                value = if (cat == null) l else vm.store.decorate(pid, vm.repo.library.listByCategory(pid, b.kind, cat))
+            }
+            PosterGrid(live, favIds, progress, open, onFav, Modifier.weight(1f), firstFocus = gridFocus,
+                onNearEnd = if (cat != null) { { portalMore(cat) } } else null)
         }
     }
     }
@@ -638,6 +668,9 @@ private fun VodRow(
     onEmpty: () -> Unit = {},
     onFocused: () -> Unit = {},
     rowSpec: androidx.compose.foundation.gestures.BringIntoViewSpec? = null,
+    /** cuántos hay en total, si la fila todavía no los tiene todos */
+    total: Int? = null,
+    onNearEnd: (() -> Unit)? = null,
 ) {
     if (list != null && list.isEmpty()) {
         // categoría vacía: no ocupa lugar; si le tocaba el foco, se lo pasa a la siguiente
@@ -646,6 +679,12 @@ private fun VodRow(
     }
     val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
     val target = remember { FocusRequester() }
+    val size = list?.size ?: 0
+    if (onNearEnd != null) androidx.compose.runtime.LaunchedEffect(size) {
+        // la fila no trae más sola: recién cuando el control se acerca al final
+        androidx.compose.runtime.snapshotFlow { rowState.firstVisibleItemIndex to (rowState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) }
+            .collect { (first, last) -> if (first > 0 && size > 0 && last >= size - 8) onNearEnd() }
+    }
     // espera su turno al entrar a la sección (ver Stagger), salvo que le toque el foco
     val ready = com.danilo.fluxiptv.ui.rememberStaggerReady() || wantFocus
     val idx = focusIndex.coerceIn(0, ((list?.size ?: 1) - 1).coerceAtLeast(0))
@@ -668,7 +707,7 @@ private fun VodRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (list != null) {
                 Spacer(Modifier.width(10.dp))
-                Text(String.format(java.util.Locale("es", "CL"), "%,d", list.size), color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim,
+                Text(String.format(java.util.Locale("es", "CL"), "%,d", maxOf(list.size, total ?: 0)), color = com.danilo.fluxiptv.ui.moderna.ModernColors.TextDim,
                     fontFamily = com.danilo.fluxiptv.ui.moderna.ModernFonts.Inter, fontSize = 13.sp)
             }
           }
